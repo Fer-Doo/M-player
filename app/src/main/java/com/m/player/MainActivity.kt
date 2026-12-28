@@ -4245,7 +4245,6 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
        enter=expandVertically(tween(180))+fadeIn(tween(150)),
        exit=shrinkVertically(tween(180))+fadeOut(tween(120))){
        MaterialYouPicker(settings.accentSeed){onSettings(settings.copy(accentSeed=it))}}
-      ValueChips(prefs,"wallpaperPemutar",listOf("Sampul","Dinamis","Polos"),"Sampul",label="Wallpaper")
       SettingSwitch("Material Pemburaman",settings.materialBlur){onSettings(settings.copy(materialBlur=it))}
       Row(Modifier.padding(top=10.dp)){
        Text("Ukuran tampilan",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
@@ -4268,6 +4267,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
          Box(Modifier.weight(1f).fillMaxHeight().background(if(id=="dark")Color(0xFF171A21) else Color(0xFFF4F5F7)))
          Box(Modifier.weight(1f).fillMaxHeight().background(when(id){"light"->Color(0xFFE9EBF0);"system"->Color(0xFF171A21);else->Color(0xFF262B37)}))}}}}}
      SetSection("Pemutar");GroupCard{
+      ValueChips(prefs,"wallpaperPemutar",listOf("Sampul","Dinamis","Polos"),"Sampul",label="Background")
       ValueChips(prefs,"gayaPemutar",listOf("Bawaan","Lingkaran"),"Bawaan",label="Gaya Pemutar")
       PrefSwitch(prefs,"spin","Sampul berputar saat memutar",true)
       SettingSwitch("Pertahankan Layar Tetap Aktif",settings.keepScreen){
