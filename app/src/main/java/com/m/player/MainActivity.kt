@@ -1686,20 +1686,34 @@ val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
 // ke tint sampul di bawah. Teknik dari designsystem canary (FrostedGlass/
 // segmented YDS), diterapkan ke permukaan Mplayer yang sudah ada:
 // pemutar mini, drawer, panel Urutkan, menu lagu, kartu Pengaturan.
-@Composable fun Modifier.glassBg(enabled:Boolean,shape:RoundedCornerShape,useHaze:Boolean=true):Modifier{
+@Composable fun Modifier.glassBg(enabled:Boolean,shape:RoundedCornerShape,useHaze:Boolean=true,subtle:Boolean=false):Modifier{
  // Bening tembus: tint permukaan diturunkan jauh (.32 -> .08,
  // primary .14 -> .07, blur 24 -> 16dp) supaya baris lagu di
  // belakang kapsul kelihatan jelas (blur) lewat kaca kayak dock
  // Yuma, teks di atas kaca tetap terbaca dari rim + tint tipis.
  // Off = permukaan skema polos. Sheet/popup jendela terpisah tidak
  // bisa menyampel sumber Haze, memakai gradien gaya yang sama.
+ // Lapisan kaca: highlight putih di tepi atas -> tint sampul ->
+ // tint permukaan, ditutup rim hairline yang sama arahnya. subtle =
+ // versi ringan (tint ~separuh, rim 0,5dp) buat baris lagu dan kartu
+ // daftar supaya daftar panjang tidak jadi berat.
  val scheme=MaterialTheme.colorScheme
  val surface=scheme.surfaceContainerLow
  val primary=scheme.primary
  val state=LocalHazeState.current
+ val fillTop=if(subtle)0.07f else 0.13f
+ val fillMid=if(subtle)0.05f else 0.09f
+ val fillBot=if(subtle)0.04f else 0.07f
+ val rimTop=if(subtle)0.20f else 0.48f
+ val rimMid=if(subtle)0.14f else 0.34f
+ val rimBot=if(subtle)0.05f else 0.10f
+ val rimW=if(subtle)0.5.dp else 0.8.dp
+ val glass=Brush.verticalGradient(listOf(
+   Color.White.copy(alpha=fillTop),surface.copy(alpha=fillMid),
+   primary.copy(alpha=fillBot)))
  val rim=Brush.verticalGradient(listOf(
-   Color.White.copy(alpha=.45f),primary.copy(alpha=.35f),
-   Color.White.copy(alpha=.10f)))
+   Color.White.copy(alpha=rimTop),primary.copy(alpha=rimMid),
+   Color.White.copy(alpha=rimBot)))
  return when{
   !enabled->this.background(surface,shape)
   useHaze&&state!=null->this.hazeChild(state,shape,HazeStyle(
@@ -1709,9 +1723,10 @@ val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
      HazeTint(surface.copy(alpha=.08f))),
     blurRadius=16.dp,noiseFactor=0.04f,
     fallbackTint=HazeTint(surface.copy(alpha=.38f))))
-   .border(0.7.dp,rim,shape)
-  else->this.background(lerp(surface,primary,.22f).copy(alpha=.14f),shape)
-   .border(0.5.dp,Color.White.copy(alpha=.22f),shape)}}
+   .background(glass,shape)
+   .border(rimW,rim,shape)
+  else->this.background(glass,shape)
+   .border(rimW,rim,shape)}}
 
 // Sisa token/pola di bawah diadaptasi dari YumaPlayer oleh MuwMix
 // (https://github.com/MuwMx/YumaPlayer, GPL-3.0): BaseLayoutItems,
@@ -2237,8 +2252,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
     // Panel drawer glass custom, juga di mode Manual.
     Column(Modifier.fillMaxWidth()
      .clip(RoundedCornerShape(28.dp))
-     .background(Color.White.copy(alpha=.06f))
-     .border(0.5.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(28.dp))
+     .glassBg(LocalMaterialBlur.current,RoundedCornerShape(28.dp),useHaze=false)
      .padding(horizontal=4.dp,vertical=8.dp),
      verticalArrangement=Arrangement.spacedBy(3.dp)){
 
@@ -3051,6 +3065,7 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
  trailingX:((Song)->Unit)?=null){
  Row(Modifier.fillMaxWidth().heightIn(min=72.dp).yumaReveal("song-${song.id}").yumaScrollCurve()
   .clip(RoundedCornerShape(12.dp))
+  .then(if(LocalMaterialBlur.current)Modifier.glassBg(true,RoundedCornerShape(12.dp),useHaze=false,subtle=true) else Modifier)
   .background(when{picked->accent.copy(alpha=.22f);active->accent.copy(alpha=.16f);else->Color.Transparent})
   .border(0.5.dp,if(active||picked)accent.copy(alpha=.35f) else Color.Transparent,RoundedCornerShape(12.dp))
   .noRippleClick{onClick()}.padding(horizontal=8.dp,vertical=8.dp),
@@ -3125,7 +3140,10 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
     if(idx>=0)scope.launch{state.animateScrollToItem(idx)}}}}
 }
 @Composable fun AlbumCard(name:String,list:List<Song>,settings:Settings,onPlay:()->Unit,onClick:()->Unit){
- Column(Modifier.yumaReveal("album-$name").yumaScrollCurve().padding(horizontal=4.dp,vertical=4.dp).noRippleClick{onClick()}){
+ Column(Modifier.yumaReveal("album-$name").yumaScrollCurve()
+  .clip(RoundedCornerShape(20.dp))
+  .then(if(LocalMaterialBlur.current)Modifier.glassBg(true,RoundedCornerShape(20.dp),useHaze=false,subtle=true) else Modifier)
+  .padding(horizontal=8.dp,vertical=8.dp).noRippleClick{onClick()}){
   Box{
    Cover(list.first(),Modifier.fillMaxWidth().aspectRatio(1f)
     .shadow(6.dp,RoundedCornerShape(when(settings.gridCols){2->24.dp;3->20.dp;else->16.dp}))
@@ -3200,8 +3218,7 @@ fun storageRoots(sorted:List<Song>):List<String>{
  actions:Actions,open:(String)->Unit){
  var menu by remember{mutableStateOf(false)}
  Row(Modifier.fillMaxWidth().yumaReveal("folder-$name").clip(RoundedCornerShape(16.dp))
-  .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha=.55f))
-  .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(16.dp))
+  .glassBg(LocalMaterialBlur.current,RoundedCornerShape(16.dp),useHaze=false,subtle=true)
   .padding(start=12.dp,end=4.dp,top=6.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically){
   Row(Modifier.weight(1f).noRippleClick{open(name)}.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
    Icon(Icons.Outlined.Folder,null,tint=Color(0xFF7E6FC0),modifier=Modifier.size(22.dp))
@@ -3222,8 +3239,7 @@ fun storageRoots(sorted:List<Song>):List<String>{
 @Composable fun StorageCard(root:String,onClick:()->Unit){
  val internal=root.startsWith("/storage/emulated")
  Row(Modifier.fillMaxWidth().yumaReveal("storage-$root").clip(RoundedCornerShape(16.dp))
-  .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha=.55f))
-  .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(16.dp))
+  .glassBg(LocalMaterialBlur.current,RoundedCornerShape(16.dp),useHaze=false,subtle=true)
   .noRippleClick{onClick()}.padding(start=12.dp,end=10.dp,top=12.dp,bottom=12.dp),
   verticalAlignment=Alignment.CenterVertically){
   Icon(if(internal)Icons.Outlined.Storage else Icons.Outlined.SdCard,null,
