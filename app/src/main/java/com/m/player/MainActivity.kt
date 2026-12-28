@@ -93,8 +93,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.findRootCoordinates
@@ -137,12 +135,24 @@ import kotlin.math.sin
 // yang dibuang. Penggantinya pressed-state halus (alpha+skala tipis) biar
 // sentuhan tetap terasa merespons. label = nama untuk TalkBack pada
 // kontrol ikon-saja; tanpa label, semantiknya seperti sebelumnya.
+// Getar halus gaya Yuma: satu tick pendek lewat performHapticFeedback,
+// jadi pengaturan getar sistem tetap dihormati. Ikut toggle Haptics di
+// Pengaturan (mati = semua ketukan tanpa getar).
+val LocalHaptics=androidx.compose.runtime.compositionLocalOf{true}
+@Composable fun rememberYumaTick():()->Unit{
+ val view=androidx.compose.ui.platform.LocalView.current
+ val on=LocalHaptics.current
+ return remember(view,on){{
+  if(on)try{view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)}
+   catch(e:Exception){}}}
+}
 @Composable fun Modifier.noRippleClick(enabled:Boolean=true,label:String?=null,onClick:()->Unit):Modifier{
  // YumaClickModifiers/YumaHaptics: press scale .97 tween 60ms, alpha .62,
- // haptic ringan hanya untuk aksi berlabel (ikon/tombol), bukan semua baris.
+ // getar halus pendek di semua ketukan: tombol ikon, play/pause,
+ // next/prev, item drawer, baris lagu, chip/segmented, switch.
  val src=remember{androidx.compose.foundation.interaction.MutableInteractionSource()}
  val pressed by src.collectIsPressedAsState()
- val haptics=LocalHapticFeedback.current
+ val tick=rememberYumaTick()
  val scale by animateFloatAsState(if(pressed&&enabled)0.97f else 1f,
   if(pressed)tween(60,easing=CubicBezierEasing(0.25f,0.1f,0.25f,1f))
   else spring(dampingRatio=0.65f,stiffness=420f),label="yumaPressScale")
@@ -150,7 +160,7 @@ import kotlin.math.sin
    scaleX=scale;scaleY=scale}
   .clickable(interactionSource=src,indication=null,enabled=enabled,
    onClickLabel=label,role=if(label!=null)Role.Button else null,
-   onClick={if(label!=null)haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove);onClick()})}
+   onClick={tick();onClick()})}
 
 // ---------- Model ----------
 data class Song(val id:Long,val title:String,val artist:String,val album:String,val duration:Long,val uri:Uri,val path:String,val albumId:Long,val year:Int,val size:Long,val dateAdded:Long,val dateModified:Long=0,val plays:Int=0)
@@ -385,7 +395,7 @@ data class Settings(
  val eqSystem:Boolean=false,val dspSpeed:Float=1f,val usbExclusive:Boolean=false,
  val dacControl:Boolean=true,val revSize:Float=40f,val revTime:Float=1.8f,
  val scanMedia:Boolean=true,val waveOn:Boolean=false,val rustDsp:Boolean=false,val garamEngine:Boolean=false,
- val autoEqOn:Boolean=false)
+ val autoEqOn:Boolean=false,val haptics:Boolean=true)
 fun loadSettings(p:SharedPreferences):Settings{
  val bands=p.getInt("eqBands",10).let{if(it in listOf(10,15,31))it else 10}
  // Migrasi 11.16: EQ manual dan AutoEQ saling eksklusif otomatis.
@@ -440,12 +450,13 @@ fun loadSettings(p:SharedPreferences):Settings{
   revSize=p.getFloat("revSize",40f),revTime=p.getFloat("revTime",1.8f),
   scanMedia=p.getBoolean("scanMedia",true),waveOn=p.getBoolean("waveOn",false),
   rustDsp=p.getBoolean("rustDsp",false),garamEngine=p.getBoolean("garamEngine",false),
-  autoEqOn=autoEqSaved)
+  autoEqOn=autoEqSaved,haptics=p.getBoolean("haptics",true))
 }
 fun saveSettings(p:SharedPreferences,s:Settings){
  p.edit().putString("themeMode",s.themeMode).putBoolean("dark",s.themeMode=="dark")
   .putBoolean("dyn",s.accentSource=="cover").putString("accentSource",s.accentSource).putString("accentName",s.accentName)
   .putInt("accentSeed",s.accentSeed).putBoolean("materialPemburaman",s.materialBlur)
+  .putBoolean("haptics",s.haptics)
   .putBoolean("showCover",s.showCover).putBoolean("showFileName",s.showFileName).putBoolean("showNext",s.showNext)
   .putBoolean("gestures",s.gestures).putInt("gridCols",s.gridCols).putString("sort",s.sort)
   .putInt("minDurSec",s.minDurSec).putString("lang",s.lang)
@@ -928,8 +939,13 @@ object PlayerOpenRequest{var tick by mutableStateOf(0)}
 class MainActivity:ComponentActivity(){
  private fun handleOpenPlayer(i:Intent?){
   if(i?.getBooleanExtra("openPlayer",false)==true){PlayerOpenRequest.tick++;i.removeExtra("openPlayer")}}
- override fun onCreate(b:Bundle?){super.onCreate(b);enableEdgeToEdge();handleOpenPlayer(intent);startService(Intent(this,PlaybackService::class.java));setContent{App()}}
- override fun onNewIntent(i:Intent){super.onNewIntent(i);setIntent(i);handleOpenPlayer(i)}
+ override fun onCreate(b:Bundle?){super.onCreate(b);enableEdgeToEdge();handleOpenPlayer(intent)
+  takeAudioIntent(intent);startService(Intent(this,PlaybackService::class.java));setContent{App()}}
+ override fun onNewIntent(i:Intent){super.onNewIntent(i);setIntent(i);handleOpenPlayer(i);takeAudioIntent(i)}
+ // File lagu yang dibuka dari luar: ditampung, bukan langsung diputar.
+ private fun takeAudioIntent(i:Intent?){
+  val uris=audioIntentUris(i)
+  if(uris.isNotEmpty())IncomingAudio.pending.addAll(uris)}
 }
 fun hasPerm(ctx:Context)=ContextCompat.checkSelfPermission(ctx,if(Build.VERSION.SDK_INT>=33)Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE)==PackageManager.PERMISSION_GRANTED
 fun loadSongs(ctx:Context):List<Song>{
@@ -945,6 +961,44 @@ fun applyTagOverrides(p:SharedPreferences,list:List<Song>):List<Song>{
  return list.map{s->val o=obj.optJSONObject(s.id.toString())
   if(o==null)s else s.copy(title=o.optString("title",s.title),artist=o.optString("artist",s.artist),
    album=o.optString("album",s.album),year=o.optString("year").toIntOrNull()?:s.year)}}
+// File lagu dari file manager atau hasil unduhan (ACTION_VIEW /
+// ACTION_SEND): URI ditampung dulu, diproses Compose saat siap, lalu
+// masuk antrean tanpa mengganggu lagu yang sedang jalan.
+object IncomingAudio{val pending=androidx.compose.runtime.mutableStateListOf<Uri>()}
+fun audioIntentUris(i:Intent?):List<Uri>{
+ if(i==null)return emptyList()
+ @Suppress("DEPRECATION")
+ val one=(i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
+ @Suppress("DEPRECATION")
+ val many=i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: emptyList()
+ return when(i.action){
+  Intent.ACTION_VIEW->listOfNotNull(i.data)
+  Intent.ACTION_SEND->listOfNotNull(one)
+  Intent.ACTION_SEND_MULTIPLE->many
+  else->emptyList()}}
+fun songFromUri(ctx:Context,uri:Uri):Song?{
+ return try{
+  val mmr=android.media.MediaMetadataRetriever()
+  mmr.setDataSource(ctx,uri)
+  fun meta(k:Int)=mmr.extractMetadata(k)?.takeIf{it.isNotBlank()}
+  val t=meta(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE)
+  val ar=meta(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST)
+  val al=meta(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUM)
+  val dur=meta(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?:0L
+  val yr=meta(android.media.MediaMetadataRetriever.METADATA_KEY_YEAR)?.take(4)?.toIntOrNull()?:0
+  mmr.release()
+  var name:String?=null
+  try{ctx.contentResolver.query(uri,
+   arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{c->
+   if(c.moveToFirst()){val ix=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+    if(ix>=0)name=c.getString(ix)}}}catch(e:Exception){}
+  val fallback=((name?:uri.lastPathSegment?:uri.toString()).substringAfterLast('/'))
+   .substringBeforeLast('.')
+  Song(id=-kotlin.math.abs(uri.toString().hashCode()).toLong()-1L,
+   title=t?:fallback,artist=ar?:"Artis Tidak Diketahui",
+   album=al?:"Album Tidak Diketahui",duration=dur,uri=uri,path=uri.toString(),
+   albumId=-1L,year=yr,size=0L,dateAdded=System.currentTimeMillis())
+ }catch(e:Exception){null}}
 fun mediaItem(s:Song):MediaItem{
  return MediaItem.Builder().setUri(s.uri).setMediaId(s.id.toString())
   .setMediaMetadata(MediaMetadata.Builder().setTitle(s.title).setArtist(s.artist)
@@ -1150,13 +1204,23 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
    prefs.edit().putLong("lastScan",System.currentTimeMillis()).apply();CoverCache.retryMissing()}
  }
  val notifLauncher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){}
- val launcher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted=it;if(it){rescan();if(Build.VERSION.SDK_INT>=33)notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)}}
- LaunchedEffect(Unit){if(granted){rescan();if(Build.VERSION.SDK_INT>=33)notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)}
-  else launcher.launch(if(Build.VERSION.SDK_INT>=33)Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE)}
+ // Izin media diminta saat fitur dipakai (tombol di layar daftar lagu),
+ // bukan otomatis saat app dibuka. Izin notifikasi menyusul saat
+ // pemutaran pertama, bukan saat install.
+ val launcher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted=it;if(it)rescan()}
+ LaunchedEffect(Unit){if(granted)rescan()}
  val player=remember{PlayerHolder.get(ctx)}
  var queue by remember{mutableStateOf<List<Song>>(emptyList())}
  var index by remember{mutableIntStateOf(-1)}
  var playing by remember{mutableStateOf(false)}
+ // Izin notifikasi diminta sekali, saat pemutaran pertama.
+ LaunchedEffect(playing){
+  if(playing&&Build.VERSION.SDK_INT>=33&&
+   ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=
+    android.content.pm.PackageManager.PERMISSION_GRANTED&&
+   !prefs.getBoolean("askedNotif",false)){
+   prefs.edit().putBoolean("askedNotif",true).apply()
+   notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)}}
  val posState=remember{mutableLongStateOf(0L)};var pos by posState
  val durState=remember{mutableLongStateOf(0L)};var dur by durState
  var sleepEnd by remember{mutableLongStateOf(0L)} // epoch ms, 0=mati
@@ -1200,6 +1264,24 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
    else ctx.startService(svc)}catch(e:Exception){}
   prefs.edit().putLong("lastSongId",list[index].id).apply()
   persistQueue(list,index,0L,true)
+ }
+ // File dari luar: masuk antrean. Kalau antrean kosong, file itu yang
+ // mulai diputar; kalau ada lagu jalan, cuma ditambah di belakang.
+ LaunchedEffect(IncomingAudio.pending.size){
+  if(IncomingAudio.pending.isEmpty())return@LaunchedEffect
+  val uris=IncomingAudio.pending.toList()
+  IncomingAudio.pending.clear()
+  val added=withContext(Dispatchers.IO){uris.mapNotNull{songFromUri(ctx,it)}}
+  if(added.isEmpty())return@LaunchedEffect
+  if(queue.isEmpty()){
+   val base=songs.filter{o->added.none{it.id==o.id}}+added
+   val at=base.indexOfFirst{it.id==added.first().id}.coerceAtLeast(0)
+   playList(base,at)
+  }else{
+   val fresh=added.filter{a->queue.none{it.id==a.id}}
+   if(fresh.isNotEmpty()){
+    queue=queue+fresh
+    fresh.forEach{player.addMediaItem(mediaItem(it))}}}
  }
  // autoplay sekali setelah lagu termuat
  var autoplayDone by remember{mutableStateOf(false)}
@@ -1500,7 +1582,8 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
  MaterialTheme(typography=remember{jakartaTypography()},colorScheme=scheme,
   shapes=remember{Shapes(extraSmall=ShapeSmall,small=ShapeControl,medium=ShapeCard,large=ShapeLarge,extraLarge=ShapeSheet)}){
   val density=androidx.compose.ui.platform.LocalDensity.current
-  CompositionLocalProvider(LocalMaterialBlur provides settings.materialBlur,androidx.compose.ui.platform.LocalDensity provides
+  CompositionLocalProvider(LocalMaterialBlur provides settings.materialBlur,
+   LocalHaptics provides settings.haptics,androidx.compose.ui.platform.LocalDensity provides
    androidx.compose.ui.unit.Density(density.density,density.fontScale*settings.fontScale)){
   Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
    MainScreen(ctx,prefs,songs,granted,
@@ -2037,11 +2120,13 @@ val DiscHoleShape=GenericShape{size,_->
  // huruf aktif disorot aksen, area sentuh 28dp.
  var railH by remember{mutableIntStateOf(0)}
  var activeLetter by remember{mutableStateOf<String?>(null)}
+ val tick=rememberYumaTick()
  fun pick(y:Float){
   if(railH<=0||letters.isEmpty())return
   val idx=((y/railH)*letters.size).toInt().coerceIn(0,letters.size-1)
   val l=letters[idx]
   if(l !in present)return
+  if(activeLetter!=l)tick()
   activeLetter=l;onJump(l)}
  Column(Modifier.width(28.dp).fillMaxHeight()
   .onSizeChanged{railH=it.height}
@@ -4709,6 +4794,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
 @Composable fun PrefSlider(prefs:SharedPreferences,key:String,label:String,def:Float,
  range:ClosedFloatingPointRange<Float>,accent:Color,format:(Float)->String){
  var v by remember(key){mutableFloatStateOf(prefs.getFloat(key,def))}
+ val tick=rememberYumaTick()
  Column(Modifier.fillMaxWidth().padding(bottom=8.dp).clip(RoundedCornerShape(20.dp))
   .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.45f))
   .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.18f),RoundedCornerShape(20.dp))
@@ -4722,7 +4808,8 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
    .border(0.5.dp,accent.copy(alpha=.35f),ShapePill)
    .padding(horizontal=10.dp,vertical=4.dp),
    style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,color=accent)}
- Slider(v,{v=it;prefs.edit().putFloat(key,it).apply()},valueRange=range,
+ Slider(v,{nv->val was=format(v);v=nv;prefs.edit().putFloat(key,nv).apply()
+   if(format(nv)!=was)tick()},valueRange=range,
   modifier=Modifier.height(40.dp),
   thumb={Box(Modifier.size(22.dp).shadow(3.dp,CircleShape).clip(CircleShape)
     .background(accent).border(0.5.dp,Color.Black.copy(alpha=.2f),CircleShape),
@@ -4740,6 +4827,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
  currentIndex:Int,actions:Actions,sleepEnd:Long,sleepEndOfTrack:Boolean,
  section:String,onSection:(String)->Unit,onImported:()->Unit){
  val snackbar=remember{SnackbarHostState()}
+ val tick=rememberYumaTick()
  var sub by remember(section){mutableStateOf("")}
  BackHandler(enabled=sub.isNotBlank()){sub=""}
  Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.TopCenter){
@@ -4804,11 +4892,12 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
        exit=shrinkVertically(tween(180))+fadeOut(tween(120))){
        MaterialYouPicker(settings.accentSeed){onSettings(settings.copy(accentSeed=it))}}
       SettingSwitch("Material Pemburaman",settings.materialBlur){onSettings(settings.copy(materialBlur=it))}
+      SettingSwitch("Getar (Haptics)",settings.haptics){onSettings(settings.copy(haptics=it))}
       Row(Modifier.padding(top=10.dp)){
        Text("Ukuran tampilan",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
        Text("${"%.1f".format(settings.fontScale).replace('.',',')}×",
         style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}
-      Slider(settings.fontScale,{onSettings(settings.copy(fontScale=it))},
+      Slider(settings.fontScale,{tick();onSettings(settings.copy(fontScale=it))},
        valueRange=0.8f..1.4f,steps=5,
        colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))}
      Spacer(Modifier.height(16.dp))
@@ -4947,7 +5036,7 @@ fun matchSongRef(o:JSONObject,songs:List<Song>):Song?{
 fun settingsToJson(s:Settings):JSONObject{
  val o=JSONObject()
  o.put("themeMode",s.themeMode).put("dynAccent",s.dynAccent).put("accentSource",s.accentSource)
-  .put("accentName",s.accentName).put("accentSeed",s.accentSeed).put("materialBlur",s.materialBlur)
+  .put("accentName",s.accentName).put("accentSeed",s.accentSeed).put("materialBlur",s.materialBlur).put("haptics",s.haptics)
   .put("showCover",s.showCover).put("showFileName",s.showFileName)
   .put("showNext",s.showNext).put("gestures",s.gestures).put("gridCols",s.gridCols)
   .put("sort",s.sort).put("minDurSec",s.minDurSec).put("lang",s.lang)
@@ -4989,6 +5078,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
   gestures=so.optBoolean("gestures",base.gestures),gridCols=so.optInt("gridCols",base.gridCols).coerceIn(2,4),
   sort=so.optString("sort",base.sort),minDurSec=so.optInt("minDurSec",base.minDurSec),
   lang=so.optString("lang",base.lang),eqOn=if(autoImported)false else so.optBoolean("eqOn",base.eqOn),autoEqOn=autoImported,eqBands=bands,
+  haptics=so.optBoolean("haptics",base.haptics),
   eqGains=resample(gains,bands),presetName=so.optString("presetName",base.presetName),
   preamp=d("preamp",base.preamp),bass=d("bass",base.bass),virt=d("virt",base.virt),
   reverbPreset=so.optInt("reverbPreset",base.reverbPreset),loudnessDb=d("loudnessDb",base.loudnessDb),
@@ -5150,6 +5240,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
 @Composable fun Aurora(ctx:Context,prefs:SharedPreferences,settings:Settings,
  onSettings:(Settings)->Unit,player:ExoPlayer,accent:Color,current:Song?,
  queue:List<Song>,currentIndex:Int){
+ val tick=rememberYumaTick()
  val locked=settings.bitPerfect
  val dspOn=!locked
  var openFlow by remember{mutableStateOf(false)}
@@ -5270,7 +5361,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
      label={Text("EQ Sistem",style=MaterialTheme.typography.labelMedium,maxLines=1)})}
    Text("Kecepatan putar ${"%.2f".format(settings.dspSpeed).replace('.',',')}×",
     fontWeight=FontWeight.SemiBold)
-   Slider(settings.dspSpeed,{onSettings(settings.copy(dspSpeed=it))},
+   Slider(settings.dspSpeed,{tick();onSettings(settings.copy(dspSpeed=it))},
     valueRange=0.25f..4f,steps=74,enabled=dspOn,
     colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
   Spacer(Modifier.height(8.dp))
@@ -5353,7 +5444,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
    Row(verticalAlignment=Alignment.CenterVertically){
     Text("Preamp",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
     Text("${signedDb(settings.preamp)} dB",fontWeight=FontWeight.Bold,color=accent)}
-   Slider(settings.preamp,{onSettings(settings.copy(preamp=it,eqOn=true,autoEqOn=false))},
+   Slider(settings.preamp,{tick();onSettings(settings.copy(preamp=it,eqOn=true,autoEqOn=false))},
     valueRange=-12f..12f,steps=47,enabled=dspOn,
     colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
    Text("Titik kurva EQ",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -5369,7 +5460,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
     Row(verticalAlignment=Alignment.CenterVertically){
      Text(labels.getOrElse(i){""},Modifier.width(72.dp),style=MaterialTheme.typography.labelMedium,
       color=MaterialTheme.colorScheme.onSurfaceVariant)
-     Slider(value=gain,onValueChange={v->
+     Slider(value=gain,onValueChange={v->tick();
        val g=settings.eqGains.toMutableList();while(g.size<settings.eqBands)g.add(0f);g[i]=v
        onSettings(settings.copy(eqGains=g,presetName="Kustom",eqOn=true,autoEqOn=false))},
       valueRange=-12f..12f,steps=47,enabled=dspOn,modifier=Modifier.weight(1f),
@@ -5477,7 +5568,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
    Row(verticalAlignment=Alignment.CenterVertically){
     Text("Campuran reverb",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
     Text("${settings.convMix.toInt()}%",fontWeight=FontWeight.Bold,color=accent)}
-   Slider(settings.convMix,{onSettings(settings.copy(convMix=it))},
+   Slider(settings.convMix,{tick();onSettings(settings.copy(convMix=it))},
     valueRange=0f..100f,steps=19,enabled=dspOn&&settings.convName.isNotBlank(),
     colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))}
   FoldCard("Reverb",
@@ -5486,7 +5577,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
    Row(verticalAlignment=Alignment.CenterVertically){
     Text("Ukuran ruang",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
     Text("${settings.revSize.toInt()}%",fontWeight=FontWeight.Bold,color=accent)}
-   Slider(settings.revSize,{v->onSettings(settings.copy(revSize=v,
+   Slider(settings.revSize,{v->tick();onSettings(settings.copy(revSize=v,
      reverbPreset=if(v<35)PresetReverb.PRESET_SMALLROOM.toInt()
       else if(v<70)PresetReverb.PRESET_MEDIUMHALL.toInt()
       else PresetReverb.PRESET_LARGEHALL.toInt()))},
@@ -5496,7 +5587,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
     Text("Waktu dengung",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
     Text("${"%.1f".format(settings.revTime).replace('.',',')} detik",
      fontWeight=FontWeight.Bold,color=accent)}
-   Slider(settings.revTime,{onSettings(settings.copy(revTime=it,
+   Slider(settings.revTime,{tick();onSettings(settings.copy(revTime=it,
      reverbPreset=when{it<1f->PresetReverb.PRESET_SMALLROOM.toInt()
       it<2f->PresetReverb.PRESET_MEDIUMROOM.toInt()
       it<3.5f->PresetReverb.PRESET_MEDIUMHALL.toInt()
@@ -5519,7 +5610,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
    Row(verticalAlignment=Alignment.CenterVertically){
     Text("Durasi crossfade",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
     Text("${settings.crossfadeSec.toInt()} detik",fontWeight=FontWeight.Bold,color=accent)}
-   Slider(settings.crossfadeSec,{onSettings(settings.copy(crossfadeSec=it))},
+   Slider(settings.crossfadeSec,{tick();onSettings(settings.copy(crossfadeSec=it))},
     valueRange=2f..12f,steps=9,enabled=dspOn&&settings.automix,
     colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
    Row(Modifier.fillMaxWidth().padding(bottom=12.dp)){
