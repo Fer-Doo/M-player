@@ -97,6 +97,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -3941,7 +3943,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
        if(i==0)moveTo(x,y) else lineTo(x,y)}}
      drawPath(wavePath(),Color.White.copy(alpha=.24f),
       style=Stroke(width=2.dp.toPx(),cap=StrokeCap.Round,join=StrokeJoin.Round))
-     androidx.compose.ui.graphics.drawscope.clipRect(right=w*frac){
+     clipRect(right=w*frac){
       drawPath(wavePath(),accent,
        style=Stroke(width=2.dp.toPx(),cap=StrokeCap.Round,join=StrokeJoin.Round))}}}
   }else Slider(value=frac,onValueChange={scrub=it},
