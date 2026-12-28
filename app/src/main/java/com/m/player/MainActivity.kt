@@ -1396,10 +1396,10 @@ val ShapeTiny=RoundedCornerShape(6.dp)
  LaunchedEffect(current?.id,current?.albumId,settings.accentSource,CoverCache.version){
   val song=current
   if(settings.accentSource!="cover"||song==null){coverAccent=null;return@LaunchedEffect}
-  val cached=CoverCache.accents[coverKey(song)]
+  val cached=CoverCache.accents["acc-${song.id}"]
   if(cached!=null){coverAccent=cached;return@LaunchedEffect}
   val extracted=withContext(Dispatchers.IO){extractCoverAccent(ctx,song)}
-  coverAccent=extracted?:accentFor(song);CoverCache.accents[coverKey(song)]=coverAccent!!
+  coverAccent=extracted?:accentFor(song);CoverCache.accents["acc-${song.id}"]=coverAccent!!
  }
  // Sistem: primary Material You dari wallpaper HP (Android 12+), di bawah itu oranye.
  val systemAccent=if(Build.VERSION.SDK_INT>=31)
@@ -3998,9 +3998,12 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   // 52%, tanpa basis ini daftar di belakang tembus ke player.
   .background(Color(0xFF141517))
   .background(if(wallpaper=="Polos")lerp(Color(0xFF141517),accent,0.12f) else Color.Transparent)
+  // Dinamis: warna aksen sampul dominan, terang di atas makin gelap
+  // ke bawah (sebelumnya basis gelap 64-76% + bawah paling terang =
+  // kebalik dan gelap pekat kemerahan).
   .background(if(wallpaper=="Dinamis")Brush.verticalGradient(listOf(
-   lerp(Color(0xFF141517),accent,0.30f),lerp(Color(0xFF1D1E20),accent,0.24f),
-   lerp(Color(0xFF2A2B2D),accent,0.36f))) else Brush.verticalGradient(listOf(Color.Transparent,Color.Transparent)))
+   lerp(accent,Color.White,0.16f),accent,lerp(accent,Color.Black,0.48f)))
+   else Brush.verticalGradient(listOf(Color.Transparent,Color.Transparent)))
   .background(Brush.radialGradient(listOf(accent.copy(alpha=if(wallpaper=="Polos").08f else .16f),Color.Transparent),radius=900f))
   ){
   if(wallpaper=="Sampul"){
