@@ -8,3 +8,5 @@ Pengaturan pisah Suara/Tampilan/Pemutaran/Data: Aurora EQ band slider nyata (5/1
 0.2.72: tombol lirik (kiri) + tutup X (kanan) di panel notifikasi bawaan kayak Salt, bisa dimatikan di Pengaturan > Notifikasi; tombol lirik nyala/matikan lirik mengambang, X menjeda + menghilangkan panel + menghentikan service (antrean/posisi awet).
 
 0.2.72-ui: basis persis 0.2.72, tampilan saja — Sort tanpa judul + chip selebar teks, Opsi lagu tanpa judul, ripple kotak dan border tipis kartu/panel dibuang, toggle Cover hanya daftar lagu (Album/Artis tetap tampil), Album popup kolom 2/3/4 sebaris dan selalu urut judul. Gesture, drawer, service, audio focus, dan jalur play tidak diubah dari 0.2.72.
+
+11.42: kaca Yuma merata, tampilan saja. glassBg dapat lapisan kaca berlapis (highlight putih tepi atas -> tint sampul -> tint permukaan) + rim hairline, plus varian subtle buat daftar panjang. Drawer sekarang pakai glassBg (bukan gradient putih datar), baris lagu dan kartu album/folder/penyimpanan ikut kaca tipis. Sheet, popup, pemutar mini, dan panel Pengaturan otomatis ikut gaya baru. Logika, audio, gesture, dan jalur play tidak diubah.
