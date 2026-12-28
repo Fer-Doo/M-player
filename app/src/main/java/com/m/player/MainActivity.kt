@@ -1566,31 +1566,40 @@ val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
     lp.blurBehindRadius=56;lp.dimAmount=0.15f;window.attributes=lp}}}
  return supported}
 
-// Glass chrome (Material Pemburaman): tint surface tembus pandang +
-// sheen putih tipis di tepi atas. Tanpa blur ulang: latar di belakang
-// panel (flowing light / blur dialog) yang sudah buram yang kelihatan.
+// Glass Yuma (Material Pemburaman): liquid glass bening tembus pandang,
+// tint dynamic mengikuti sampul (primary skema aktif sudah beranimasi
+// dari warna sampul), rim hairline 0,7dp terang di tepi atas memudar
+// ke tint sampul di bawah. Teknik dari designsystem canary (FrostedGlass/
+// segmented YDS), diterapkan ke permukaan Mplayer yang sudah ada:
+// pemutar mini, drawer, panel Urutkan, menu lagu, kartu Pengaturan.
 @Composable fun Modifier.glassBg(enabled:Boolean,shape:RoundedCornerShape,useHaze:Boolean=true):Modifier{
- // Satu gaya glass Haze untuk semua permukaan: blur 20dp + tint
- // surfaceContainerLow skema aktif + noise tipis + sheen tepi.
+ // Bening: tint permukaan diturunkan jauh dari gaya lama (.55 -> .32)
+ // supaya latar di belakang kelihatan jelas lewat kaca, ditambah tint
+ // primary sampul tipis yang berubah sendiri tiap lagu ganti.
  // Off = permukaan skema polos. Sheet/popup jendela terpisah tidak
- // bisa menyampel sumber Haze, memakai tint gaya yang sama.
+ // bisa menyampel sumber Haze, memakai gradien gaya yang sama.
  val scheme=MaterialTheme.colorScheme
  val surface=scheme.surfaceContainerLow
+ val primary=scheme.primary
  val state=LocalHazeState.current
- val sheen=Brush.verticalGradient(listOf(
-   Color.White.copy(alpha=.30f),Color.White.copy(alpha=.08f),
-   Color.White.copy(alpha=.16f)))
+ val rim=Brush.verticalGradient(listOf(
+   Color.White.copy(alpha=.45f),primary.copy(alpha=.35f),
+   Color.White.copy(alpha=.10f)))
  return when{
   !enabled->this.background(surface,shape)
   useHaze&&state!=null->this.hazeChild(state,shape,HazeStyle(
     backgroundColor=scheme.background,
-    tints=listOf(HazeTint(surface.copy(alpha=.55f))),
-    blurRadius=20.dp,noiseFactor=0.08f,
-    fallbackTint=HazeTint(surface.copy(alpha=.82f))))
-   .border(1.dp,sheen,shape)
+    tints=listOf(
+     HazeTint(primary.copy(alpha=.14f)),
+     HazeTint(surface.copy(alpha=.32f))),
+    blurRadius=24.dp,noiseFactor=0.04f,
+    fallbackTint=HazeTint(surface.copy(alpha=.78f))))
+   .border(0.7.dp,rim,shape)
   else->this.background(Brush.verticalGradient(listOf(
-    surface.copy(alpha=.72f),surface.copy(alpha=.82f),surface.copy(alpha=.90f))),shape)
-   .border(1.dp,sheen,shape)}}
+    lerp(surface,primary,.38f).copy(alpha=.46f),
+    surface.copy(alpha=.56f),
+    lerp(surface,primary,.22f).copy(alpha=.66f))),shape)
+   .border(0.7.dp,rim,shape)}}
 
 // Sheet ngambang persis simulasi: margin 14, radius 28 (pengganti semua AlertDialog)
 val DiscHoleShape=GenericShape{size,_->
@@ -1943,7 +1952,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
      items.forEach{(id,ic,col)->
       val active=detail==null&&cat==id
       Row(Modifier.fillMaxWidth().clip(ShapeControl)
-       .background(if(active)MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.55f) else Color.Transparent)
+       .background(if(active)MaterialTheme.colorScheme.primary.copy(alpha=.22f) else Color.Transparent)
        .noRippleClick{
         if(id=="aurora"&&cat!="aurora")
          auroraReturn=Triple(cat,settingsSection,detailStack)
