@@ -4061,6 +4061,9 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   .windowInsetsPadding(WindowInsets.safeDrawing.only(
    WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(10.dp)){
  val wallpaper=prefs.getString("wallpaperPemutar","Sampul")!!
+ // Dipakai panel antrean di dalam layar putar (glassBg), bukan lagi
+ // buat background pemutar.
+ val materialBlur=settings.materialBlur
  Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}
   // Tarik turun: sheet geser apa adanya, tanpa alpha/skala memudar
   // (sebelumnya daftar lagu tembus jadi ghost dobel di belakang player).
