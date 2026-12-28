@@ -106,6 +106,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -135,24 +138,49 @@ import kotlin.math.sin
 // yang dibuang. Penggantinya pressed-state halus (alpha+skala tipis) biar
 // sentuhan tetap terasa merespons. label = nama untuk TalkBack pada
 // kontrol ikon-saja; tanpa label, semantiknya seperti sebelumnya.
-// Getar halus gaya Yuma: satu tick pendek lewat performHapticFeedback,
-// jadi pengaturan getar sistem tetap dihormati. Ikut toggle Haptics di
-// Pengaturan (mati = semua ketukan tanpa getar).
-val LocalHaptics=androidx.compose.runtime.compositionLocalOf{true}
-@Composable fun rememberYumaTick():()->Unit{
- val view=androidx.compose.ui.platform.LocalView.current
- val on=LocalHaptics.current
- return remember(view,on){{
-  if(on)try{view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)}
-   catch(e:Exception){}}}
-}
-@Composable fun Modifier.noRippleClick(enabled:Boolean=true,label:String?=null,onClick:()->Unit):Modifier{
+// Haptics satu pintu, pola YumaHaptics (MuwMix, GPL-3.0): semua getar
+// lewat ViewCompat.performHapticFeedback(view, constant), jadi jenis dan
+// kekuatannya sama di seluruh app dan pengaturan getar sistem tetap
+// dihormati. enabled ikut toggle Haptics di Pengaturan (default nyala).
+interface YumaHaptics{
+ fun click()
+ fun longPress()
+ fun toggleOn()
+ fun toggleOff()
+ fun segmentTick()
+ fun confirm()}
+object NoOpYumaHaptics:YumaHaptics{
+ override fun click()=Unit
+ override fun longPress()=Unit
+ override fun toggleOn()=Unit
+ override fun toggleOff()=Unit
+ override fun segmentTick()=Unit
+ override fun confirm()=Unit}
+class YumaHapticsImpl(private val view:View,private val enabled:Boolean):YumaHaptics{
+ private fun perform(constant:Int){
+  if(!enabled)return
+  try{ViewCompat.performHapticFeedback(view,constant)}catch(e:Exception){}}
+ override fun click()=perform(HapticFeedbackConstants.KEYBOARD_TAP)
+ override fun longPress()=perform(HapticFeedbackConstants.LONG_PRESS)
+ override fun toggleOn()=perform(HapticFeedbackConstants.TOGGLE_ON)
+ override fun toggleOff()=perform(HapticFeedbackConstants.TOGGLE_OFF)
+ // Android 14+ punya tick segmen sendiri; di bawahnya tick jam.
+ override fun segmentTick()=if(Build.VERSION.SDK_INT>=34)
+  perform(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK) else perform(HapticFeedbackConstants.CLOCK_TICK)
+ override fun confirm()=perform(HapticFeedbackConstants.CONFIRM)}
+val LocalYumaHaptics=androidx.compose.runtime.staticCompositionLocalOf<YumaHaptics>{NoOpYumaHaptics}
+@Composable fun rememberYumaHaptics():YumaHaptics=LocalYumaHaptics.current
+// Jenis getar per kontrol: klik biasa, tick segmen (chip/segmented/rel/
+// slider), dan toggle untuk switch.
+enum class YumaHaptic{Click,Segment,ToggleOn,ToggleOff,Confirm,LongPress}
+@Composable fun Modifier.noRippleClick(enabled:Boolean=true,label:String?=null,
+ haptic:YumaHaptic=YumaHaptic.Click,onClick:()->Unit):Modifier{
  // YumaClickModifiers/YumaHaptics: press scale .97 tween 60ms, alpha .62,
  // getar halus pendek di semua ketukan: tombol ikon, play/pause,
  // next/prev, item drawer, baris lagu, chip/segmented, switch.
  val src=remember{androidx.compose.foundation.interaction.MutableInteractionSource()}
  val pressed by src.collectIsPressedAsState()
- val tick=rememberYumaTick()
+ val haptics=LocalYumaHaptics.current
  val scale by animateFloatAsState(if(pressed&&enabled)0.97f else 1f,
   if(pressed)tween(60,easing=CubicBezierEasing(0.25f,0.1f,0.25f,1f))
   else spring(dampingRatio=0.65f,stiffness=420f),label="yumaPressScale")
@@ -160,7 +188,15 @@ val LocalHaptics=androidx.compose.runtime.compositionLocalOf{true}
    scaleX=scale;scaleY=scale}
   .clickable(interactionSource=src,indication=null,enabled=enabled,
    onClickLabel=label,role=if(label!=null)Role.Button else null,
-   onClick={tick();onClick()})}
+   onClick={
+    when(haptic){
+     YumaHaptic.Click->haptics.click()
+     YumaHaptic.Segment->haptics.segmentTick()
+     YumaHaptic.ToggleOn->haptics.toggleOn()
+     YumaHaptic.ToggleOff->haptics.toggleOff()
+     YumaHaptic.Confirm->haptics.confirm()
+     YumaHaptic.LongPress->haptics.longPress()}
+    onClick()})}
 
 // ---------- Model ----------
 data class Song(val id:Long,val title:String,val artist:String,val album:String,val duration:Long,val uri:Uri,val path:String,val albumId:Long,val year:Int,val size:Long,val dateAdded:Long,val dateModified:Long=0,val plays:Int=0)
@@ -1582,8 +1618,10 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
  MaterialTheme(typography=remember{jakartaTypography()},colorScheme=scheme,
   shapes=remember{Shapes(extraSmall=ShapeSmall,small=ShapeControl,medium=ShapeCard,large=ShapeLarge,extraLarge=ShapeSheet)}){
   val density=androidx.compose.ui.platform.LocalDensity.current
+  val hapticsView=androidx.compose.ui.platform.LocalView.current
+  val yumaHaptics=remember(hapticsView,settings.haptics){YumaHapticsImpl(hapticsView,settings.haptics)}
   CompositionLocalProvider(LocalMaterialBlur provides settings.materialBlur,
-   LocalHaptics provides settings.haptics,androidx.compose.ui.platform.LocalDensity provides
+   LocalYumaHaptics provides yumaHaptics,androidx.compose.ui.platform.LocalDensity provides
    androidx.compose.ui.unit.Density(density.density,density.fontScale*settings.fontScale)){
   Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
    MainScreen(ctx,prefs,songs,granted,
@@ -1696,7 +1734,7 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
  Row(modifier.height(36.dp).graphicsLayer{alpha=if(enabled)1f else .38f}.clip(shape)
   .background(if(selected)accent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.55f))
   .border(0.5.dp,if(selected)accent.copy(alpha=.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),shape)
-  .noRippleClick(enabled=enabled){onClick()}.padding(horizontal=14.dp),
+  .noRippleClick(enabled=enabled,haptic=YumaHaptic.Segment){onClick()}.padding(horizontal=14.dp),
   verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
   if(leadingIcon!=null){leadingIcon();Spacer(Modifier.width(6.dp))}
   CompositionLocalProvider(LocalContentColor provides if(selected)Color(0xFF171310) else MaterialTheme.colorScheme.onSurface.copy(alpha=.92f)){label()}}}
@@ -1727,7 +1765,8 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
   .clip(ShapePill)
   .background(if(value)accent.copy(alpha=.35f) else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha=.72f))
   .border(0.5.dp,if(value)accent.copy(alpha=.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha=.35f),ShapePill)
-  .noRippleClick(enabled=enabled){onChange(!value)}.padding(4.dp),
+  .noRippleClick(enabled=enabled,
+   haptic=if(value)YumaHaptic.ToggleOff else YumaHaptic.ToggleOn){onChange(!value)}.padding(4.dp),
   contentAlignment=Alignment.CenterStart){
   Box(Modifier.offset(x=thumbX).size(22.dp).shadow(2.dp,CircleShape).clip(CircleShape)
    .background(if(value)accent else Color.White.copy(alpha=.6f)),
@@ -2081,7 +2120,7 @@ val DiscHoleShape=GenericShape{size,_->
   options.forEach{opt->
    Box(Modifier.weight(1f).fillMaxHeight().clip(ShapePill)
     .background(if(selected==opt)accent else Color.Transparent)
-    .noRippleClick(enabled=enabled){onPick(opt)},
+    .noRippleClick(enabled=enabled,haptic=YumaHaptic.Segment){onPick(opt)},
     contentAlignment=Alignment.Center){
     Text(opt,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold,
      color=if(selected==opt)Color(0xFF171310) else MaterialTheme.colorScheme.onSurface.copy(alpha=.92f))}}}}
@@ -2105,7 +2144,7 @@ val DiscHoleShape=GenericShape{size,_->
     val sel=id==selected
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
      .then(if(sel)Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha=.20f)) else Modifier)
-     .noRippleClick{onPick(id)}.padding(horizontal=12.dp,vertical=10.dp),
+     .noRippleClick(haptic=YumaHaptic.Segment){onPick(id)}.padding(horizontal=12.dp,vertical=10.dp),
      verticalAlignment=Alignment.CenterVertically){
      Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,
       fontWeight=if(sel)FontWeight.ExtraBold else FontWeight.SemiBold,
@@ -2120,13 +2159,13 @@ val DiscHoleShape=GenericShape{size,_->
  // huruf aktif disorot aksen, area sentuh 28dp.
  var railH by remember{mutableIntStateOf(0)}
  var activeLetter by remember{mutableStateOf<String?>(null)}
- val tick=rememberYumaTick()
+ val haptics=LocalYumaHaptics.current
  fun pick(y:Float){
   if(railH<=0||letters.isEmpty())return
   val idx=((y/railH)*letters.size).toInt().coerceIn(0,letters.size-1)
   val l=letters[idx]
   if(l !in present)return
-  if(activeLetter!=l)tick()
+  if(activeLetter!=l)haptics.segmentTick()
   activeLetter=l;onJump(l)}
  Column(Modifier.width(28.dp).fillMaxHeight()
   .onSizeChanged{railH=it.height}
@@ -2247,6 +2286,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
 @Composable fun MainScreen(ctx:Context,prefs:SharedPreferences,songs:List<Song>,granted:Boolean,onRequestPerm:()->Unit,
  current:Song?,queue:List<Song>,currentIndex:Int,playing:Boolean,pos:State<Long>,dur:State<Long>,accent:Color,
  settings:Settings,onSettings:(Settings)->Unit,actions:Actions,sleepEnd:Long,sleepEndOfTrack:Boolean,player:ExoPlayer){
+ val haptics=LocalYumaHaptics.current
  var cat by remember{mutableStateOf("songs")}
  var query by remember{mutableStateOf("")};var searching by remember{mutableStateOf(false)}
  var showSort by remember{mutableStateOf(false)}
@@ -2740,7 +2780,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    Text("\"${song.title}\" akan dihapus permanen dari penyimpanan.")
    Text(song.path,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
    Spacer(Modifier.height(16.dp))
-   Button(onClick={songDelete=null;doDelete(listOf(song))},
+   Button(onClick={haptics.confirm();songDelete=null;doDelete(listOf(song))},
     modifier=Modifier.fillMaxWidth().height(48.dp),shape=ShapePill,
     colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE5534B))){Text("Hapus",fontWeight=FontWeight.Bold)}
    Spacer(Modifier.height(8.dp))
@@ -3446,6 +3486,7 @@ fun storageRoots(sorted:List<Song>):List<String>{
  settings:Settings,onSettings:(Settings)->Unit,actions:Actions,sa:SongActions,
  openDetail:(String,String)->Unit,onDeletePlaylist:(String)->Unit,
  onTogglePlaylistSong:(String,Song)->Unit,onRestore:(String)->Unit,onRestoreAll:()->Unit,query:String=""){
+ val haptics=LocalYumaHaptics.current
  val (type,value)=detail
  val list=when(type){
   "album"->sorted.filter{it.album==value}
@@ -3622,7 +3663,7 @@ fun storageRoots(sorted:List<Song>):List<String>{
  if(confirmDeletePl)FloatSheet("Hapus daftar putar?",{confirmDeletePl=false}){
   Text("\"$value\" akan dihapus. Lagu di dalamnya tidak ikut terhapus.")
   Spacer(Modifier.height(16.dp))
-  Button(onClick={confirmDeletePl=false;onDeletePlaylist(value)},
+  Button(onClick={haptics.confirm();confirmDeletePl=false;onDeletePlaylist(value)},
    modifier=Modifier.fillMaxWidth().height(48.dp),shape=ShapePill,
    colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE5534B))){
    Text("Hapus",fontWeight=FontWeight.Bold)}
@@ -4794,7 +4835,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
 @Composable fun PrefSlider(prefs:SharedPreferences,key:String,label:String,def:Float,
  range:ClosedFloatingPointRange<Float>,accent:Color,format:(Float)->String){
  var v by remember(key){mutableFloatStateOf(prefs.getFloat(key,def))}
- val tick=rememberYumaTick()
+ val haptics=LocalYumaHaptics.current
  Column(Modifier.fillMaxWidth().padding(bottom=8.dp).clip(RoundedCornerShape(20.dp))
   .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.45f))
   .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.18f),RoundedCornerShape(20.dp))
@@ -4809,7 +4850,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
    .padding(horizontal=10.dp,vertical=4.dp),
    style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,color=accent)}
  Slider(v,{nv->val was=format(v);v=nv;prefs.edit().putFloat(key,nv).apply()
-   if(format(nv)!=was)tick()},valueRange=range,
+   if(format(nv)!=was)haptics.segmentTick()},valueRange=range,
   modifier=Modifier.height(40.dp),
   thumb={Box(Modifier.size(22.dp).shadow(3.dp,CircleShape).clip(CircleShape)
     .background(accent).border(0.5.dp,Color.Black.copy(alpha=.2f),CircleShape),
@@ -4827,7 +4868,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
  currentIndex:Int,actions:Actions,sleepEnd:Long,sleepEndOfTrack:Boolean,
  section:String,onSection:(String)->Unit,onImported:()->Unit){
  val snackbar=remember{SnackbarHostState()}
- val tick=rememberYumaTick()
+ val haptics=LocalYumaHaptics.current
  var sub by remember(section){mutableStateOf("")}
  BackHandler(enabled=sub.isNotBlank()){sub=""}
  Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.TopCenter){
@@ -4879,7 +4920,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
         val active=settings.accentSource==id
         Box(Modifier.weight(1f).height(36.dp).clip(ShapePill)
          .background(if(active)accent else Color.Transparent)
-         .noRippleClick{onSettings(settings.copy(accentSource=id,dynAccent=id=="cover"))},
+         .noRippleClick(haptic=YumaHaptic.Segment){onSettings(settings.copy(accentSource=id,dynAccent=id=="cover"))},
          contentAlignment=Alignment.Center){
          Text(label,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold,
           color=if(active)(if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)
@@ -4897,7 +4938,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
        Text("Ukuran tampilan",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
        Text("${"%.1f".format(settings.fontScale).replace('.',',')}×",
         style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}
-      Slider(settings.fontScale,{tick();onSettings(settings.copy(fontScale=it))},
+      Slider(settings.fontScale,{haptics.segmentTick();onSettings(settings.copy(fontScale=it))},
        valueRange=0.8f..1.4f,steps=5,
        colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))}
      Spacer(Modifier.height(16.dp))
@@ -4908,7 +4949,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
        Column(Modifier.weight(1f).clip(ShapeControl)
         .background(MaterialTheme.colorScheme.surface)
         .border(if(active)2.dp else 1.dp,if(active)accent else MaterialTheme.colorScheme.outline,ShapeControl)
-        .noRippleClick{onSettings(settings.copy(themeMode=id))}.padding(8.dp),
+        .noRippleClick(haptic=YumaHaptic.Segment){onSettings(settings.copy(themeMode=id))}.padding(8.dp),
         horizontalAlignment=Alignment.CenterHorizontally){
         Row(Modifier.fillMaxWidth().height(32.dp).clip(ShapeSmall)){
          Box(Modifier.weight(1f).fillMaxHeight().background(if(id=="dark")Color(0xFF171A21) else Color(0xFFF4F5F7)))
@@ -5240,7 +5281,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
 @Composable fun Aurora(ctx:Context,prefs:SharedPreferences,settings:Settings,
  onSettings:(Settings)->Unit,player:ExoPlayer,accent:Color,current:Song?,
  queue:List<Song>,currentIndex:Int){
- val tick=rememberYumaTick()
+ val haptics=LocalYumaHaptics.current
  val locked=settings.bitPerfect
  val dspOn=!locked
  var openFlow by remember{mutableStateOf(false)}
@@ -5361,7 +5402,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
      label={Text("EQ Sistem",style=MaterialTheme.typography.labelMedium,maxLines=1)})}
    Text("Kecepatan putar ${"%.2f".format(settings.dspSpeed).replace('.',',')}×",
     fontWeight=FontWeight.SemiBold)
-   Slider(settings.dspSpeed,{tick();onSettings(settings.copy(dspSpeed=it))},
+   Slider(settings.dspSpeed,{haptics.segmentTick();onSettings(settings.copy(dspSpeed=it))},
     valueRange=0.25f..4f,steps=74,enabled=dspOn,
     colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
   Spacer(Modifier.height(8.dp))
@@ -5444,7 +5485,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
    Row(verticalAlignment=Alignment.CenterVertically){
     Text("Preamp",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
     Text("${signedDb(settings.preamp)} dB",fontWeight=FontWeight.Bold,color=accent)}
-   Slider(settings.preamp,{tick();onSettings(settings.copy(preamp=it,eqOn=true,autoEqOn=false))},
+   Slider(settings.preamp,{haptics.segmentTick();onSettings(settings.copy(preamp=it,eqOn=true,autoEqOn=false))},
     valueRange=-12f..12f,steps=47,enabled=dspOn,
     colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
    Text("Titik kurva EQ",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -5460,7 +5501,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
     Row(verticalAlignment=Alignment.CenterVertically){
      Text(labels.getOrElse(i){""},Modifier.width(72.dp),style=MaterialTheme.typography.labelMedium,
       color=MaterialTheme.colorScheme.onSurfaceVariant)
-     Slider(value=gain,onValueChange={v->tick();
+     Slider(value=gain,onValueChange={v->haptics.segmentTick();
        val g=settings.eqGains.toMutableList();while(g.size<settings.eqBands)g.add(0f);g[i]=v
        onSettings(settings.copy(eqGains=g,presetName="Kustom",eqOn=true,autoEqOn=false))},
       valueRange=-12f..12f,steps=47,enabled=dspOn,modifier=Modifier.weight(1f),
@@ -5568,7 +5609,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
    Row(verticalAlignment=Alignment.CenterVertically){
     Text("Campuran reverb",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
     Text("${settings.convMix.toInt()}%",fontWeight=FontWeight.Bold,color=accent)}
-   Slider(settings.convMix,{tick();onSettings(settings.copy(convMix=it))},
+   Slider(settings.convMix,{haptics.segmentTick();onSettings(settings.copy(convMix=it))},
     valueRange=0f..100f,steps=19,enabled=dspOn&&settings.convName.isNotBlank(),
     colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))}
   FoldCard("Reverb",
@@ -5577,7 +5618,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
    Row(verticalAlignment=Alignment.CenterVertically){
     Text("Ukuran ruang",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
     Text("${settings.revSize.toInt()}%",fontWeight=FontWeight.Bold,color=accent)}
-   Slider(settings.revSize,{v->tick();onSettings(settings.copy(revSize=v,
+   Slider(settings.revSize,{v->haptics.segmentTick();onSettings(settings.copy(revSize=v,
      reverbPreset=if(v<35)PresetReverb.PRESET_SMALLROOM.toInt()
       else if(v<70)PresetReverb.PRESET_MEDIUMHALL.toInt()
       else PresetReverb.PRESET_LARGEHALL.toInt()))},
@@ -5587,7 +5628,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
     Text("Waktu dengung",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
     Text("${"%.1f".format(settings.revTime).replace('.',',')} detik",
      fontWeight=FontWeight.Bold,color=accent)}
-   Slider(settings.revTime,{tick();onSettings(settings.copy(revTime=it,
+   Slider(settings.revTime,{haptics.segmentTick();onSettings(settings.copy(revTime=it,
      reverbPreset=when{it<1f->PresetReverb.PRESET_SMALLROOM.toInt()
       it<2f->PresetReverb.PRESET_MEDIUMROOM.toInt()
       it<3.5f->PresetReverb.PRESET_MEDIUMHALL.toInt()
@@ -5610,7 +5651,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
    Row(verticalAlignment=Alignment.CenterVertically){
     Text("Durasi crossfade",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
     Text("${settings.crossfadeSec.toInt()} detik",fontWeight=FontWeight.Bold,color=accent)}
-   Slider(settings.crossfadeSec,{tick();onSettings(settings.copy(crossfadeSec=it))},
+   Slider(settings.crossfadeSec,{haptics.segmentTick();onSettings(settings.copy(crossfadeSec=it))},
     valueRange=2f..12f,steps=9,enabled=dspOn&&settings.automix,
     colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
    Row(Modifier.fillMaxWidth().padding(bottom=12.dp)){
