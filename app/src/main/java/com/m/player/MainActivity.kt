@@ -156,10 +156,32 @@ object NoOpYumaHaptics:YumaHaptics{
  override fun toggleOff()=Unit
  override fun segmentTick()=Unit
  override fun confirm()=Unit}
-class YumaHapticsImpl(private val view:View,private val enabled:Boolean):YumaHaptics{
+class YumaHapticsImpl(private val host:View):YumaHaptics{
+ // enabled dibaca ulang tiap panggilan supaya toggle Haptics langsung
+ // berlaku tanpa membuat ulang objeknya.
+ @Volatile var enabled:Boolean=true
+ // Target getar: decorView Activity yang sudah attach. View Compose
+ // sendiri bisa belum punya AttachInfo saat dipanggil, dan haptic dari
+ // view tanpa AttachInfo ditolak diam-diam (return false).
+ private fun target():View?{
+  var c:android.content.Context?=host.context
+  while(c!=null){
+   val cur=c
+   if(cur is android.app.Activity){
+    val dv=cur.window?.decorView
+    if(dv!=null&&dv.isAttachedToWindow)return dv
+    break}
+   c=(cur as? android.content.ContextWrapper)?.baseContext}
+  return if(host.isAttachedToWindow)host else null}
  private fun perform(constant:Int){
   if(!enabled)return
-  try{ViewCompat.performHapticFeedback(view,constant)}catch(e:Exception){}}
+  val v=target()?:return
+  // Flag haptic view bisa mati karena theme/kelas induk; nyalakan dulu.
+  if(!v.isHapticFeedbackEnabled)v.isHapticFeedbackEnabled=true
+  try{
+   if(ViewCompat.performHapticFeedback(v,constant))return
+   v.performHapticFeedback(constant,HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+  }catch(e:Exception){}}
  override fun click()=perform(HapticFeedbackConstants.KEYBOARD_TAP)
  override fun longPress()=perform(HapticFeedbackConstants.LONG_PRESS)
  override fun toggleOn()=perform(HapticFeedbackConstants.TOGGLE_ON)
@@ -173,8 +195,9 @@ val LocalYumaHaptics=androidx.compose.runtime.staticCompositionLocalOf<YumaHapti
 // Jenis getar per kontrol: klik biasa, tick segmen (chip/segmented/rel/
 // slider), dan toggle untuk switch.
 enum class YumaHaptic{Click,Segment,ToggleOn,ToggleOff,Confirm,LongPress}
+@OptIn(ExperimentalFoundationApi::class)
 @Composable fun Modifier.noRippleClick(enabled:Boolean=true,label:String?=null,
- haptic:YumaHaptic=YumaHaptic.Click,onClick:()->Unit):Modifier{
+ haptic:YumaHaptic=YumaHaptic.Click,onLongClick:(()->Unit)?=null,onClick:()->Unit):Modifier{
  // YumaClickModifiers/YumaHaptics: press scale .97 tween 60ms, alpha .62,
  // getar halus pendek di semua ketukan: tombol ikon, play/pause,
  // next/prev, item drawer, baris lagu, chip/segmented, switch.
@@ -184,19 +207,22 @@ enum class YumaHaptic{Click,Segment,ToggleOn,ToggleOff,Confirm,LongPress}
  val scale by animateFloatAsState(if(pressed&&enabled)0.97f else 1f,
   if(pressed)tween(60,easing=CubicBezierEasing(0.25f,0.1f,0.25f,1f))
   else spring(dampingRatio=0.65f,stiffness=420f),label="yumaPressScale")
- return this.graphicsLayer{alpha=if(pressed&&enabled)0.62f else 1f
+ val tap={
+  when(haptic){
+   YumaHaptic.Click->haptics.click()
+   YumaHaptic.Segment->haptics.segmentTick()
+   YumaHaptic.ToggleOn->haptics.toggleOn()
+   YumaHaptic.ToggleOff->haptics.toggleOff()
+   YumaHaptic.Confirm->haptics.confirm()
+   YumaHaptic.LongPress->haptics.longPress()}
+  onClick()}
+ val base=this.graphicsLayer{alpha=if(pressed&&enabled)0.62f else 1f
    scaleX=scale;scaleY=scale}
-  .clickable(interactionSource=src,indication=null,enabled=enabled,
-   onClickLabel=label,role=if(label!=null)Role.Button else null,
-   onClick={
-    when(haptic){
-     YumaHaptic.Click->haptics.click()
-     YumaHaptic.Segment->haptics.segmentTick()
-     YumaHaptic.ToggleOn->haptics.toggleOn()
-     YumaHaptic.ToggleOff->haptics.toggleOff()
-     YumaHaptic.Confirm->haptics.confirm()
-     YumaHaptic.LongPress->haptics.longPress()}
-    onClick()})}
+ return if(onLongClick==null)base.clickable(interactionSource=src,indication=null,
+   enabled=enabled,onClickLabel=label,role=if(label!=null)Role.Button else null,onClick=tap)
+  else base.combinedClickable(interactionSource=src,indication=null,enabled=enabled,
+   onClickLabel=label,onLongClickLabel=label,role=if(label!=null)Role.Button else null,
+   onLongClick={if(enabled){haptics.longPress();onLongClick()}},onClick=tap)}
 
 // ---------- Model ----------
 data class Song(val id:Long,val title:String,val artist:String,val album:String,val duration:Long,val uri:Uri,val path:String,val albumId:Long,val year:Int,val size:Long,val dateAdded:Long,val dateModified:Long=0,val plays:Int=0)
@@ -1619,7 +1645,8 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
   shapes=remember{Shapes(extraSmall=ShapeSmall,small=ShapeControl,medium=ShapeCard,large=ShapeLarge,extraLarge=ShapeSheet)}){
   val density=androidx.compose.ui.platform.LocalDensity.current
   val hapticsView=androidx.compose.ui.platform.LocalView.current
-  val yumaHaptics=remember(hapticsView,settings.haptics){YumaHapticsImpl(hapticsView,settings.haptics)}
+  val yumaHaptics=remember(hapticsView){YumaHapticsImpl(hapticsView)}
+  SideEffect{yumaHaptics.enabled=settings.haptics}
   CompositionLocalProvider(LocalMaterialBlur provides settings.materialBlur,
    LocalYumaHaptics provides yumaHaptics,androidx.compose.ui.platform.LocalDensity provides
    androidx.compose.ui.unit.Density(density.density,density.fontScale*settings.fontScale)){
@@ -2315,7 +2342,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
  var playlists by remember(dataTick){mutableStateOf(loadPlaylists(prefs))}
  fun savePlaylists(list:List<Playlist>){playlists=list;storePlaylists(prefs,list)}
  fun saveHidden(set:Set<String>){hidden=set;prefs.edit().putStringSet("hidden",set).apply()}
- var songToAdd by remember{mutableStateOf<Song?>(null)}
+ var songsToAdd by remember{mutableStateOf<List<Song>?>(null)}
  var songInfo by remember{mutableStateOf<Song?>(null)}
  var songDelete by remember{mutableStateOf<Song?>(null)}
  var settingsSection by remember{mutableStateOf("home")}
@@ -2363,7 +2390,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
  val sorted=remember(visible,settings.sort){sortedSongs(visible,settings.sort)}
  fun songActions(removeFromPlaylist:((Song)->Unit)?=null)=SongActions(
   playNext={actions.playNext(it);scope.launch{snackbar.showSnackbar("Diputar selanjutnya: ${it.title}")}},
-  addPlaylist={songToAdd=it},info={songInfo=it},
+  addPlaylist={songsToAdd=listOf(it)},info={songInfo=it},
   hide={s->saveHidden(hidden+s.id.toString())
    scope.launch{val r=snackbar.showSnackbar("Disembunyikan: ${s.title}","Urungkan")
     if(r==SnackbarResult.ActionPerformed)saveHidden(hidden-s.id.toString())}},
@@ -2567,7 +2594,8 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
         onImported={dataTick++})
       cat=="scan"->ScanScreen(ctx,prefs,songs,granted,onRequestPerm,settings,onSettings,actions,
         onChanged={dataTick++})
-      cat=="albums"->AlbumGrid(sorted,accent,settings,actions){openDetail("album",it)}
+      cat=="albums"->AlbumGrid(sorted,accent,settings,actions,songActions(),
+       {songsToAdd=it}){openDetail("album",it)}
       cat=="artists"->ArtistList(sorted,accent,settings){openDetail("artist",it)}
       cat=="folders"->FolderList(sorted,accent,settings,actions,
         openFolder={openDetail("folder",it)},openStorage={openDetail("storage",it)})
@@ -2732,10 +2760,13 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
     LazyColumn(state=queueState,modifier=Modifier.weight(1f,fill=false).fillMaxWidth(),
      contentPadding=PaddingValues(top=4.dp,bottom=4.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
      itemsIndexed(queue){i,song->
+      var qMenu by remember(song.id){mutableStateOf(false)}
+      var qEdit by remember(song.id){mutableStateOf(false)}
+      Box{
       Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
        .background(if(i==currentIndex)accent.copy(alpha=.16f) else Color.Transparent)
        .border(0.5.dp,if(i==currentIndex)accent.copy(alpha=.35f) else Color.Transparent,RoundedCornerShape(12.dp))
-       .noRippleClick{if(i==currentIndex)actions.toggle() else actions.queuePlay(i)}
+       .noRippleClick(onLongClick={qMenu=true}){if(i==currentIndex)actions.toggle() else actions.queuePlay(i)}
        .heightIn(min=64.dp).padding(horizontal=8.dp,vertical=8.dp),
        verticalAlignment=Alignment.CenterVertically){
        CoverSize(song,48.dp,12.dp,true);Spacer(Modifier.width(12.dp))
@@ -2746,31 +2777,42 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
          color=MaterialTheme.colorScheme.onSurfaceVariant)}
        Column(horizontalAlignment=Alignment.End){
         Text(fmt(song.duration),style=MaterialTheme.typography.labelMedium,
-         color=MaterialTheme.colorScheme.onSurfaceVariant)}
-       SongMenu(song,songActions{actions.queueRemove(i)},settings,
-        {onSettings(it)},{},removeLabel="Hapus dari Antrean")}}}
+         color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+      if(qMenu)SongMenuSheet(song,songActions{actions.queueRemove(i)},settings,
+       {onSettings(it)},{},removeLabel="Hapus dari Antrean",
+       onEditTag={qMenu=false;qEdit=true},onClose={qMenu=false})
+      if(qEdit)EditMetadataSheet(song){qEdit=false}
+      }}}
     Spacer(Modifier.height(8.dp))}}}}
- songToAdd?.let{song->
-  var newName by remember(song.id){mutableStateOf("")}
-  FloatSheet("Tambahkan ke Daftar Putar",{songToAdd=null}){
+ songsToAdd?.let{songs->
+  val head=songs.firstOrNull()
+  var newName by remember(head?.id){mutableStateOf("")}
+  FloatSheet("Tambahkan ke Daftar Putar",{songsToAdd=null}){
    Row(verticalAlignment=Alignment.CenterVertically){
-    CoverSize(song,46.dp,10.dp,true);Spacer(Modifier.width(12.dp))
-    Column{Text(song.title,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-     Text(song.artist,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+    if(head!=null)CoverSize(head,46.dp,10.dp,true)
+    Spacer(Modifier.width(12.dp))
+    Column{Text(if(songs.size==1)head?.title?:"Lagu" else "$songs.size lagu",
+      fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text(if(songs.size==1)head?.artist?:"Album" else
+       songs.map{it.album}.distinct().joinToString(),
+      style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,
+      maxLines=1,overflow=TextOverflow.Ellipsis)}}
    Spacer(Modifier.height(10.dp))
+   val ids=songs.map{it.id.toString()}
    playlists.forEach{pl->
-    val inside=song.id.toString() in pl.ids
+    val inside=ids.all{it in pl.ids}
     RadioRow(pl.name,inside,"${pl.ids.size} lagu"){
-     savePlaylists(playlists.map{if(it.name==pl.name)it.copy(ids=if(inside)it.ids-song.id.toString() else it.ids+song.id.toString()) else it})
+     savePlaylists(playlists.map{if(it.name==pl.name)it.copy(
+       ids=if(inside)it.ids-ids.toSet() else (it.ids+ids).distinct()) else it})
      scope.launch{snackbar.showSnackbar(if(inside)"Dihapus dari ${pl.name}" else "Ditambah ke ${pl.name}")}
-     songToAdd=null}}
+     songsToAdd=null}}
    Spacer(Modifier.height(10.dp))
    SimTextField(newName,{newName=it},Modifier.fillMaxWidth(),
     label={Text("Daftar putar baru")},singleLine=true)
    Spacer(Modifier.height(10.dp))
    Button(onClick={var n=newName.trim();if(n.isNotBlank()){
      var k=2;val base=n;while(playlists.any{it.name==n}){n="$base $k";k++}
-     savePlaylists(playlists+Playlist(n,listOf(song.id.toString())));songToAdd=null
+     savePlaylists(playlists+Playlist(n,ids.distinct()));songsToAdd=null
      scope.launch{snackbar.showSnackbar("Dibuat & ditambah ke $n")}}},
     enabled=newName.isNotBlank(),modifier=Modifier.fillMaxWidth().height(48.dp),
     shape=ShapePill){Text("Buat",fontWeight=FontWeight.Bold)}}}
@@ -3122,16 +3164,14 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
 }
 
 // Menu titik tiga lagu di daftar: urut persis simulasi
-@Composable fun SongMenu(song:Song,sa:SongActions,settings:Settings,
- onSettings:(Settings)->Unit,onPick:(Song)->Unit,removeLabel:String="Hapus dari Daftar Putar"){
- var menu by remember{mutableStateOf(false)}
- // editTag di luar if(menu): di dalam, menu=false ikut membuang
- // state-nya sebelum EditMetadataSheet sempat kebuka.
- var editTag by remember{mutableStateOf(false)}
- Box{
-  DotBtn{menu=true}
-  if(menu){
-   FloatSheet("",{menu=false},showClose=false){
+// Isi menu lagu. Dibuka long-press baris; titik tiga di ujung baris
+// sudah dibuang. Dipakai bersama baris Lagu, detail Album/Artis/Folder/
+// Daftar Putar, dan Antrean. editTag dipegang pemanggil supaya state-nya
+// tidak hilang saat sheet ditutup.
+@Composable fun SongMenuSheet(song:Song,sa:SongActions,settings:Settings,
+ onSettings:(Settings)->Unit,onPick:(Song)->Unit,removeLabel:String="Hapus dari Daftar Putar",
+ onEditTag:()->Unit,onClose:()->Unit){
+ FloatSheet("",onClose,showClose=false){
     val menuCtx=LocalContext.current
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
      .glassBg(RoundedCornerShape(24.dp),useHaze=false,subtle=true)
@@ -3148,18 +3188,15 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
       Icon(Icons.Outlined.ContentCopy,null,modifier=Modifier.size(21.dp),
        tint=MaterialTheme.colorScheme.primary)}}
     Spacer(Modifier.height(12.dp))
-    MenuRow(R.drawable.yuma_person,"Artis"){menu=false;sa.goArtist(song)}
-    MenuRow(R.drawable.yuma_album,"Album"){menu=false;sa.goAlbum(song)}
-    MenuRow(R.drawable.yuma_edit,"Edit Metadata"){menu=false;editTag=true}
-    MenuRow(Icons.Outlined.Info,"Info Lagu"){menu=false;sa.info(song)}
+    MenuRow(R.drawable.yuma_person,"Artis"){onClose();sa.goArtist(song)}
+    MenuRow(R.drawable.yuma_album,"Album"){onClose();sa.goAlbum(song)}
+    MenuRow(R.drawable.yuma_edit,"Edit Metadata"){onEditTag()}
+    MenuRow(Icons.Outlined.Info,"Info Lagu"){onClose();sa.info(song)}
     if(sa.removeFromPlaylist!=null)
      MenuRow(Icons.Outlined.RemoveCircleOutline,removeLabel){
-      menu=false;sa.removeFromPlaylist.invoke(song)}
-    MenuRow(Icons.Outlined.Delete,"Delete"){menu=false;sa.delete(song)}
-    MenuRow(R.drawable.yuma_check,"Pilih"){menu=false;onPick(song)}
-   }
-  }
-  if(editTag)EditMetadataSheet(song){editTag=false}
+      onClose();sa.removeFromPlaylist.invoke(song)}
+    MenuRow(Icons.Outlined.Delete,"Delete"){onClose();sa.delete(song)}
+    MenuRow(R.drawable.yuma_check,"Pilih"){onClose();onPick(song)}
  }
 }
 // Menu titik tiga layar putar: urut persis simulasi + kartu salin
@@ -3208,8 +3245,12 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
  trailingX:((Song)->Unit)?=null){
  // Baris lagu langsung di atas background layar: tanpa kotak, tanpa
  // border, tanpa tint baris aktif. Aktif cuma bikin teks judul beraksen.
+ // Menu lagu dibuka long-press, bukan titik tiga.
+ var menu by remember(song.id){mutableStateOf(false)}
+ var editTag by remember(song.id){mutableStateOf(false)}
+ Box{
  Row(Modifier.fillMaxWidth().heightIn(min=64.dp).yumaReveal("song-${song.id}").yumaScrollCurve()
-  .noRippleClick{onClick()}.padding(horizontal=8.dp,vertical=8.dp),
+  .noRippleClick(onLongClick={if(!selectMode)menu=true}){onClick()}.padding(horizontal=8.dp,vertical=8.dp),
   verticalAlignment=Alignment.CenterVertically){
   if(selectMode){
    Box(Modifier.size(22.dp).clip(RoundedCornerShape(7.dp))
@@ -3236,8 +3277,11 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
   if(settings.showNext&&!selectMode)
    PillIconBtn(R.drawable.yuma_add,accent,label="Putar selanjutnya"){sa.playNext(song)}
   if(trailingX!=null)
-   PillIconBtn(R.drawable.yuma_close,label="Hapus dari daftar"){trailingX(song)}
-  else if(!selectMode)SongMenu(song,sa,settings,onSettings,onPick)}
+   PillIconBtn(R.drawable.yuma_close,label="Hapus dari daftar"){trailingX(song)}}
+ if(menu)SongMenuSheet(song,sa,settings,onSettings,onPick,
+  onEditTag={menu=false;editTag=true},onClose={menu=false})
+ if(editTag)EditMetadataSheet(song){editTag=false}
+ }
 }
 @Composable fun SongList(list:List<Song>,current:Song?,playing:Boolean,accent:Color,settings:Settings,
  onSettings:(Settings)->Unit,actions:Actions,sa:SongActions){
@@ -3266,7 +3310,8 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
     onDelete={sa.bulkDelete(picks);selectMode=false;selected=emptySet()})}
  }
 }
-@Composable fun AlbumGrid(sorted:List<Song>,accent:Color,settings:Settings,actions:Actions,open:(String)->Unit){
+@Composable fun AlbumGrid(sorted:List<Song>,accent:Color,settings:Settings,actions:Actions,
+ sa:SongActions,onAddAlbum:(List<Song>)->Unit,open:(String)->Unit){
  // Urut album dibuang (keputusan Bos): selalu urut judul.
  val albums=remember(sorted){sorted.groupBy{it.album}.entries.sortedBy{it.key.lowercase()}}
  val state=rememberLazyGridState();val scope=rememberCoroutineScope()
@@ -3277,7 +3322,12 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
    contentPadding=PaddingValues(start=Edge,end=if(showRail)40.dp else Edge,top=8.dp,bottom=124.dp),
    horizontalArrangement=Arrangement.spacedBy(8.dp),
    verticalArrangement=Arrangement.spacedBy(8.dp)){
-   items(albums,key={it.key}){(name,list)->AlbumCard(name,list,settings,onPlay={actions.play(list,0)}){open(name)}}
+   items(albums,key={it.key}){(name,list)->AlbumCard(name,list,settings,
+    onPlay={actions.play(list,0)},
+    onPlayNext={list.asReversed().forEach{actions.playNext(it)}},
+    onAddToPlaylist={onAddAlbum(list)},
+    onDelete={sa.bulkDelete(list)},
+    onClick={open(name)})}
   }
   if(showRail)Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end=3.dp,top=8.dp,bottom=182.dp)){
    AlphaRail(('A'..'Z').map{it.toString()}+listOf("#"),
@@ -3285,11 +3335,42 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
     val idx=albums.indexOfFirst{letterOf(it.key)==letter}
     if(idx>=0)scope.launch{state.animateScrollToItem(idx)}}}}
 }
-@Composable fun AlbumCard(name:String,list:List<Song>,settings:Settings,onPlay:()->Unit,onClick:()->Unit){
+// Panel menu album: sampul + judul + artis, jumlah lagu dan total
+// durasi, lalu Putar, Putar Berikutnya, + Daftar Putar, Hapus. Panel
+// glass seukuran isi, tanpa scrim selayar; ketuk luar menutup.
+@Composable fun AlbumMenuSheet(name:String,list:List<Song>,settings:Settings,
+ onPlay:()->Unit,onPlayNext:()->Unit,onAddToPlaylist:()->Unit,onDelete:()->Unit,onClose:()->Unit){
+ FloatSheet("",onClose,showClose=false){
+  Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+   .glassBg(RoundedCornerShape(24.dp),useHaze=false,subtle=true)
+   .padding(horizontal=12.dp,vertical=10.dp),
+   verticalAlignment=Alignment.CenterVertically){
+   if(list.isNotEmpty())CoverSize(list.first(),54.dp,12.dp,true)
+   Spacer(Modifier.width(14.dp))
+   Column(Modifier.weight(1f)){
+    Text(name,fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium,
+     maxLines=1,overflow=TextOverflow.Ellipsis)
+    Text(list.firstOrNull()?.artist?:"Artis Tidak Diketahui",
+     style=MaterialTheme.typography.bodyMedium,lineHeight=18.sp,
+     color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+    Text("${list.size} lagu · ${fmtLong(list.sumOf{it.duration})}",
+     style=MaterialTheme.typography.labelMedium,
+     color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)}}
+  Spacer(Modifier.height(12.dp))
+  MenuRow(Icons.Outlined.PlayArrow,"Putar"){onClose();onPlay()}
+  MenuRow(R.drawable.yuma_queue_music,"Putar Berikutnya"){onClose();onPlayNext()}
+  MenuRow(R.drawable.yuma_add,"+ Daftar Putar"){onClose();onAddToPlaylist()}
+  MenuRow(Icons.Outlined.Delete,"Hapus"){onClose();onDelete()}
+ }
+}
+@Composable fun AlbumCard(name:String,list:List<Song>,settings:Settings,onPlay:()->Unit,
+ onPlayNext:()->Unit={},onAddToPlaylist:()->Unit={},onDelete:()->Unit={},onClick:()->Unit){
+ var menu by remember(name){mutableStateOf(false)}
+ Box{
  Column(Modifier.yumaReveal("album-$name").yumaScrollCurve()
   .clip(RoundedCornerShape(20.dp))
   .glassBg(RoundedCornerShape(20.dp),useHaze=false,subtle=true)
-  .padding(horizontal=8.dp,vertical=8.dp).noRippleClick{onClick()}){
+  .padding(horizontal=8.dp,vertical=8.dp).noRippleClick(onLongClick={menu=true}){onClick()}){
   Box{
    Cover(list.first(),Modifier.fillMaxWidth().aspectRatio(1f)
     .shadow(6.dp,RoundedCornerShape(when(settings.gridCols){2->24.dp;3->20.dp;else->16.dp}))
@@ -3311,7 +3392,10 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
    fontSize=when(settings.gridCols){2->14.5.sp;3->13.sp;else->11.5.sp},
    lineHeight=when(settings.gridCols){2->19.sp;3->17.sp;else->15.sp},
    maxLines=if(settings.gridCols==2)1 else 2,overflow=TextOverflow.Ellipsis,
-   modifier=if(settings.gridCols==2)Modifier else Modifier.heightIn(min=30.dp))}}
+   modifier=if(settings.gridCols==2)Modifier else Modifier.heightIn(min=30.dp))}
+ if(menu)AlbumMenuSheet(name,list,settings,onPlay,onPlayNext,onAddToPlaylist,onDelete){menu=false}
+ }
+}
 @Composable fun ArtistList(sorted:List<Song>,accent:Color,settings:Settings,open:(String)->Unit){
  val artists=remember(sorted,settings.artistSort){sorted.groupBy{it.artist}.entries.let{list->
   val unknown=list.filter{it.key=="Artis Tidak Diketahui"}
@@ -4394,8 +4478,11 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
      .yumaFadingEdge(scrolled=rememberListScrolled(qState)),
     contentPadding=PaddingValues(top=8.dp,bottom=10.dp)){
     itemsIndexed(queue){i,song->
+     var qMenu by remember(song.id){mutableStateOf(false)}
+     var qEdit by remember(song.id){mutableStateOf(false)}
+     Box{
      Row(Modifier.fillMaxWidth()
-      .noRippleClick{if(i==currentIndex)actions.toggle() else actions.queuePlay(i)}
+      .noRippleClick(onLongClick={qMenu=true}){if(i==currentIndex)actions.toggle() else actions.queuePlay(i)}
       .heightIn(min=64.dp).padding(horizontal=8.dp,vertical=8.dp),
       verticalAlignment=Alignment.CenterVertically){
       CoverSize(song,48.dp,12.dp,true);Spacer(Modifier.width(12.dp))
@@ -4406,9 +4493,12 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
         color=MaterialTheme.colorScheme.onSurfaceVariant)}
       Column(horizontalAlignment=Alignment.End){
        Text(fmt(song.duration),style=MaterialTheme.typography.labelMedium,
-        color=MaterialTheme.colorScheme.onSurfaceVariant)}
-      SongMenu(song,sa.copy(removeFromPlaylist={actions.queueRemove(i)}),settings,
-       {onSettings(it)},{},removeLabel="Hapus dari Antrean")}}}
+        color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+     if(qMenu)SongMenuSheet(song,sa.copy(removeFromPlaylist={actions.queueRemove(i)}),settings,
+      {onSettings(it)},{},removeLabel="Hapus dari Antrean",
+      onEditTag={qMenu=false;qEdit=true},onClose={qMenu=false})
+     if(qEdit)EditMetadataSheet(song){qEdit=false}
+     }}}
    Spacer(Modifier.navigationBarsPadding().height(8.dp))}}
 }
  if(showSleep)FloatSheet("Timer Tidur",{showSleep=false},showClose=false){
@@ -4431,7 +4521,12 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   Text(label,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold,lineHeight=16.sp,
    color=if(value)(if(accent.luminance()>0.45f)Color(0xFF17181A) else Color.White) else Color.White,
    maxLines=2,overflow=TextOverflow.Ellipsis)}}
+// Deteksi encoding lirik berlapis: BOM UTF-16 LE/BE, BOM UTF-8, UTF-16
+// tanpa BOM, lalu UTF-8 ketat. Kalau bukan UTF-8, byte diperiksa: banyak
+// byte tinggi = GB18030 (berkas lama), kalau tidak = Windows-1252, dan
+// ISO-8859-1 sebagai lapis terakhir yang selalu berhasil.
 fun decodeLyricBytes(bytes:ByteArray):String{
+ if(bytes.isEmpty())return ""
  if(bytes.size>=2&&bytes[0]==0xFF.toByte()&&bytes[1]==0xFE.toByte())
   return String(bytes,2,bytes.size-2,Charsets.UTF_16LE)
  if(bytes.size>=2&&bytes[0]==0xFE.toByte()&&bytes[1]==0xFF.toByte())
@@ -4441,12 +4536,32 @@ fun decodeLyricBytes(bytes:ByteArray):String{
  if(bytes.size>20){var nul=0;var n=0;var i=1
   while(i<minOf(bytes.size,2000)){if(bytes[i]==0.toByte())nul++;n++;i+=2}
   if(n>0&&nul>n*3/4)return String(bytes,Charsets.UTF_16LE)}
- return try{Charsets.UTF_8.newDecoder()
+ fun strict(cs:java.nio.charset.Charset):String?=try{cs.newDecoder()
    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+   .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
    .decode(java.nio.ByteBuffer.wrap(bytes,off,bytes.size-off)).toString()}
-  catch(e:Exception){try{String(bytes,off,bytes.size-off,
-    java.nio.charset.Charset.forName("GB18030"))}
-   catch(e2:Exception){String(bytes,off,bytes.size-off,Charsets.ISO_8859_1)}}}
+  catch(e:Exception){null}
+ strict(Charsets.UTF_8)?.let{return it}
+ var high=0;var i=off
+ while(i<bytes.size){if((bytes[i].toInt() and 0xFF)>=0x80)high++;i++}
+ val cs=when{
+  high==0->Charsets.UTF_8
+  high*5L>=bytes.size.toLong()*2->java.nio.charset.Charset.forName("GB18030")
+  else->java.nio.charset.Charset.forName("windows-1252")}
+ return try{String(bytes,off,bytes.size-off,cs)}catch(e:Exception){
+  String(bytes,off,bytes.size-off,Charsets.ISO_8859_1)}
+}
+// Mojibake khas UTF-8 yang terbaca sebagai Latin-1/1252 (Ã©, â€œ, ï»¿):
+// byte dikembalikan lewat ISO-8859-1 lalu dibaca ulang sebagai UTF-8.
+// Dipakai untuk lirik embedded yang sudah berbentuk String dari tag.
+fun repairMojibake(raw:String):String{
+ if(raw.isEmpty())return raw
+ fun bad(t:String)=t.count{it=='Ã'||it=='Â'||it=='ð'||it=='\uFFFD'}
+ val before=bad(raw)
+ if(before==0)return raw
+ val back=try{String(raw.toByteArray(Charsets.ISO_8859_1),Charsets.UTF_8)}
+  catch(e:Exception){return raw}
+ return if(bad(back)<before)back else raw}
 fun embeddedLyrics(ctx:Context,s:Song):String?{
  // Baca tag utuh lewat library metadata dulu: atom moov M4A sering di ekor
  // file (file 15MB, (c)lyr lewat dari 12MB pertama yang dibaca parser manual
@@ -4589,8 +4704,10 @@ fun exactLyricFiles(s:Song):List<Pair<File,String>>{
   for(d in dirs)for(name in wanted){
    val f=File(d,"$name.$ext");if(f.isFile)out+=f to ext}
  return out}
+// Versi 2: decoder encoding diganti, cache lama (yang bisa berisi
+// mojibake) tidak boleh dipakai lagi.
 fun lyricCacheKey(s:Song):String=
- "${s.id}_${s.size}_${File(s.path).lastModified()}_${s.path.hashCode()}"
+ "v2_${s.id}_${s.size}_${File(s.path).lastModified()}_${s.path.hashCode()}"
 fun loadLyricDocCached(ctx:Context,s:Song):LyricDoc{
  LyricCache.get(s.id)?.let{return it}
  val prefs=ctx.getSharedPreferences("lyric_cache",Context.MODE_PRIVATE)
@@ -4617,9 +4734,9 @@ fun loadLyricDocCached(ctx:Context,s:Song):LyricDoc{
  return doc}
 fun loadLyricDoc(ctx:Context,s:Song):LyricDoc{
  for((f,ext) in exactLyricFiles(s))
-  try{val r=parseLyrics(decodeLyricBytes(f.readBytes()))
+  try{val r=parseLyrics(repairMojibake(decodeLyricBytes(f.readBytes())))
    if(r.isNotEmpty())return LyricDoc(r,ext.uppercase())}catch(e:Exception){}
- embeddedLyrics(ctx,s)?.let{val r=parseLyrics(it)
+ embeddedLyrics(ctx,s)?.let{val r=parseLyrics(repairMojibake(it))
   if(r.isNotEmpty())return LyricDoc(r,"EMBEDDED")}
  return LyricDoc(emptyList(),"")
 }
@@ -4658,7 +4775,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
   list.isEmpty()->Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
    .panelBg(RoundedCornerShape(24.dp)).padding(horizontal=24.dp),
    contentAlignment=Alignment.Center){
-   Text("Lirik belum tersedia untuk lagu ini.",
+   Text("Lirik tidak tersedia",
     color=MaterialTheme.colorScheme.onSurfaceVariant,
     textAlign=androidx.compose.ui.text.style.TextAlign.Center)}
   else->{
