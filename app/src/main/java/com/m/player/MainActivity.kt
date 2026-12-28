@@ -1697,21 +1697,26 @@ val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
  val surface=scheme.surfaceContainerLow
  val primary=scheme.primary
  val state=LocalHazeState.current
+ // Lebih timbul (Bos 23:00): rim hairline ditegaskan, highlight
+ // tepi atas terang memudar ke tint sampul, shadow lembut di bawah
+ // permukaan melayang. Tint tetap .08, tidak jadi pekat.
  val rim=Brush.verticalGradient(listOf(
-   Color.White.copy(alpha=.45f),primary.copy(alpha=.35f),
-   Color.White.copy(alpha=.10f)))
+   Color.White.copy(alpha=.85f),Color.White.copy(alpha=.38f),
+   primary.copy(alpha=.45f),Color.White.copy(alpha=.18f)))
  return when{
   !enabled->this.background(surface,shape)
-  useHaze&&state!=null->this.hazeChild(state,shape,HazeStyle(
+  useHaze&&state!=null->this.shadow(14.dp,shape,clip=false)
+   .hazeChild(state,shape,HazeStyle(
     backgroundColor=scheme.background,
     tints=listOf(
-     HazeTint(primary.copy(alpha=.07f)),
+     HazeTint(primary.copy(alpha=.20f)),
      HazeTint(surface.copy(alpha=.08f))),
     blurRadius=16.dp,noiseFactor=0.04f,
     fallbackTint=HazeTint(surface.copy(alpha=.38f))))
-   .border(0.7.dp,rim,shape)
-  else->this.background(lerp(surface,primary,.22f).copy(alpha=.14f),shape)
-   .border(0.5.dp,Color.White.copy(alpha=.22f),shape)}}
+   .border(1.dp,rim,shape)
+  else->this.shadow(10.dp,shape,clip=false)
+   .background(lerp(surface,primary,.55f).copy(alpha=.22f),shape)
+   .border(1.dp,rim,shape)}}
 
 // Sisa token/pola di bawah diadaptasi dari YumaPlayer oleh MuwMix
 // (https://github.com/MuwMx/YumaPlayer, GPL-3.0): BaseLayoutItems,
