@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Temuan 10: riwayat dengar, playlist, path folder, dan cache lirik
+     (semua di SharedPreferences mplayer + lyric_cache) tidak ikut backup
+     cloud Google. Transfer antarperangkat langsung tetap boleh, dan backup
+     manual JSON di Pengaturan tetap jalur utama pindah HP. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="mplayer.xml" />
+        <exclude domain="sharedpref" path="lyric_cache.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="mplayer.xml" />
+        <include domain="sharedpref" path="lyric_cache.xml" />
+    </device-transfer>
+</data-extraction-rules>

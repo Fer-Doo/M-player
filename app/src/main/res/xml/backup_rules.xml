@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 ke bawah (fullBackupContent): pengecualian yang sama. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="mplayer.xml" />
+    <exclude domain="sharedpref" path="lyric_cache.xml" />
+</full-backup-content>

@@ -1,0 +1,4993 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package com.m.player
+
+import android.Manifest
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.*
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
+import android.media.audiofx.*
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.util.Log
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.animation.core.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.semantics.Role
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.core.content.ContextCompat
+import androidx.media3.common.*
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.CommandButton
+import androidx.media3.session.MediaNotification
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.materialkolor.rememberDynamicColorScheme
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
+import kotlinx.coroutines.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import kotlin.math.abs
+
+// Ripple kotak dimatikan: klik tetap sama, cuma flash persegi panjangnya
+// yang dibuang. Penggantinya pressed-state halus (alpha+skala tipis) biar
+// sentuhan tetap terasa merespons. label = nama untuk TalkBack pada
+// kontrol ikon-saja; tanpa label, semantiknya seperti sebelumnya.
+@Composable fun Modifier.noRippleClick(enabled:Boolean=true,label:String?=null,onClick:()->Unit):Modifier{
+ val src=remember{androidx.compose.foundation.interaction.MutableInteractionSource()}
+ val pressed by src.collectIsPressedAsState()
+ return this.graphicsLayer{alpha=if(pressed&&enabled)0.62f else 1f
+   val sc=if(pressed&&enabled)0.975f else 1f;scaleX=sc;scaleY=sc}
+  .clickable(interactionSource=src,indication=null,enabled=enabled,
+   onClickLabel=label,role=if(label!=null)Role.Button else null,onClick=onClick)}
+
+// ---------- Model ----------
+data class Song(val id:Long,val title:String,val artist:String,val album:String,val duration:Long,val uri:Uri,val path:String,val albumId:Long,val year:Int,val size:Long,val dateAdded:Long,val dateModified:Long=0,val plays:Int=0)
+data class Playlist(val name:String,val ids:List<String>)
+fun fmt(ms:Long):String{val s=(ms/1000).coerceAtLeast(0);return "%02d:%02d".format(s/60,s%60)}
+fun fmtLong(ms:Long):String{val s=ms/1000;val h=s/3600;val m=(s%3600)/60;return if(h>0)"$h jam $m mnt" else "$m mnt ${s%60} dtk"}
+fun fmtSize(b:Long):String=when{ b>=1_073_741_824->"%.2f GB".format(b/1073741824.0); b>=1_048_576->"%.1f MB".format(b/1048576.0); b>=1024->"${b/1024} KB"; else->"$b B"}
+fun extOf(s:Song)=File(s.path).extension.lowercase().ifBlank{"?"}
+fun bitrateKbps(s:Song):Long=if(s.duration>0)s.size*8/s.duration else 0 // approx: byte*8 / ms = kbps
+fun isHQ(s:Song)=extOf(s) in setOf("flac","wav","alac","aiff","aif","dsf","dff","ape","wv")||bitrateKbps(s)>=320
+fun accentFor(s:Song?):Color{if(s==null)return Color(0xFFE08A5A);val h=abs(((s.album)+(s.artist)).hashCode())%360;return Color.hsv(h.toFloat(),0.52f,0.88f)}
+// Cover asli berlapis. Urutan jalur yang terbukti jalan duluan (thumbnail album),
+// lalu thumbnail lagu, albumart stream, kolom ALBUM_ART, embedded retriever,
+// APIC ID3 manual, PICTURE FLAC manual, gambar folder. Gagal sesaat tidak
+// dikunci permanen: pemanggil retry berkala (lihat Cover).
+fun decodeSampled(bytes:ByteArray,target:Int):android.graphics.Bitmap?{
+ if(bytes.isEmpty())return null
+ val o=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true}
+ android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,o)
+ if(o.outWidth<=0||o.outHeight<=0)return null
+ var sample=1;while(sample<64&&o.outWidth/(sample*2)>=target&&o.outHeight/(sample*2)>=target)sample*=2
+ val bmp=try{android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,
+  android.graphics.BitmapFactory.Options().apply{inSampleSize=sample})}catch(e:Exception){null}?:return null
+ val maxSide=maxOf(bmp.width,bmp.height)
+ if(maxSide<=target)return bmp
+ val scale=target.toFloat()/maxSide
+ return try{val out=android.graphics.Bitmap.createScaledBitmap(bmp,(bmp.width*scale).toInt().coerceAtLeast(1),(bmp.height*scale).toInt().coerceAtLeast(1),true);if(out!==bmp)bmp.recycle();out}catch(e:Exception){bmp}
+}
+fun albumArtUri(s:Song):Uri?=if(s.albumId>0)ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"),s.albumId) else null
+fun embeddedPicBytes(ctx:Context,s:Song):ByteArray?{
+ // Negatif di-cache per lagu: scroll bolak-balik tidak mengulang
+ // getEmbeddedPicture + baca file untuk lagu yang memang tanpa sampul.
+ if(s.id in CoverCache.noEmbedded)return null
+ val found=embeddedPicBytesRaw(ctx,s)
+ if(found==null)CoverCache.noEmbedded.add(s.id)
+ return found
+}
+fun embeddedPicBytesRaw(ctx:Context,s:Song):ByteArray?{
+ var uriOk=false
+ try{val r=MediaMetadataRetriever()
+  r.setDataSource(ctx,s.uri);uriOk=true
+  val pic=r.embeddedPicture;try{r.release()}catch(e:Exception){}
+  if(pic!=null&&pic.isNotEmpty())return pic
+ }catch(e:Exception){}
+ // Jalur path hanya kalau URI gagal total; file sama, pic kosong di URI
+ // berarti kosong juga di path (dulu getEmbeddedPicture gagal 2x per lagu).
+ if(!uriOk&&s.path.isNotBlank())try{val r=MediaMetadataRetriever()
+  r.setDataSource(s.path)
+  val pic=r.embeddedPicture;try{r.release()}catch(e:Exception){}
+  if(pic!=null&&pic.isNotEmpty())return pic
+ }catch(e:Exception){}
+ try{
+  val bytes=ctx.contentResolver.openInputStream(s.uri)?.use{inp->
+   // Intip header dulu: parse manual hanya ID3/FLAC, format lain
+   // (M4A dll) sudah ditangani retriever, jangan baca 4MB percuma.
+   val head=ByteArray(10);var hn=0
+   while(hn<head.size){val r=inp.read(head,hn,head.size-hn);if(r<0)break;hn+=r}
+   val isId3=hn>=3&&head[0]==0x49.toByte()&&head[1]==0x44.toByte()&&head[2]==0x33.toByte()
+   val isFlac=hn>=4&&String(head,0,4,Charsets.ISO_8859_1)=="fLaC"
+   if(!isId3&&!isFlac)return@use null
+   val buf=ByteArray(4_000_000);head.copyInto(buf,0,0,hn);var n=hn
+   while(n<buf.size){val r=inp.read(buf,n,buf.size-n);if(r<0)break;n+=r};buf.copyOf(n)}?:return null
+  if(bytes.size>10&&bytes[0]==0x49.toByte()&&bytes[1]==0x44.toByte()&&bytes[2]==0x33.toByte()){
+   val ver=bytes[3].toInt();var i=10
+   val tagSize=((bytes[6].toInt()and 0x7f) shl 21)or((bytes[7].toInt()and 0x7f) shl 14)or((bytes[8].toInt()and 0x7f) shl 7)or(bytes[9].toInt()and 0x7f)
+   val end=minOf(bytes.size,10+tagSize)
+   while(i+10<=end){val id=String(bytes,i,4,Charsets.ISO_8859_1);if(id[0].code==0)break
+    val sz=if(ver>=4)((bytes[i+4].toInt()and 0x7f) shl 21)or((bytes[i+5].toInt()and 0x7f) shl 14)or((bytes[i+6].toInt()and 0x7f) shl 7)or(bytes[i+7].toInt()and 0x7f)
+     else((bytes[i+4].toInt()and 0xff) shl 24)or((bytes[i+5].toInt()and 0xff) shl 16)or((bytes[i+6].toInt()and 0xff) shl 8)or(bytes[i+7].toInt()and 0xff)
+    if(sz<=0||i+10+sz>end)break
+    if(id=="APIC"&&sz>4){
+     val enc=bytes[i+10].toInt();var j=i+11
+     while(j<i+10+sz&&bytes[j]!=0.toByte())j++;j++
+     j++
+     if(enc==1||enc==2){while(j+1<i+10+sz&&!(bytes[j]==0.toByte()&&bytes[j+1]==0.toByte()))j+=2;j+=2}
+     else{while(j<i+10+sz&&bytes[j]!=0.toByte())j++;j++}
+     if(j<i+10+sz)return bytes.copyOfRange(j,i+10+sz)
+    }
+    i+=10+sz}
+  }
+  if(bytes.size>8&&String(bytes,0,4,Charsets.ISO_8859_1)=="fLaC"){
+   var i=4
+   while(i+4<=bytes.size){
+    val last=bytes[i].toInt()and 0x80!=0;val type=bytes[i].toInt()and 0x7f
+    val len=((bytes[i+1].toInt()and 0xff) shl 16)or((bytes[i+2].toInt()and 0xff) shl 8)or(bytes[i+3].toInt()and 0xff)
+    if(len<0||i+4+len>bytes.size)break
+    if(type==6&&len>32){
+     var j=i+4
+     fun u32():Int{val v=((bytes[j].toInt()and 0xff) shl 24)or((bytes[j+1].toInt()and 0xff) shl 16)or((bytes[j+2].toInt()and 0xff) shl 8)or(bytes[j+3].toInt()and 0xff);j+=4;return v}
+     u32();val mimeLen=u32();j+=mimeLen;val descLen=u32();j+=descLen;j+=16
+     val dataLen=u32()
+     if(dataLen>0&&j+dataLen<=i+4+len)return bytes.copyOfRange(j,j+dataLen)
+    }
+    i+=4+len;if(last)break
+   }
+  }
+ }catch(e:Exception){}
+ return null
+}
+fun coverBitmap(ctx:Context,s:Song,target:Int=384):android.graphics.Bitmap?{
+ val t=target.coerceIn(128,1200)
+ // Layar putar/album besar: embedded resolusi asli dulu, thumbnail kecil
+ // MediaStore yang di-upscale = sampul pecah (keluhan Bos).
+ if(t>400)embeddedPicBytes(ctx,s)?.let{decodeSampled(it,t)?.let{b->return b}}
+ if(Build.VERSION.SDK_INT>=29){
+  val albumUri=if(s.albumId>0)ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,s.albumId) else null
+  for(u in listOfNotNull(albumUri,s.uri)){
+   try{val b=ctx.contentResolver.loadThumbnail(u,android.util.Size(t,t),null)
+    if(b!=null&&b.width>1&&b.height>1&&(t<=400||b.width>=t/2))return b}catch(e:Exception){}
+  }
+ }
+ albumArtUri(s)?.let{u->
+  val b=try{ctx.contentResolver.openInputStream(u)?.use{decodeSampled(it.readBytes(),t)}}
+   catch(e:Exception){null}
+  if(b!=null)return b}
+ if(s.albumId>0)try{
+  ctx.contentResolver.query(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
+   arrayOf(MediaStore.Audio.Albums.ALBUM_ART),MediaStore.Audio.Albums._ID+"=?",
+   arrayOf(s.albumId.toString()),null)?.use{c->
+   if(c.moveToFirst())c.getString(0)?.takeIf{it.isNotBlank()}?.let{path->
+    val f=File(path);if(f.isFile)decodeSampled(f.readBytes(),t)?.let{b->return b}}}
+ }catch(e:Exception){}
+ embeddedPicBytes(ctx,s)?.let{decodeSampled(it,t)?.let{b->return b}}
+ try{val dir=File(s.path).parentFile
+  if(dir!=null)for(n in listOf("cover","folder","front","album","Cover","Folder","Front","Album","artwork","Artwork"))
+   for(e in listOf("jpg","jpeg","png","webp")){
+    val f=File(dir,"$n.$e");if(f.isFile){decodeSampled(f.readBytes(),t)?.let{return it}}
+   }
+ }catch(e:Exception){}
+ return null
+}
+fun coverBucket(px:Int)=when{px<=220->192;px<=640->384;else->1024}
+fun coverKey(s:Song,px:Int=192)=(if(s.albumId>0)"a${s.albumId}" else "s${s.id}")+"-${coverBucket(px)}"
+fun vibrantOf(bmp:android.graphics.Bitmap):Color?{
+ val small=try{android.graphics.Bitmap.createScaledBitmap(bmp,48,48,true)}catch(e:Exception){bmp}
+ val bins=FloatArray(36);val sumR=FloatArray(36);val sumG=FloatArray(36);val sumB=FloatArray(36)
+ var grayW=0f;var grayR=0f;var grayG=0f;var grayB=0f
+ val hsv=FloatArray(3)
+ for(y in 0 until small.height)for(x in 0 until small.width){
+  val px=small.getPixel(x,y);val a=android.graphics.Color.alpha(px);if(a<200)continue
+  val r=android.graphics.Color.red(px);val g=android.graphics.Color.green(px);val b=android.graphics.Color.blue(px)
+  android.graphics.Color.RGBToHSV(r,g,b,hsv)
+  val sat=hsv[1];val v=hsv[2]
+  // Kuning/terang pekat jangan dibuang: cover dominan kuning (mis. Lions) dulu
+  // kalah dari pink karena v>0.98 di-skip. Bobot rumus di bawah sudah
+  // menurunkannya; putih murni sat rendah masuk ember abu, bukan hue.
+  if(v<0.08f)continue
+  if(sat<0.18f){val w=0.25f;grayW+=w;grayR+=r*w;grayG+=g*w;grayB+=b*w;continue}
+  val bin=((hsv[0]/10f).toInt()).coerceIn(0,35)
+  // bobot: jenuh + terang sedang paling mewakili sampul
+  val w=(0.35f+sat)*(1f-abs(v-0.62f))
+  bins[bin]+=w;sumR[bin]+=r*w;sumG[bin]+=g*w;sumB[bin]+=b*w
+ }
+ var best=-1;var bestW=0f
+ for(i in bins.indices)if(bins[i]>bestW){bestW=bins[i];best=i}
+ if(best<0||bestW<=0f){
+  if(grayW<=0f)return null
+  val gr=(grayR/grayW).toInt();val gg=(grayG/grayW).toInt();val gb=(grayB/grayW).toInt();android.graphics.Color.RGBToHSV(gr,gg,gb,hsv);return Color.hsv(hsv[0],hsv[1].coerceIn(0.35f,0.85f),hsv[2].coerceIn(0.62f,0.92f))
+ }
+ val r=(sumR[best]/bestW).toInt().coerceIn(0,255);val g=(sumG[best]/bestW).toInt().coerceIn(0,255);val b=(sumB[best]/bestW).toInt().coerceIn(0,255)
+ android.graphics.Color.RGBToHSV(r,g,b,hsv)
+ // normalisasi agar terbaca di tema gelap/terang, hue tetap dari sampul
+ return Color.hsv(hsv[0],hsv[1].coerceIn(0.45f,0.85f),hsv[2].coerceIn(0.62f,0.92f))
+}
+fun extractCoverAccent(ctx:Context,s:Song):Color?=coverBitmap(ctx,s,192)?.let{vibrantOf(it)}
+// 16 aksen titik bulat jarak hue jauh, grid 8x2: shade mirip dibuang.
+val accentChoices=listOf(
+ "Merah" to Color(0xFFEF4444),"Pink" to Color(0xFFEC4899),"Magenta" to Color(0xFFD946EF),
+ "Ungu" to Color(0xFF8B5CF6),"Indigo" to Color(0xFF6366F1),"Biru" to Color(0xFF3B82F6),
+ "Cyan" to Color(0xFF06B6D4),"Toska" to Color(0xFF14B8A6),
+ "Hijau" to Color(0xFF22C55E),"Lime" to Color(0xFF84CC16),"Kuning" to Color(0xFFEAB308),
+ "Oranye" to Color(0xFFE08A5A),"Peach" to Color(0xFFFFB59E),"Karamel" to Color(0xFFC68B59),
+ "Abu" to Color(0xFF94A3B8),"Putih" to Color(0xFFEDEDEA))
+
+fun tr(lang:String,key:String):String{
+ val en=lang=="en"||(lang=="system"&&!java.util.Locale.getDefault().language.startsWith("id"))
+ if(!en)return when(key){
+  "songs"->"Lagu";"albums"->"Album";"artists"->"Artis";"folders"->"Folder";"playlists"->"Daftar Putar";"scan"->"Sumber Media";"scanDrawer"->"Pindai Musik";"aurora"->"Engine";"settings"->"Pengaturan"
+  "search"->"Cari lagu, artis, album…";"sort"->"Urutkan";"queue"->"Antrean Putar";"now"->"Sedang Diputar";"sound"->"Suara";"display"->"Tampilan";"playback"->"Pemutaran";"data"->"Data"
+  "playAll"->"Putar Semua";"shuffleAll"->"Acak";else->key}
+ return when(key){
+  "songs"->"Songs";"albums"->"Albums";"artists"->"Artists";"folders"->"Folders";"playlists"->"Playlists";"scan"->"Media Source";"scanDrawer"->"Scan Music";"aurora"->"Engine";"settings"->"Settings"
+  "search"->"Search songs, artists, albums…";"sort"->"Sort";"queue"->"Play Queue";"now"->"Now Playing";"sound"->"Sound";"display"->"Display";"playback"->"Playback";"data"->"Data"
+  "playAll"->"Play All";"shuffleAll"->"Shuffle";else->key}
+}
+val sortOptions=listOf(
+ "title_asc" to "Judul","title_desc" to "Judul Z–A","filename" to "Nama Berkas",
+ "size_desc" to "Ukuran","plays" to "Sering Diputar","duration_asc" to "Terpendek",
+ "duration_desc" to "Terpanjang","newest" to "Terbaru","oldest" to "Terlama")
+fun sortLabel(id:String)=sortOptions.firstOrNull{it.first==id}?.second?:"Judul"
+fun sortedSongs(list:List<Song>,sort:String):List<Song> = when(sort){
+ "title_desc"->list.sortedByDescending{it.title.lowercase()}
+ "artist"->list.sortedWith(compareBy({it.artist.lowercase()},{it.album.lowercase()},{it.title.lowercase()}))
+ "album"->list.sortedWith(compareBy({it.album.lowercase()},{it.title.lowercase()}))
+ "duration_asc"->list.sortedBy{it.duration}
+ "duration_desc"->list.sortedByDescending{it.duration}
+ "newest"->list.sortedByDescending{it.dateAdded}
+ "oldest"->list.sortedBy{it.dateAdded}
+ "year_desc"->list.sortedWith(compareByDescending<Song>{it.year}.thenBy{it.title.lowercase()})
+ "size_desc"->list.sortedByDescending{it.size}
+ "size_asc"->list.sortedBy{it.size}
+ "filename"->list.sortedBy{File(it.path).name.lowercase()}
+ "folder"->list.sortedWith(compareBy({(File(it.path).parent?:"").lowercase()},{it.title.lowercase()}))
+ "artist_album"->list.sortedWith(compareBy({it.artist.lowercase()},{it.album.lowercase()},{it.title.lowercase()}))
+ "album_artist"->list.sortedWith(compareBy({it.album.lowercase()},{it.artist.lowercase()},{it.title.lowercase()}))
+ "plays"->list.sortedByDescending{it.plays}
+ "modified_desc"->list.sortedByDescending{it.dateModified}
+ "modified_asc"->list.sortedBy{it.dateModified}
+ "kustom"->list
+ else->list.sortedBy{it.title.lowercase()}
+}
+
+// ---------- Settings ----------
+data class Settings(
+ val themeMode:String="dark",val dynAccent:Boolean=true,val accentSource:String="cover",val accentName:String="Oranye",
+ val accentSeed:Int=0xFFE08A5A.toInt(),val materialBlur:Boolean=true,
+ val showCover:Boolean=true,val showFileName:Boolean=false,val showNext:Boolean=false,val gestures:Boolean=true,
+ val gridCols:Int=4,val sort:String="kustom",val minDurSec:Int=0,val lang:String="id",
+ val eqOn:Boolean=true,val eqBands:Int=10,val eqGains:List<Float> = List(10){0f},val presetName:String="Rata",
+ val preamp:Float=0f,val bass:Float=0f,val virt:Float=0f,val reverbPreset:Int=-1,
+ val loudnessDb:Float=0f,val limiter:Boolean=false,val bitPerfect:Boolean=false,
+ val automix:Boolean=true,val crossfadeSec:Float=6f,
+ val gapless:Boolean=true,val fade:Boolean=false,val autoplay:Boolean=false,
+ val repeat:Int=0,val shuffle:Boolean=false,
+ val fontScale:Float=1f,val lyricsOn:Boolean=true,val keepScreen:Boolean=false,
+ val albumSort:String="title",val artistSort:String="title",val miniClassic:Boolean=false,
+ val convMix:Float=30f,val convName:String="",val replayGain:Boolean=true,val rgMode:String="track",
+ val immersion:Boolean=false,val dlna:Boolean=false,val lyricDesktop:Boolean=false,
+ val auroraQuality:String="Seimbang",val compressor:Boolean=false,val reverbV3:Boolean=false,
+ val eqSystem:Boolean=false,val dspSpeed:Float=1f,val usbExclusive:Boolean=false,
+ val dacControl:Boolean=true,val revSize:Float=40f,val revTime:Float=1.8f,
+ val scanMedia:Boolean=true,val waveOn:Boolean=false,val rustDsp:Boolean=false,val garamEngine:Boolean=false,
+ val autoEqOn:Boolean=false)
+fun loadSettings(p:SharedPreferences):Settings{
+ val bands=p.getInt("eqBands",10).let{if(it in listOf(10,15,31))it else 10}
+ // Migrasi 11.16: EQ manual dan AutoEQ saling eksklusif otomatis.
+ // Setting lama dengan preset perangkat terpilih = AutoEQ hidup,
+ // EQ manual mati (kasus Surat: HD 600 terpilih tapi Equalizer OFF
+ // membuat AutoEQ tidak pernah jalan di Garam).
+ val presetSaved=p.getString("preset","Rata")!!
+ var autoEqSaved=if(p.contains("autoEq"))p.getBoolean("autoEq",false)
+  else presetSaved in devicePresetNames
+ // Migrasi sekali 11.17: keadaan screenshot Surat (preset perangkat
+ // terpilih tapi EQ manual + AutoEQ dua-duanya mati, migrasi 11.16
+ // tidak terlihat bekerja) -> AutoEQ dihidupkan sekali. Flag mencegah
+ // penghidupan ulang bila pengguna memang mematikannya sesudah ini.
+ if(!p.contains("autoEqMig1117")){
+  if(presetSaved in devicePresetNames&&!autoEqSaved&&!p.getBoolean("eq",true))autoEqSaved=true
+  p.edit().putBoolean("autoEqMig1117",true).apply()}
+ val gains=(p.getString("eqGains","")?:"").split(",").mapNotNull{it.toFloatOrNull()}
+ return Settings(
+  themeMode=p.getString("themeMode","dark")!!,
+  dynAccent=p.getBoolean("dyn",true),
+  accentSource=p.getString("accentSource","")!!.takeIf{it=="cover"||it=="system"||it=="manual"}
+   ?:if(p.getBoolean("dyn",true))"cover" else "manual",
+  accentName=p.getString("accentName","Oranye")!!,
+  // Seed Material You manual; setting lama bermigrasi dari titik warna terpilih.
+  accentSeed=p.getInt("accentSeed",
+   (accentChoices.firstOrNull{it.first==p.getString("accentName","Oranye")}?.second
+    ?:Color(0xFFE08A5A)).toArgb()),
+  materialBlur=p.getBoolean("materialPemburaman",true),showCover=p.getBoolean("showCover",true),showFileName=p.getBoolean("showFileName",false),showNext=p.getBoolean("showNext",false),
+  gestures=p.getBoolean("gestures",true),gridCols=p.getInt("gridCols",4).coerceIn(2,4),
+  sort=p.getString("sort","title_asc")!!.let{if(sortOptions.any{o->o.first==it})it else "title_asc"},
+  minDurSec=p.getInt("minDurSec",0),lang=p.getString("lang","id")!!,
+  eqOn=if(autoEqSaved)false else p.getBoolean("eq",true),eqBands=bands,
+  eqGains=resample(if(gains.isEmpty())List(bands){0f} else gains,bands),
+  presetName=presetSaved,preamp=p.getFloat("preamp",0f),
+  bass=p.getFloat("bass",0f),virt=p.getFloat("virt",0f),reverbPreset=p.getInt("reverbPreset",if(p.getBoolean("reverb",false))PresetReverb.PRESET_LARGEHALL.toInt() else -1),
+  loudnessDb=p.getFloat("loudnessDb",0f),limiter=p.getBoolean("limiter",false),
+  bitPerfect=p.getBoolean("bitperfect",false),automix=p.getBoolean("automix",true),
+  crossfadeSec=p.getFloat("crossfade",6f),gapless=p.getBoolean("gapless",true),
+  fade=p.getBoolean("fade",false),autoplay=p.getBoolean("autoplay",false),
+  repeat=p.getInt("repeat",0),shuffle=p.getBoolean("shuffle",false),
+  fontScale=p.getFloat("fontScale",1f),lyricsOn=p.getBoolean("lyricsOn",true),
+  keepScreen=p.getBoolean("keepScreen",false),albumSort=p.getString("albumSort","title")!!,
+  artistSort=p.getString("artistSort","title")!!,miniClassic=p.getBoolean("miniClassic",false),
+  convMix=p.getFloat("convMix",30f),convName=p.getString("convName","")!!,
+  replayGain=p.getBoolean("replayGain",true),rgMode=p.getString("rgMode","track")!!.let{if(it=="album")it else "track"},
+  immersion=p.getBoolean("immersion",false),dlna=p.getBoolean("dlna",false),
+  lyricDesktop=p.getBoolean("lyricDesktop",false),
+  auroraQuality=p.getString("auroraQuality","Seimbang")!!,
+  compressor=p.getBoolean("compressor",false),reverbV3=p.getBoolean("reverbV3",false),
+  eqSystem=p.getBoolean("eqSystem",false),dspSpeed=p.getFloat("dspSpeed",1f),
+  usbExclusive=p.getBoolean("usbExclusive",false),dacControl=p.getBoolean("dacControl",true),
+  revSize=p.getFloat("revSize",40f),revTime=p.getFloat("revTime",1.8f),
+  scanMedia=p.getBoolean("scanMedia",true),waveOn=p.getBoolean("waveOn",false),
+  rustDsp=p.getBoolean("rustDsp",false),garamEngine=p.getBoolean("garamEngine",false),
+  autoEqOn=autoEqSaved)
+}
+fun saveSettings(p:SharedPreferences,s:Settings){
+ p.edit().putString("themeMode",s.themeMode).putBoolean("dark",s.themeMode=="dark")
+  .putBoolean("dyn",s.accentSource=="cover").putString("accentSource",s.accentSource).putString("accentName",s.accentName)
+  .putInt("accentSeed",s.accentSeed).putBoolean("materialPemburaman",s.materialBlur)
+  .putBoolean("showCover",s.showCover).putBoolean("showFileName",s.showFileName).putBoolean("showNext",s.showNext)
+  .putBoolean("gestures",s.gestures).putInt("gridCols",s.gridCols).putString("sort",s.sort)
+  .putInt("minDurSec",s.minDurSec).putString("lang",s.lang)
+  .putBoolean("eq",s.eqOn).putInt("eqBands",s.eqBands)
+  .putString("eqGains",s.eqGains.joinToString(",")).putString("preset",s.presetName)
+  .putFloat("preamp",s.preamp).putFloat("bass",s.bass).putFloat("virt",s.virt)
+  .putInt("reverbPreset",s.reverbPreset).putFloat("loudnessDb",s.loudnessDb)
+  .putBoolean("limiter",s.limiter).putBoolean("bitperfect",s.bitPerfect)
+  .putBoolean("automix",s.automix).putFloat("crossfade",s.crossfadeSec)
+  .putBoolean("gapless",s.gapless).putBoolean("fade",s.fade).putBoolean("autoplay",s.autoplay)
+  .putInt("repeat",s.repeat).putBoolean("shuffle",s.shuffle)
+  .putFloat("fontScale",s.fontScale).putBoolean("lyricsOn",s.lyricsOn)
+  .putBoolean("keepScreen",s.keepScreen).putString("albumSort",s.albumSort)
+  .putString("artistSort",s.artistSort).putBoolean("miniClassic",s.miniClassic)
+  .putFloat("convMix",s.convMix).putString("convName",s.convName)
+  .putBoolean("replayGain",s.replayGain).putString("rgMode",s.rgMode)
+  .putBoolean("immersion",s.immersion).putBoolean("dlna",s.dlna)
+  .putBoolean("lyricDesktop",s.lyricDesktop).putString("auroraQuality",s.auroraQuality)
+  .putBoolean("compressor",s.compressor).putBoolean("reverbV3",s.reverbV3)
+  .putBoolean("eqSystem",s.eqSystem).putFloat("dspSpeed",s.dspSpeed)
+  .putBoolean("usbExclusive",s.usbExclusive).putBoolean("dacControl",s.dacControl)
+  .putFloat("revSize",s.revSize).putFloat("revTime",s.revTime)
+  .putBoolean("scanMedia",s.scanMedia).putBoolean("waveOn",s.waveOn).putBoolean("rustDsp",s.rustDsp).putBoolean("garamEngine",s.garamEngine)
+  .putBoolean("autoEq",s.autoEqOn).apply()
+}
+fun resample(gains:List<Float>,n:Int):List<Float>{
+ if(gains.isEmpty())return List(n){0f};if(n<=1)return listOf(gains.first())
+ return (0 until n).map{i->val pos=i.toFloat()*(gains.size-1)/(n-1);val lo=pos.toInt().coerceIn(0,gains.size-1);val hi=(lo+1).coerceAtMost(gains.size-1);val f=pos-lo;gains[lo]*(1-f)+gains[hi]*f}
+}
+val eqPresets=listOf(
+ "Rata" to listOf(0f,0f,0f,0f,0f),
+ "Bass" to listOf(6f,4f,0f,-1f,0f),
+ "Vokal" to listOf(-2f,-1f,3f,4f,1f),
+ "Hangat" to listOf(4f,3f,1f,0f,-2f),
+ "Cerah" to listOf(-1f,0f,1f,3f,6f))
+val eqFreqLabels=mapOf(
+ 10 to listOf("31 Hz","62 Hz","125 Hz","250 Hz","500 Hz","1 kHz","2 kHz","4 kHz","8 kHz","16 kHz"),
+ 15 to listOf("25 Hz","40 Hz","63 Hz","100 Hz","160 Hz","250 Hz","400 Hz","630 Hz","1 kHz","1,60 kHz","2,50 kHz","4 kHz","6,30 kHz","10 kHz","16 kHz"),
+ 31 to listOf("20 Hz","25 Hz","31 Hz","40 Hz","50 Hz","63 Hz","80 Hz","100 Hz","125 Hz","160 Hz","200 Hz","250 Hz","315 Hz","400 Hz","500 Hz","630 Hz","800 Hz","1 kHz","1,25 kHz","1,60 kHz","2 kHz","2,50 kHz","3,15 kHz","4 kHz","5 kHz","6,30 kHz","8 kHz","10 kHz","12,5 kHz","16 kHz","20 kHz"))
+fun qualityOf(s:Song):String{
+ val lossless=extOf(s) in setOf("flac","wav","alac","aiff","aif","dsf","dff","ape","wv")
+ return when{lossless&&bitrateKbps(s)>1000->"Hi-Res";lossless||bitrateKbps(s)>=320->"HQ"
+  bitrateKbps(s)>=128->"SQ";else->"Lainnya"}}
+
+// ---------- Playlist / hidden storage ----------
+fun loadPlaylists(p:SharedPreferences):List<Playlist>{
+ val seen=mutableSetOf<String>();return try{val a=JSONArray(p.getString("playlists","[]"));(0 until a.length()).map{i->val o=a.getJSONObject(i);val ids=o.optJSONArray("ids")?:JSONArray();var nm=o.optString("name","Daftar Putar").ifBlank{"Daftar Putar"};var k=2;val base=nm;while(!seen.add(nm)){nm="$base $k";k++};Playlist(nm,(0 until ids.length()).map{ids.optString(it)})}}catch(e:Exception){emptyList()}
+}
+fun storePlaylists(p:SharedPreferences,list:List<Playlist>){
+ val a=JSONArray();list.forEach{pl->val ids=JSONArray();pl.ids.forEach{ids.put(it)};a.put(JSONObject().put("name",pl.name).put("ids",ids))}
+ p.edit().putString("playlists",a.toString()).apply()
+}
+
+// ---------- Audio FX (persisten, tidak mati saat keluar Pengaturan) ----------
+object AudioFx{
+ private var eq:Equalizer?=null;private var bb:BassBoost?=null;private var vt:Virtualizer?=null
+ private var rev:PresetReverb?=null;private var loud:LoudnessEnhancer?=null
+ private var sessionId=0
+ var deviceBands by mutableStateOf(0)
+ var bandFreqs by mutableStateOf<List<Int>>(emptyList()) // Hz
+ var devicePresets by mutableStateOf<List<String>>(emptyList())
+ private fun releaseAll(){listOf(eq,bb,vt,rev,loud).forEach{try{it?.release()}catch(e:Exception){}};eq=null;bb=null;vt=null;rev=null;loud=null}
+ fun apply(player:ExoPlayer,s:Settings,ctx:Context?=null,garamActive:Boolean=false){
+  val sid=player.audioSessionId;if(sid==0)return
+  try{
+   if(sid!=sessionId){
+    releaseAll();sessionId=sid
+    eq=try{Equalizer(0,sid)}catch(e:Exception){null};bb=try{BassBoost(0,sid)}catch(e:Exception){null};vt=try{Virtualizer(0,sid)}catch(e:Exception){null};rev=try{PresetReverb(0,0)}catch(e:Exception){null};loud=try{LoudnessEnhancer(sid)}catch(e:Exception){null}
+    eq?.let{e->deviceBands=e.numberOfBands.toInt()
+     bandFreqs=(0 until deviceBands).map{e.getCenterFreq(it.toShort())/1000}
+     devicePresets=(0 until e.numberOfPresets.toInt()).map{e.getPresetName(it.toShort())}}
+   }
+   // Satu rantai DSP berkuasa: Garam aktif = semua efek Android dan
+   // DSP Rust sisipan di cermin Exo dimatikan (tidak terdengar,
+   // hanya boros CPU + risiko efek aux global + lompatan failover).
+   if(garamActive){
+    listOf(eq,bb,vt,rev,loud).forEach{try{it?.enabled=false}catch(e:Exception){}}
+    try{player.setAuxEffectInfo(AuxEffectInfo(0,0f))}catch(e:Exception){}
+    RustDsp.applySettings(s.copy(rustDsp=false));return}
+   val dsp=!s.bitPerfect
+   // Kurva efektif: AutoEQ hidup = kurva AutoEQ asli dari aset,
+   // EQ manual hidup = eqGains. Keduanya tidak pernah bersamaan.
+   val autoCurve=if(s.autoEqOn&&ctx!=null)Garam.autoEqCurve(ctx,s.presetName) else null
+   val effGains=autoCurve?.second?:s.eqGains
+   RustDsp.applySettings(s,effGains,s.preamp)
+   eq?.let{e->
+    e.enabled=dsp&&!s.rustDsp&&(s.eqOn||s.autoEqOn)
+    if(e.enabled){
+     val range=e.bandLevelRange;val gains=resample(effGains,deviceBands.coerceAtLeast(1))
+     // Pembatas puncak: bila gain tertinggi (band+preamp, plus loudness/bass
+     // sebagai perkiraan) melewati 0 dB, semua band diturunkan sebesar
+     // kelebihannya supaya puncak tidak clipping. Bukan sekadar clamp.
+     val peak=(0 until deviceBands).maxOfOrNull{(if(s.eqOn||s.autoEqOn)gains.getOrElse(it){0f} else 0f)+s.preamp}?:0f
+     val headroom=if(s.limiter)(peak+s.loudnessDb+s.bass/20f).coerceAtLeast(0f) else 0f
+     for(b in 0 until deviceBands){
+      var g=(if(s.eqOn||s.autoEqOn)gains.getOrElse(b){0f} else 0f)+s.preamp-headroom
+      e.setBandLevel(b.toShort(),(g*100).toInt().coerceIn(range[0].toInt(),range[1].toInt()).toShort())
+     }
+    }
+   }
+   bb?.let{it.enabled=dsp&&s.bass>0f;if(it.enabled)it.setStrength((s.bass*10).toInt().coerceIn(0,1000).toShort())}
+   vt?.let{it.enabled=dsp&&s.virt>0f;if(it.enabled)it.setStrength((s.virt*10).toInt().coerceIn(0,1000).toShort())}
+   rev?.let{it.enabled=dsp&&s.reverbPreset>=0;if(it.enabled)it.preset=s.reverbPreset.toShort()}
+   try{player.setAuxEffectInfo(AuxEffectInfo(rev?.id?:0,if(dsp&&s.reverbPreset>=0)(if(s.convName.isNotBlank())s.convMix/100f else 1f) else 0f))}catch(e:Exception){}
+   loud?.let{it.enabled=dsp&&s.loudnessDb>0f;if(it.enabled)it.setTargetGain((s.loudnessDb*100).toInt().coerceIn(0,1000))}
+  }catch(e:Exception){}
+ }
+ fun readDevicePreset(index:Int,displayBands:Int):List<Float>?{
+  val e=eq?:return null
+  return try{e.usePreset(index.toShort())
+   val levels=(0 until deviceBands).map{e.getBandLevel(it.toShort())/100f}
+   resample(levels,displayBands)}catch(ex:Exception){null}
+ }
+}
+
+// ---------- ReplayGain asli: baca tag file, bukan loudness rata ----------
+// Tag dicari di kepala+ekor file (FLAC/OGG/Opus Vorbis comment, MP3 ID3v2
+// TXXX, M4A iTunes atom) tanpa library tambahan. Nilai dB apa adanya dari
+// tag; R128 (Opus) dikonversi: dB = nilai/256 + 5 (referensi -23 ke -18 LUFS).
+data class RgTag(val trackDb:Float?,val albumDb:Float?)
+object ReplayGainState{
+ var songId by mutableStateOf(-1L)
+ var tag by mutableStateOf<RgTag?>(null)
+ private val cache=mutableMapOf<Long,RgTag?>()
+ fun cached(id:Long):RgTag? = if(cache.containsKey(id))cache[id] else null
+ fun has(id:Long)=cache.containsKey(id)
+ fun put(id:Long,t:RgTag?){cache[id]=t;if(cache.size>500)cache.remove(cache.keys.first())}
+ fun chosenDb(mode:String):Float?{
+  val t=tag?:return null
+  return if(mode=="album")t.albumDb?:t.trackDb else t.trackDb?:t.albumDb
+ }
+ // Faktor volume player: gain negatif meredam, gain positif dibatasi 1
+ // (player.volume tidak bisa di atas 1; tidak diklaim terangkat penuh).
+ fun factor(enabled:Boolean,bitPerfect:Boolean,mode:String):Float{
+  if(!enabled||bitPerfect)return 1f
+  val db=chosenDb(mode)?:return 1f
+  return Math.pow(10.0,db.coerceIn(-24f,24f)/20.0).toFloat().coerceAtMost(1f)
+ }
+}
+fun parseReplayGain(bytes:ByteArray):RgTag?{
+ // Buang NUL supaya nilai UTF-16 ID3v2 ikut terbaca sebagai teks biasa.
+ val text=String(bytes,Charsets.ISO_8859_1).replace("\u0000","")
+ fun db(key:String):Float?{
+  val m=Regex("(?i)"+key+"[^+\\-0-9]{0,24}([+\\-]?[0-9]+(?:\\.[0-9]+)?)\\s*dB").find(text)
+  return m?.groupValues?.get(1)?.toFloatOrNull()?.coerceIn(-24f,24f)
+ }
+ fun r128(key:String):Float?{
+  val m=Regex("(?i)"+key+"[^+\\-0-9]{0,16}([+\\-]?[0-9]+)").find(text)
+  val v=m?.groupValues?.get(1)?.toFloatOrNull()?:return null
+  return (v/256f+5f).coerceIn(-24f,24f)
+ }
+ val track=db("REPLAYGAIN_TRACK_GAIN")?:r128("R128_TRACK_GAIN")
+ val album=db("REPLAYGAIN_ALBUM_GAIN")?:r128("R128_ALBUM_GAIN")
+ return if(track==null&&album==null)null else RgTag(track,album)
+}
+fun readReplayGain(ctx:Context,song:Song):RgTag?{
+ ReplayGainState.cached(song.id)?.let{return it}
+ if(ReplayGainState.has(song.id))return null
+ var tag:RgTag?=null
+ try{
+  val f=File(song.path)
+  if(f.isFile&&f.canRead()){
+   val head=4*1024*1024;val tail=1024*1024
+   f.inputStream().use{ins->
+    val buf=ByteArray(head);var n=0
+    while(n<head){val r=ins.read(buf,n,head-n);if(r<0)break;n+=r}
+    tag=parseReplayGain(buf.copyOf(n))
+    if(tag==null&&f.length()>head+tail){
+     java.io.RandomAccessFile(f,"r").use{raf->
+      raf.seek(f.length()-tail);val tb=ByteArray(tail);raf.readFully(tb)
+      tag=parseReplayGain(tb)
+     }
+    }
+   }
+  }
+ }catch(e:Exception){}
+ if(tag==null){
+  // Fallback URI (path tidak terbaca): baca awal stream saja.
+  try{ctx.contentResolver.openInputStream(song.uri)?.use{ins->
+   val buf=ByteArray(2*1024*1024);var n=0
+   while(n<buf.size){val r=ins.read(buf,n,buf.size-n);if(r<0)break;n+=r}
+   tag=parseReplayGain(buf.copyOf(n))
+  }}catch(e:Exception){}
+ }
+ ReplayGainState.put(song.id,tag)
+ return tag
+}
+// Tag RG lagu tertentu dibaca SEBELUM Garam open (cache dulu), agar
+// volume tidak meloncat di awal lagu karena tag async belum tiba.
+fun rgDbForSong(ctx:Context,song:Song,s:Settings):Float?{
+ if(!s.replayGain||s.bitPerfect)return null
+ val t=readReplayGain(ctx,song)?:return null
+ return if(s.rgMode=="album")t.albumDb?:t.trackDb else t.trackDb?:t.albumDb}
+// ---------- Jalur Sinyal: data nyata dari player + AudioManager ----------
+fun audioFormatOf(player:ExoPlayer):Format?{
+ return try{
+  player.currentTracks.groups.firstOrNull{it.type==C.TRACK_TYPE_AUDIO&&it.isSelected}
+   ?.let{g->(0 until g.length).firstOrNull{g.isTrackSelected(it)}?.let{g.getTrackFormat(it)}}
+ }catch(e:Exception){null}
+}
+fun outputDeviceName(ctx:Context):String{
+ return try{
+  val am=ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+  val dev=am.activePlaybackConfigurations.firstOrNull()?.audioDeviceInfo
+   ?:am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+    .firstOrNull{it.type==AudioDeviceInfo.TYPE_USB_DEVICE||it.type==AudioDeviceInfo.TYPE_USB_HEADSET}
+   ?:am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+    .firstOrNull{it.type!=AudioDeviceInfo.TYPE_BUILTIN_SPEAKER}
+   ?:am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull()
+  if(dev==null)"Tidak terdeteksi" else{
+   val kind=when(dev.type){
+    AudioDeviceInfo.TYPE_USB_DEVICE,AudioDeviceInfo.TYPE_USB_HEADSET->"USB"
+    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,AudioDeviceInfo.TYPE_BLE_HEADSET->"Bluetooth"
+    AudioDeviceInfo.TYPE_WIRED_HEADPHONES,AudioDeviceInfo.TYPE_WIRED_HEADSET->"Kabel"
+    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER->"Speaker HP"
+    else->"Perangkat audio"}
+   val name=dev.productName?.toString()?.trim().orEmpty()
+   if(name.isBlank()||name.equals(kind,true))kind else "$kind · $name"
+  }
+ }catch(e:Exception){"Tidak terdeteksi"}
+}
+fun outputSampleRate(ctx:Context):String{
+ return try{
+  val am=ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+  val v=am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()
+  if(v==null||v<=0)"tidak dilaporkan Android"
+  else "%,d Hz".format(v).replace(',', '.')
+ }catch(e:Exception){"tidak dilaporkan Android"}
+}
+object CoverCache{
+ val map=mutableStateMapOf<String,ImageBitmap>()
+ val accents=mutableMapOf<String,Color>()
+ val missingAt=mutableMapOf<String,Long>()
+ val noEmbedded=mutableSetOf<Long>()
+ private var bytes=0L
+ var version by mutableStateOf(0)
+ val gate=kotlinx.coroutines.sync.Semaphore(2)
+ val inflight=mutableSetOf<String>()
+ fun put(k:String,v:ImageBitmap){
+  map.remove(k)?.let{bytes-=it.width.toLong()*it.height*4}
+  map[k]=v;bytes+=v.width.toLong()*v.height*4;missingAt.remove(k.substringBeforeLast('-'))
+  while((bytes>32L*1024*1024||map.size>320)&&map.size>1){
+   val old=map.keys.first();if(old==k)break
+   val ov=map.remove(old)?:break;bytes-=ov.width.toLong()*ov.height*4}}
+ fun clear(){map.clear();accents.clear();missingAt.clear();noEmbedded.clear();inflight.clear();bytes=0;version++}
+ fun retryMissing(){missingAt.clear();noEmbedded.clear();accents.clear();version++}
+}
+// Satu-satunya ExoPlayer di proses ini. UI dan MediaSessionService WAJIB
+// instance yang sama; dua builder terpisah = suara dobel (race startService
+// vs setContent di v0.2.5). Automix/crossfade hanya main volume di player ini.
+object PlayerHolder{
+ @Volatile private var instance:ExoPlayer?=null
+ fun get(ctx:Context):ExoPlayer=instance?:synchronized(this){
+  instance?:run{
+   val appCtx=ctx.applicationContext
+   // AudioProcessor Rust disisipkan selalu; ia passthrough total saat
+   // toggle OFF/bit-perfect (parameter enabled=false di snapshot Rust).
+   val factory=object:androidx.media3.exoplayer.DefaultRenderersFactory(appCtx){
+    override fun buildAudioSink(context:Context,enableFloatOutput:Boolean,
+     enableAudioTrackPlaybackParams:Boolean):androidx.media3.exoplayer.audio.AudioSink=
+     androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+      .setEnableFloatOutput(enableFloatOutput)
+      .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+      .setAudioProcessors(arrayOf(RustEqProcessor())).build()}
+   ExoPlayer.Builder(appCtx,factory).setAudioAttributes(AudioAttributes.DEFAULT,true)
+    .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_LOCAL).build()
+  }.also{instance=it}}
+}
+class PlaybackService:MediaSessionService(){
+ private var session:MediaSession?=null
+ private val handler=android.os.Handler(android.os.Looper.getMainLooper())
+ private var lastNotifKey=""
+ private var promoted=false
+ private var notifCover:android.graphics.Bitmap?=null
+ private var notifCoverId=-1L
+ private var songsById:Map<Long,Song>?=null
+ private var songsLoading=false
+ private var lyricDoc:Pair<Long,LyricDoc>?=null
+ private var lastLyricLine=""
+ private var currentLyricLine=""
+ private var lyricNotifOn=false
+ private var notifLyricSongId=-1L
+ private var desktopView:android.widget.TextView?=null
+ private var statusView:android.widget.TextView?=null
+ private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main)
+ private fun ensureChannel(){
+  val nm=getSystemService(NotificationManager::class.java)
+  nm?.createNotificationChannel(NotificationChannel("pemutaran","Pemutaran",NotificationManager.IMPORTANCE_LOW))
+  nm?.cancel(1002);try{nm?.deleteNotificationChannel("lirik_channel")}catch(e:Exception){}}
+ private fun songOf(player:ExoPlayer):Song?{
+  val id=player.currentMediaItem?.mediaId?.toLongOrNull()?:return null
+  if(songsById?.containsKey(id)!=true){
+   if(!songsLoading){songsLoading=true
+    scope.launch{val loaded=withContext(Dispatchers.IO){loadSongs(this@PlaybackService).associateBy{it.id}}
+     songsById=loaded;songsLoading=false;lastNotifKey="";refreshNotification();scheduleLoop()}}
+   return null}
+  return songsById?.get(id)}
+ // Notifikasi UI BAWAAN Media3/Android (DefaultMediaNotificationProvider
+ // di onCreate): panel media sistem, sampul, seekbar, kontrol, warna dari
+ // sampul. Tidak ada builder custom yang menimpa id 1001 lagi.
+ private fun refreshNotification(){ /* provider bawaan sinkron sendiri */ }
+ private val lyricCmd=SessionCommand("com.m.player.LYRICS",Bundle.EMPTY)
+ private val closeCmd=SessionCommand("com.m.player.CLOSE",Bundle.EMPTY)
+ private var lastBtnKey=""
+ private fun mediaButtons():List<CommandButton>{
+  val prefs=getSharedPreferences("mplayer",0);val out=mutableListOf<CommandButton>()
+  if(prefs.getBoolean("notifLyricBtn",true))out+=CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+   .setCustomIconResId(R.drawable.ic_notif_lyrics).setDisplayName("Lirik")
+   .setSessionCommand(lyricCmd).setSlots(CommandButton.SLOT_BACK_SECONDARY).build()
+  if(prefs.getBoolean("notifCloseBtn",true))out+=CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+   .setCustomIconResId(R.drawable.ic_notif_close).setDisplayName("Tutup")
+   .setSessionCommand(closeCmd).setSlots(CommandButton.SLOT_FORWARD_SECONDARY).build()
+  return out}
+ private fun checkNotifButtons(){
+  val prefs=getSharedPreferences("mplayer",0)
+  val key="${prefs.getBoolean("notifLyricBtn",true)}|${prefs.getBoolean("notifCloseBtn",true)}"
+  if(key!=lastBtnKey){lastBtnKey=key;try{session?.setMediaButtonPreferences(mediaButtons())}catch(e:Exception){}}}
+ private inner class NotifCallback:MediaSession.Callback{
+  override fun onConnect(session:MediaSession,controller:MediaSession.ControllerInfo)=
+   MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+    .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+     .buildUpon().add(lyricCmd).add(closeCmd).build()).build()
+  override fun onCustomCommand(session:MediaSession,controller:MediaSession.ControllerInfo,
+   customCommand:SessionCommand,args:Bundle):ListenableFuture<SessionResult>{
+   when(customCommand.customAction){
+    "com.m.player.LYRICS"->{
+     // Tombol lirik: nyala/matikan lirik mengambang (desktop). Belum ada
+     // izin overlay -> buka aplikasi, jangan diam saja.
+     val prefs=getSharedPreferences("mplayer",0)
+     if(Build.VERSION.SDK_INT>=23&&!android.provider.Settings.canDrawOverlays(this@PlaybackService)){
+      try{startActivity(Intent(this@PlaybackService,MainActivity::class.java)
+       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}catch(e:Exception){}}
+     else prefs.edit().putBoolean("lyricDesktop",!prefs.getBoolean("lyricDesktop",false)).apply()}
+    "com.m.player.CLOSE"->{
+     // Tombol X: jeda + panel hilang + service berhenti. Player tidak
+     // di-stop supaya antrean/posisi tetap bisa dilanjut dari aplikasi.
+     try{PlayerHolder.get(this@PlaybackService).pause()}catch(e:Exception){}
+     try{stopForeground(STOP_FOREGROUND_REMOVE)}catch(e:Exception){}
+     try{getSystemService(NotificationManager::class.java)?.cancel(1001)}catch(e:Exception){}
+     stopSelf()}}
+   return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))}}
+ private fun overlayView(top:Boolean):android.widget.TextView?{
+  if(Build.VERSION.SDK_INT>=23&&!android.provider.Settings.canDrawOverlays(this))return null
+  val wm=getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+  val tv=android.widget.TextView(this).apply{
+   setTextColor(android.graphics.Color.WHITE);textSize=if(top)13f else 16f
+   setPadding(36,18,36,18);gravity=android.view.Gravity.CENTER
+   background=android.graphics.drawable.GradientDrawable().apply{
+    setColor(0xCC15181F.toInt());cornerRadius=99f}}
+  @Suppress("DEPRECATION") val type=if(Build.VERSION.SDK_INT>=26)
+   android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+   else android.view.WindowManager.LayoutParams.TYPE_PHONE
+  val lp=android.view.WindowManager.LayoutParams(
+   android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+   android.view.WindowManager.LayoutParams.WRAP_CONTENT,type,
+   android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+    android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+   android.graphics.PixelFormat.TRANSLUCENT)
+  lp.gravity=if(top)android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+   else android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+  lp.y=if(top)90 else 260
+  if(!top){var dx=0f;var dy=0f;var ox=0;var oy=0
+   tv.setOnTouchListener{v,e->when(e.action){
+    android.view.MotionEvent.ACTION_DOWN->{dx=e.rawX;dy=e.rawY;ox=lp.x;oy=lp.y;true}
+    android.view.MotionEvent.ACTION_MOVE->{lp.x=ox+(e.rawX-dx).toInt()
+     lp.y=oy-(e.rawY-dy).toInt();try{wm.updateViewLayout(v,lp)}catch(ex:Exception){};true}
+    else->true}}}
+  try{wm.addView(tv,lp)}catch(e:Exception){return null}
+  return tv}
+ private fun removeOverlay(top:Boolean){
+  val v=if(top)statusView else desktopView;if(v==null)return
+  try{(getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).removeView(v)}
+  catch(e:Exception){}
+  if(top)statusView=null else desktopView=null}
+ // Baris lirik aktif jadi judul panel notifikasi, subjudul "Judul - Artis".
+ // Metadata item diganti di tempat (uri/id/artwork sama), jalur putar tidak disentuh.
+ private fun setNotifMetadata(player:ExoPlayer,title:String,artist:String){
+  try{val item=player.currentMediaItem?:return
+   if(item.mediaMetadata.title?.toString()==title&&
+      item.mediaMetadata.artist?.toString()==artist)return
+   val idx=player.currentMediaItemIndex
+   val md=item.mediaMetadata.buildUpon().setTitle(title).setArtist(artist).build()
+   player.replaceMediaItem(idx,item.buildUpon().setMediaMetadata(md).build())
+  }catch(e:Exception){}}
+ private fun tickLyrics():Boolean{
+  try{
+   val prefs=getSharedPreferences("mplayer",0);val player=PlayerHolder.get(this)
+   val wantDesktop=prefs.getBoolean("lyricDesktop",false)
+   val wantStatus=prefs.getBoolean("lyricStatus",false)
+   val wantNotif=prefs.getBoolean("lyricNotif",true)
+   if(!wantDesktop)removeOverlay(false);if(!wantStatus)removeOverlay(true)
+   if(wantNotif!=lyricNotifOn){lyricNotifOn=wantNotif
+    if(!wantNotif){currentLyricLine="";lastLyricLine=""
+     songOf(player)?.let{setNotifMetadata(player,it.title,it.artist)}}
+    else lastLyricLine=""}
+   if(!wantDesktop&&!wantStatus&&!wantNotif)return false
+   val song=songOf(player)?:return player.isPlaying
+   if(song.id!=notifLyricSongId){notifLyricSongId=song.id;lastLyricLine=""}
+   if(lyricDoc?.first!=song.id){lyricDoc=song.id to (LyricCache.get(song.id)?:LyricDoc(emptyList(),""))
+    scope.launch{val d=withContext(Dispatchers.IO){loadLyricDocCached(this@PlaybackService,song)}
+     if(lyricDoc?.first==song.id)lyricDoc=song.id to d}}
+   val pos=player.currentPosition
+   val line=cleanLyricText(lyricDoc?.second?.lines?.lastOrNull{it.time in 0..pos}?.text?:"")
+   if(line.isBlank()){
+    if(wantNotif&&lastLyricLine.isNotBlank()){lastLyricLine="";currentLyricLine=""
+     setNotifMetadata(player,song.title,song.artist)}
+    return player.isPlaying}
+   if(wantDesktop){if(desktopView==null)desktopView=overlayView(false);desktopView?.text=line}
+   if(wantStatus){if(statusView==null)statusView=overlayView(true);statusView?.text=line}
+   if(wantNotif&&line!=lastLyricLine){lastLyricLine=line;currentLyricLine=line
+    setNotifMetadata(player,line,"${song.title} - ${song.artist}")}
+   return player.isPlaying
+  }catch(e:Exception){return false}}
+ // Loop lirik hanya jalan saat memutar dan ada fitur lirik aktif (temuan 4).
+ // Jeda/layar mati/fitur mati = loop berhenti; dibangunkan listener player
+ // dan perubahan prefs, bukan polling 500ms selamanya.
+ private var loopScheduled=false
+ private fun scheduleLoop(){
+  if(loopScheduled)return;loopScheduled=true;handler.post(loop)}
+ private val prefListener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
+  if(key=="notifLyricBtn"||key=="notifCloseBtn")checkNotifButtons()
+  if(key=="lyricDesktop"||key=="lyricStatus"||key=="lyricNotif")scheduleLoop()}
+ private val loop=object:Runnable{override fun run(){
+  loopScheduled=false
+  if(tickLyrics()){loopScheduled=true;handler.postDelayed(this,500)}}}
+ override fun onCreate(){super.onCreate();ensureChannel()
+  getSharedPreferences("mplayer",0).registerOnSharedPreferenceChangeListener(prefListener)
+  setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this)
+   .setNotificationId(1001).setChannelId("pemutaran").build())
+  if(session==null){val pi=android.app.PendingIntent.getActivity(this,0,
+   Intent(this,MainActivity::class.java).putExtra("openPlayer",true)
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+   android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+  session=MediaSession.Builder(this,PlayerHolder.get(this)).setSessionActivity(pi)
+   .setCallback(NotifCallback()).setMediaButtonPreferences(mediaButtons()).build()
+  addSession(session!!)}
+  PlayerHolder.get(this).addListener(object:Player.Listener{
+   override fun onIsPlayingChanged(v:Boolean){
+    // Ikon play/pause notifikasi wajib ikut berubah saat jeda/putar dari
+    // mana pun; dulu hanya promosi saat play sehingga ikon bisa basi.
+    lastNotifKey="";refreshNotification();scheduleLoop()}
+   override fun onPositionDiscontinuity(oldPosition:Player.PositionInfo,
+    newPosition:Player.PositionInfo,reason:Int){scheduleLoop()}
+   override fun onMediaItemTransition(item:MediaItem?,reason:Int){
+    lastNotifKey="";refreshNotification();scheduleLoop()
+    // Cover notif: artworkUri albumart sering kosong/gagal di Android baru,
+    // tanam artworkData lagu aktif saja supaya panel media besar ada covernya.
+    val player=PlayerHolder.get(this@PlaybackService)
+    if(item==null||item.mediaMetadata.artworkData!=null)return
+    val idx=player.currentMediaItemIndex;val song=songOf(player)?:return
+    scope.launch{val bytes=withContext(Dispatchers.IO){
+      val bmp=((if(notifCoverId==song.id)notifCover else null)?:coverBitmap(this@PlaybackService,song,384))
+       ?:try{android.graphics.BitmapFactory.decodeResource(resources,R.drawable.ic_launcher_image)}catch(e:Exception){null}
+      bmp?.let{b0->val b=if(maxOf(b0.width,b0.height)>384){val sc=384f/maxOf(b0.width,b0.height)
+        android.graphics.Bitmap.createScaledBitmap(b0,(b0.width*sc).toInt().coerceAtLeast(1),(b0.height*sc).toInt().coerceAtLeast(1),true)}else b0
+       val out=java.io.ByteArrayOutputStream();b.compress(android.graphics.Bitmap.CompressFormat.JPEG,80,out);out.toByteArray()}}
+     if(bytes!=null&&player.currentMediaItemIndex==idx&&
+        player.currentMediaItem?.mediaId==item.mediaId&&
+        player.currentMediaItem?.mediaMetadata?.artworkData==null){
+      val md=item.mediaMetadata.buildUpon().setArtworkData(bytes,MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
+      try{player.replaceMediaItem(idx,item.buildUpon().setMediaMetadata(md).build())}catch(e:Exception){}}}}
+   override fun onPlaybackStateChanged(st:Int){refreshNotification()}})
+  checkNotifButtons();scheduleLoop()}
+ override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
+  val player=PlayerHolder.get(this)
+  when(intent?.action){
+   "com.m.player.TOGGLE"->if(player.isPlaying)player.pause() else player.play()
+   "com.m.player.NEXT"->player.seekToNext()
+   "com.m.player.PREV"->player.seekToPrevious()}
+  return super.onStartCommand(intent,flags,startId)}
+ override fun onGetSession(controllerInfo:MediaSession.ControllerInfo)=session
+ override fun onDestroy(){handler.removeCallbacks(loop);loopScheduled=false
+  getSharedPreferences("mplayer",0).unregisterOnSharedPreferenceChangeListener(prefListener)
+  removeOverlay(false);removeOverlay(true)
+  try{stopForeground(STOP_FOREGROUND_REMOVE)}catch(e:Exception){}
+  promoted=false;session?.release();session=null;scope.cancel();super.onDestroy()}
+}
+
+object PlayerOpenRequest{var tick by mutableStateOf(0)}
+class MainActivity:ComponentActivity(){
+ private fun handleOpenPlayer(i:Intent?){
+  if(i?.getBooleanExtra("openPlayer",false)==true){PlayerOpenRequest.tick++;i.removeExtra("openPlayer")}}
+ override fun onCreate(b:Bundle?){super.onCreate(b);enableEdgeToEdge();handleOpenPlayer(intent);startService(Intent(this,PlaybackService::class.java));setContent{App()}}
+ override fun onNewIntent(i:Intent){super.onNewIntent(i);setIntent(i);handleOpenPlayer(i)}
+}
+fun hasPerm(ctx:Context)=ContextCompat.checkSelfPermission(ctx,if(Build.VERSION.SDK_INT>=33)Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE)==PackageManager.PERMISSION_GRANTED
+fun loadSongs(ctx:Context):List<Song>{
+ val out=mutableListOf<Song>();val uri=MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+ val cols=arrayOf(MediaStore.Audio.Media._ID,MediaStore.Audio.Media.TITLE,MediaStore.Audio.Media.ARTIST,MediaStore.Audio.Media.ALBUM,MediaStore.Audio.Media.DURATION,MediaStore.Audio.Media.DATA,MediaStore.Audio.Media.ALBUM_ID,MediaStore.Audio.Media.YEAR,MediaStore.Audio.Media.SIZE,MediaStore.Audio.Media.DATE_ADDED,MediaStore.Audio.Media.DATE_MODIFIED)
+ try{ctx.contentResolver.query(uri,cols,"${MediaStore.Audio.Media.IS_MUSIC}!=0",null,"${MediaStore.Audio.Media.TITLE} ASC")?.use{c->
+  while(c.moveToNext()){val id=c.getLong(0);out+=Song(id,c.getString(1)?.ifBlank{null}?:"Tanpa Judul",c.getString(2)?.takeIf{it.isNotBlank()&&it!="<unknown>"}?:"Artis Tidak Diketahui",c.getString(3)?.takeIf{it.isNotBlank()&&it!="<unknown>"}?:"Album Tidak Diketahui",c.getLong(4),ContentUris.withAppendedId(uri,id),c.getString(5)?:"",c.getLong(6),c.getInt(7),c.getLong(8),c.getLong(9),c.getLong(10))}
+ }}catch(e:Exception){}
+ return out
+}
+fun applyTagOverrides(p:SharedPreferences,list:List<Song>):List<Song>{
+ val obj=try{JSONObject(p.getString("tagOverrides","{}"))}catch(e:Exception){return list}
+ return list.map{s->val o=obj.optJSONObject(s.id.toString())
+  if(o==null)s else s.copy(title=o.optString("title",s.title),artist=o.optString("artist",s.artist),
+   album=o.optString("album",s.album),year=o.optString("year").toIntOrNull()?:s.year)}}
+fun mediaItem(s:Song):MediaItem{
+ return MediaItem.Builder().setUri(s.uri).setMediaId(s.id.toString())
+  .setMediaMetadata(MediaMetadata.Builder().setTitle(s.title).setArtist(s.artist)
+   .setAlbumTitle(s.album).apply{
+    albumArtUri(s)?.let{setArtworkUri(it)}}.build()).build()}
+data class LyricWord(val time:Long,val text:String,val spaceAfter:Boolean=false)
+fun joinLyricWords(words:List<LyricWord>):String=buildString{
+ words.forEachIndexed{i,w->append(w.text);if(w.spaceAfter&&i<words.size-1)append(" ")}}
+data class LyricLine(val time:Long,val text:String,val words:List<LyricWord> = emptyList())
+data class LyricDoc(val lines:List<LyricLine>,val source:String)
+// Regex dikompilasi sekali, bukan tiap tick loop lirik service (temuan 4).
+private val lyricRegexBrace=Regex("""\{\\[^}]*\}""")
+private val lyricRegexBr=Regex("""<br\s*/?>""",RegexOption.IGNORE_CASE)
+private val lyricRegexTag=Regex("""<[^>]+>""")
+private val lyricRegexVoice1=Regex("""^\s*(?:v\s*:\s*[12]|v[12])\s*[:.\-]?\s*""",RegexOption.IGNORE_CASE)
+private val lyricRegexVoice2=Regex("""\b(?:v\s*:\s*[12]|v[12])\s*[:.\-]\s*""",RegexOption.IGNORE_CASE)
+private val lyricRegexSpace=Regex("""\s+""")
+fun cleanLyricText(raw:String):String=raw
+ .replace(lyricRegexBrace,"")
+ .replace(lyricRegexBr," ")
+ .replace(lyricRegexTag,"")
+ .replace("&amp;","&").replace("&lt;","<").replace("&gt;",">")
+ .replace("&quot;","\"").replace("&#39;","'").replace("&apos;","'")
+ .replace("\\N"," ").replace("\\n"," ").replace("\\h"," ")
+ .replace(lyricRegexVoice1,"")
+ .replace(lyricRegexVoice2,"")
+ .replace(lyricRegexSpace," ").trim()
+fun lyricClock(raw:String):Long{
+ val t=raw.trim().removeSuffix("s").replace(",",".")
+ if(t.isEmpty())return -1
+ if(!t.contains(":"))return ((t.toDoubleOrNull()?:return -1)*1000).toLong()
+ val parts=t.split(":");var sec=0.0
+ for(part in parts){sec=sec*60+(part.toDoubleOrNull()?:return -1)}
+ return (sec*1000).toLong()}
+fun parseCueLyrics(text:String):List<LyricLine>{
+ val out=mutableListOf<LyricLine>()
+ text.replace("\r\n","\n").split(Regex("\n\\s*\n")).forEach{block->
+  val lines=block.lines().map{it.trim()}.filter{it.isNotBlank()}
+  val ti=lines.indexOfFirst{it.contains("-->")};if(ti<0)return@forEach
+  val start=lyricClock(lines[ti].substringBefore("-->"))
+  val body=cleanLyricText(lines.drop(ti+1).joinToString(" "))
+  if(start>=0&&body.isNotBlank())out+=LyricLine(start,body)}
+ return out.sortedBy{it.time}}
+fun parseAssLyrics(text:String):List<LyricLine>{
+ val out=mutableListOf<LyricLine>()
+ text.lineSequence().forEach{raw->
+  if(!raw.startsWith("Dialogue:",true))return@forEach
+  val f=raw.substringAfter(":").split(",",limit=10);if(f.size<10)return@forEach
+  val start=lyricClock(f[1]);var body=f[9]
+  val words=mutableListOf<LyricWord>();var at=start
+  Regex("""\{\\[kK](\d+)\}([^{]*)""").findAll(body).forEach{m->
+   val seg=m.groupValues[2];val w=cleanLyricText(seg)
+   if(seg.firstOrNull()?.isWhitespace()==true&&words.isNotEmpty())
+    words[words.size-1]=words.last().copy(spaceAfter=true)
+   if(w.isNotBlank())words+=LyricWord(at,w,seg.lastOrNull()?.isWhitespace()==true)
+   else if(seg.any{it.isWhitespace()}&&words.isNotEmpty())
+    words[words.size-1]=words.last().copy(spaceAfter=true)
+   at+=(m.groupValues[1].toLongOrNull()?:0)*10}
+  body=cleanLyricText(body)
+  if(start>=0&&body.isNotBlank())out+=LyricLine(start,body,words)}
+ return out.sortedBy{it.time}}
+fun parseTtmlLyrics(text:String):List<LyricLine>{
+ val out=mutableListOf<LyricLine>()
+ Regex("""<p\b([^>]*)>(.*?)</p>""",setOf(RegexOption.DOT_MATCHES_ALL,RegexOption.IGNORE_CASE))
+  .findAll(text).forEach{m->
+   val begin=Regex("""begin="([^"]+)"""").find(m.groupValues[1])?.groupValues?.get(1)?:""
+   val start=lyricClock(begin);val inner=m.groupValues[2]
+   val spans=Regex("""<span\b([^>]*)>(.*?)</span>""",
+    setOf(RegexOption.DOT_MATCHES_ALL,RegexOption.IGNORE_CASE)).findAll(inner).toList()
+   val words=spans.mapIndexedNotNull{idx,sp->
+     val b=Regex("""begin="([^"]+)"""").find(sp.groupValues[1])?.groupValues?.get(1)?:""
+     val seg=sp.groupValues[2];val txt=cleanLyricText(seg)
+     val between=spans.getOrNull(idx+1)?.let{inner.substring(sp.range.last+1,it.range.first)}?:""
+     val space=seg.lastOrNull()?.isWhitespace()==true||
+      between.replace(lyricRegexTag,"").any{it.isWhitespace()}||
+      Regex("""<br\s*/?>""",RegexOption.IGNORE_CASE).containsMatchIn(between)
+     if(lyricClock(b)>=0&&txt.isNotBlank())LyricWord(lyricClock(b),txt,space) else null}
+   val body=cleanLyricText(inner)
+   if(body.isNotBlank())out+=LyricLine(start,body,words)}
+ return out.sortedBy{it.time}}
+fun normalizeEditedLyrics(text:String):String=text.lineSequence().joinToString("\n"){raw->
+ val line=raw.trimStart()
+ when{
+  Regex("""^(\d{1,2})\.(\d{2,3})\]""").containsMatchIn(line)->
+   line.replaceFirst(Regex("""^(\d{1,2})\.(\d{2,3})\]"""),"[00:$1.$2]")
+  Regex("""^\d+:\d+(?:[.:]\d+)?\]""").containsMatchIn(line)->"[$line"
+  else->raw}}
+fun parseLyrics(text0:String):List<LyricLine>{
+ val text=normalizeEditedLyrics(text0)
+ val trimmed=text.trimStart('\uFEFF',' ','\n','\r','\t')
+ if(trimmed.startsWith("<?xml",true)||trimmed.contains("<tt",true)||
+  trimmed.contains("<p ",true))parseTtmlLyrics(text).let{if(it.isNotEmpty())return it}
+ if(trimmed.startsWith("WEBVTT",true)||text.contains("-->"))
+  parseCueLyrics(text).let{if(it.isNotEmpty())return it}
+ if(text.contains("Dialogue:",true)||text.contains("[Events]",true))
+  parseAssLyrics(text).let{if(it.isNotEmpty())return it}
+ val lineRe=Regex("""\[(\d+):(\d+)(?:[.:](\d+))?]""")
+ val wordRe=Regex("""<(\d+):(\d+)(?:[.:](\d+))?>([^<]*)""")
+ fun ms(m:MatchResult):Long{val min=m.groupValues[1].toLongOrNull()?:0
+  val sec=m.groupValues[2].toLongOrNull()?:0
+  val frac=(m.groupValues[3]+"00").take(3).toLongOrNull()?:0
+  return min*60_000+sec*1000+frac}
+ val out=mutableListOf<LyricLine>()
+ text.lineSequence().forEach{raw->
+  val line=raw.trim()
+  if(line.isBlank())return@forEach
+  if(Regex("""^\[(ti|ar|al|by|offset|re|ve|length|au|id):""",RegexOption.IGNORE_CASE)
+   .containsMatchIn(line))return@forEach
+  val stamps=lineRe.findAll(line).toList()
+  val words=mutableListOf<LyricWord>()
+  wordRe.findAll(line).forEach{m->
+   val seg=m.groupValues[4];val w=cleanLyricText(seg)
+   if(seg.firstOrNull()?.isWhitespace()==true&&words.isNotEmpty())
+    words[words.size-1]=words.last().copy(spaceAfter=true)
+   if(w.isNotBlank())words+=LyricWord(ms(m),w,seg.lastOrNull()?.isWhitespace()==true)
+   else if(seg.any{it.isWhitespace()}&&words.isNotEmpty())
+    words[words.size-1]=words.last().copy(spaceAfter=true)}
+  val content=cleanLyricText(line.replace(lineRe,""))
+  if(content.isBlank()&&words.isEmpty())return@forEach
+  val shown=content.ifBlank{joinLyricWords(words)}
+  if(stamps.isEmpty())out+=LyricLine(-1,shown,words)
+  else stamps.forEach{m->out+=LyricLine(ms(m),shown,words)}
+ }
+ val firstTimed=out.indexOfFirst{it.time>=0}
+ val cleaned=if(firstTimed>0)out.filterIndexed{i,line->i>=firstTimed||line.time>=0} else out
+ return cleaned.sortedBy{it.time}
+}
+fun parseLrc(text:String):List<Pair<Long,String>> =parseLyrics(text).map{it.time to it.text}
+
+data class Actions(
+ val play:(List<Song>,Int)->Unit,val toggle:()->Unit,val next:()->Unit,val prev:()->Unit,
+ val seek:(Long)->Unit,val playNext:(Song)->Unit,val queuePlay:(Int)->Unit,
+ val queueRemove:(Int)->Unit,val queueClear:()->Unit,val removeSongFromQueue:(Long)->Unit,
+ val rescan:()->Unit,val setSleep:(Int)->Unit)
+data class SongActions(
+ val playNext:(Song)->Unit,val addPlaylist:(Song)->Unit,val info:(Song)->Unit,
+ val hide:(Song)->Unit,val delete:(Song)->Unit,val goAlbum:(Song)->Unit,val goArtist:(Song)->Unit,
+ val removeFromPlaylist:((Song)->Unit)?=null,val bulkDelete:(List<Song>)->Unit={})
+
+val JakartaFamily=FontFamily(
+ Font(R.font.plus_jakarta_regular,FontWeight.Normal),
+ Font(R.font.plus_jakarta_medium,FontWeight.Medium),
+ Font(R.font.plus_jakarta_semibold,FontWeight.SemiBold),
+ Font(R.font.plus_jakarta_bold,FontWeight.Bold),
+ Font(R.font.plus_jakarta_extrabold,FontWeight.ExtraBold))
+// Skala tipografi 11.19: token Material3, ukuran = ukuran dominan lama (visual nyaris sama).
+fun jakartaTypography():Typography{val d=Typography();fun st(t:androidx.compose.ui.text.TextStyle,size:Float,lh:Float)=
+ t.copy(fontFamily=JakartaFamily,fontSize=size.sp,lineHeight=lh.sp)
+ return Typography(
+ displayLarge=st(d.displayLarge,23f,28f),displayMedium=st(d.displayMedium,22f,27f),
+ displaySmall=st(d.displaySmall,20f,25f),headlineLarge=st(d.headlineLarge,20f,25f),
+ headlineMedium=st(d.headlineMedium,19f,24f),headlineSmall=st(d.headlineSmall,17.5f,22f),
+ titleLarge=st(d.titleLarge,17.5f,22f),titleMedium=st(d.titleMedium,15.5f,20f),
+ titleSmall=st(d.titleSmall,14.5f,19f),bodyLarge=st(d.bodyLarge,15f,21f),
+ bodyMedium=st(d.bodyMedium,13.5f,19f),bodySmall=st(d.bodySmall,12.5f,17.5f),
+ labelLarge=st(d.labelLarge,14f,18f),labelMedium=st(d.labelMedium,12f,16f),
+ labelSmall=st(d.labelSmall,11f,15f))}
+// Token radius 11.19: bentuk khas dipertahankan, nilai liar disatukan.
+val ShapePill=RoundedCornerShape(99.dp)
+val ShapeSheet=RoundedCornerShape(28.dp)
+val ShapePlayer=RoundedCornerShape(32.dp)
+val ShapeLarge=RoundedCornerShape(24.dp)
+val ShapeCard=RoundedCornerShape(18.dp)
+val ShapeControl=RoundedCornerShape(14.dp)
+val ShapeSmall=RoundedCornerShape(10.dp)
+val ShapeTiny=RoundedCornerShape(6.dp)
+// ---------- App root: player, crossfade nyata, sleep, gapless ----------
+@Composable fun App(){
+ val ctx=LocalContext.current
+ val prefs=remember{ctx.getSharedPreferences("mplayer",0)}
+ var settings by remember{mutableStateOf(loadSettings(prefs))}
+ fun updateSettings(sIn:Settings){
+  var s=sIn;val old=settings
+  // Otomatis eksklusif: yang baru dinyalakan mematikan lawannya.
+  if(s.eqOn&&s.autoEqOn)s=if(!old.eqOn&&s.eqOn)s.copy(autoEqOn=false) else s.copy(eqOn=false)
+  if(s.garamEngine&&s.rustDsp)s=if(!old.garamEngine&&s.garamEngine)s.copy(rustDsp=false) else s.copy(garamEngine=false)
+  settings=s;saveSettings(prefs,s)}
+ var songs by remember{mutableStateOf<List<Song>>(emptyList())}
+ var granted by remember{mutableStateOf(hasPerm(ctx))}
+ val scope=rememberCoroutineScope()
+ fun rescan(){
+  try{MediaScannerConnection.scanFile(ctx,arrayOf(Environment.getExternalStorageDirectory().absolutePath),null,null)}catch(e:Exception){}
+  scope.launch{val list=withContext(Dispatchers.IO){loadSongs(ctx)}
+   val playCounts=try{JSONObject(prefs.getString("playCounts","{}"))}catch(e:Exception){JSONObject()}
+   songs=applyTagOverrides(prefs,list).map{it.copy(plays=playCounts.optInt(it.id.toString(),0))}
+   prefs.edit().putLong("lastScan",System.currentTimeMillis()).apply();CoverCache.retryMissing()}
+ }
+ val notifLauncher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){}
+ val launcher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted=it;if(it){rescan();if(Build.VERSION.SDK_INT>=33)notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)}}
+ LaunchedEffect(Unit){if(granted){rescan();if(Build.VERSION.SDK_INT>=33)notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)}
+  else launcher.launch(if(Build.VERSION.SDK_INT>=33)Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE)}
+ val player=remember{PlayerHolder.get(ctx)}
+ var queue by remember{mutableStateOf<List<Song>>(emptyList())}
+ var index by remember{mutableIntStateOf(-1)}
+ var playing by remember{mutableStateOf(false)}
+ val posState=remember{mutableLongStateOf(0L)};var pos by posState
+ val durState=remember{mutableLongStateOf(0L)};var dur by durState
+ var sleepEnd by remember{mutableLongStateOf(0L)} // epoch ms, 0=mati
+ var sleepEndOfTrack by remember{mutableStateOf(false)}
+ var fadeInStart by remember{mutableLongStateOf(0L)}
+ val settingsRef=rememberUpdatedState(settings)
+ val queueRef=rememberUpdatedState(queue)
+ val indexRef=rememberUpdatedState(index)
+ val sleepEotRef=rememberUpdatedState(sleepEndOfTrack)
+
+ fun persistQueue(list:List<Song>,idx:Int,posMs:Long,playingNow:Boolean){
+  if(list.isEmpty())return
+  prefs.edit().putString("queueIds",list.take(500).joinToString(","){it.id.toString()})
+   .putInt("queueIndex",idx).putLong("queuePos",posMs.coerceAtLeast(0))
+   .putBoolean("queuePlaying",playingNow).apply()}
+ // Engine Garam: transport asli di Rust/AAudio, ExoPlayer jadi cermin
+ // bisu (volume 0, repeat-one) buat MediaSession/notifikasi/lirik.
+ // Gagal open = failover ExoPlayer normal, pola Garam Player asli.
+ fun garamToast(msg:String){try{android.widget.Toast.makeText(ctx,msg,android.widget.Toast.LENGTH_SHORT).show()}catch(e:Exception){}}
+ fun playList(list:List<Song>,i:Int){
+  if(list.isEmpty())return
+  fadeInStart=0
+  queue=list;index=i.coerceIn(0,list.size-1)
+  player.setMediaItems(list.map{mediaItem(it)},index,0)
+  val s=settingsRef.value;val song=list[index]
+  val garamOk=s.garamEngine&&Garam.openAndPlay(ctx,song,s,rgDbForSong(ctx,song,s))
+  if(garamOk){
+   player.repeatMode=Player.REPEAT_MODE_ONE;player.shuffleModeEnabled=false
+   try{player.volume=0f}catch(e:Exception){}
+   playing=true
+  }else{
+   if(s.garamEngine){Log.w("MplayerGaram","failover ExoPlayer: ${Garam.lastError}")
+    garamToast("Engine Garam gagal, pakai ExoPlayer")}
+   Garam.stop()
+   player.repeatMode=s.repeat;player.shuffleModeEnabled=s.shuffle
+   try{player.volume=1f}catch(e:Exception){}
+  }
+  player.prepare();player.play()
+  try{val svc=Intent(ctx,PlaybackService::class.java).setAction("com.m.player.PLAY")
+   if(Build.VERSION.SDK_INT>=26)ctx.startForegroundService(svc)
+   else ctx.startService(svc)}catch(e:Exception){}
+  prefs.edit().putLong("lastSongId",list[index].id).apply()
+  persistQueue(list,index,0L,true)
+ }
+ // autoplay sekali setelah lagu termuat
+ var autoplayDone by remember{mutableStateOf(false)}
+ LaunchedEffect(songs){
+  if(!autoplayDone&&songs.isNotEmpty()){
+   autoplayDone=true
+   // activity dibuat ulang saat service masih putar: pulihkan antrean dari
+   // player yang sama, jangan mulai jalur kedua
+   if(queue.isEmpty()&&player.mediaItemCount>0){
+    val restored=(0 until player.mediaItemCount).map{i->
+     val item=player.getMediaItemAt(i)
+     songs.firstOrNull{it.id.toString()==item.mediaId}?:Song(
+      item.mediaId.toLongOrNull()?:-1L,item.mediaMetadata.title?.toString()?:"Tanpa Judul",
+      item.mediaMetadata.artist?.toString()?:"Artis Tidak Diketahui",
+      item.mediaMetadata.albumTitle?.toString()?:"Album Tidak Diketahui",0,
+      item.localConfiguration?.uri?:Uri.EMPTY,"",0,0,0,0)}
+    if(restored.isNotEmpty()){queue=restored;index=player.currentMediaItemIndex.coerceIn(0,restored.size-1)
+     playing=player.isPlaying}}
+   else if(queue.isEmpty()&&player.mediaItemCount==0&&
+    prefs.getString("queueIds","")!!.isNotBlank()){
+    val byId=songs.associateBy{it.id}
+    val restored=prefs.getString("queueIds","")!!.split(",")
+     .mapNotNull{it.toLongOrNull()}.mapNotNull{byId[it]}
+    if(restored.isNotEmpty()){
+     val idx=prefs.getInt("queueIndex",0).coerceIn(0,restored.size-1)
+     var savedPos=prefs.getLong("queuePos",0L).coerceAtLeast(0)
+     val d=restored[idx].duration
+     if(d>0&&savedPos>=d-2000)savedPos=0L
+     queue=restored;index=idx;pos=savedPos
+     player.setMediaItems(restored.map{mediaItem(it)},idx,savedPos)
+     player.repeatMode=settings.repeat;player.shuffleModeEnabled=settings.shuffle
+     player.prepare()
+     player.playWhenReady=settings.autoplay&&prefs.getBoolean("queuePlaying",false)
+     playing=player.playWhenReady
+    }else if(settings.autoplay){
+     val lastId=prefs.getLong("lastSongId",-1)
+     val sorted=sortedSongs(songs,settings.sort)
+     val i=sorted.indexOfFirst{it.id==lastId}.coerceAtLeast(0)
+     if(sorted.isNotEmpty())playList(sorted,i)}
+   }
+   else if(settings.autoplay&&queue.isEmpty()){
+    val lastId=prefs.getLong("lastSongId",-1)
+    val hid=prefs.getStringSet("hidden",emptySet())!!.toSet()
+    val blk=prefs.getStringSet("blockedFolders",emptySet())!!.toSet()
+    val cst=prefs.getStringSet("customFolders",emptySet())!!.toSet()
+    val visible=songs.filter{it.id.toString() !in hid&&it.duration>=settings.minDurSec*1000L&&
+     (File(it.path).parentFile?.name?:"") !in blk&&
+     (settings.scanMedia||cst.any{cf->it.path.startsWith(cf)})}
+    val sorted=sortedSongs(visible,settings.sort)
+    val i=sorted.indexOfFirst{it.id==lastId}.coerceAtLeast(0)
+    if(sorted.isNotEmpty())playList(sorted,i)
+   }
+  }
+ }
+ DisposableEffect(player){
+  val l=object:Player.Listener{
+   override fun onIsPlayingChanged(v:Boolean){
+    if(Garam.active){
+     // Pause/play dari notifikasi/headset masuk lewat ExoPlayer cermin.
+     if(!v&&Garam.playing)Garam.pause() else if(v&&!Garam.playing)Garam.play()
+     playing=Garam.playing
+    }else playing=v
+    Log.w("MplayerDsp","isPlaying=$v pos=${player.currentPosition} state=${player.playbackState} vol=${player.volume}")}
+   override fun onMediaItemTransition(item:MediaItem?,reason:Int){
+    if(Garam.active&&reason==Player.MEDIA_ITEM_TRANSITION_REASON_SEEK&&
+     item?.mediaId?.toLongOrNull()!=Garam.songId){
+     // Next/prev dari notifikasi: cermin pindah, Garam ikut pindah.
+     val ni=player.currentMediaItemIndex
+     if(ni in queueRef.value.indices){playList(queueRef.value,ni);return}}
+    if(Garam.active&&reason==Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)return
+    index=player.currentMediaItemIndex
+    queueRef.value.getOrNull(index)?.let{song->
+     prefs.edit().putLong("lastSongId",song.id).apply()
+     persistQueue(queueRef.value,index,0L,player.playWhenReady)
+     if(reason==Player.MEDIA_ITEM_TRANSITION_REASON_AUTO||reason==Player.MEDIA_ITEM_TRANSITION_REASON_SEEK){
+      val pc=try{JSONObject(prefs.getString("playCounts","{}"))}catch(e:Exception){JSONObject()}
+      pc.put(song.id.toString(),pc.optInt(song.id.toString(),0)+1)
+      prefs.edit().putString("playCounts",pc.toString()).apply()}}
+    val s=settingsRef.value
+    if(reason==Player.MEDIA_ITEM_TRANSITION_REASON_AUTO){
+     if(sleepEotRef.value){sleepEndOfTrack=false;player.pause();return}
+     if((s.automix||s.fade)&&!s.bitPerfect)fadeInStart=System.currentTimeMillis()
+     if(!s.gapless&&!s.automix&&!s.fade){
+      // gapless mati = jeda nyata antarlagu
+      player.pause();scope.launch{delay(800);if(!sleepEotRef.value&&player.playWhenReady)player.play()}
+     }
+    }
+   }
+   override fun onPositionDiscontinuity(oldPosition:Player.PositionInfo,
+    newPosition:Player.PositionInfo,reason:Int){
+    if(Garam.active&&!Garam.syncing&&reason==Player.DISCONTINUITY_REASON_SEEK&&
+     kotlin.math.abs(newPosition.positionMs-oldPosition.positionMs)>1500){
+     Log.w("MplayerGaram","seek notifikasi -> ${newPosition.positionMs}")
+     Garam.seekTo(newPosition.positionMs)}}
+   override fun onPlaybackStateChanged(st:Int){if(!Garam.active)dur=player.duration.coerceAtLeast(0);Log.w("MplayerDsp","state=$st pos=${player.currentPosition} dur=$dur")}
+   override fun onPlayerError(error:PlaybackException){
+    Log.w("MplayerDsp","playerError code=${error.errorCode} msg=${error.message}",error)
+    if(Garam.active){/* cermin error, Garam tetap jalan */}
+    else if(player.hasNextMediaItem()){player.seekToNext();player.prepare();player.play()} else player.pause()}
+  }
+  player.addListener(l);onDispose{player.removeListener(l)}
+ }
+ // Selesai lagu / error Engine Garam: maju antrean atau failover Exo.
+ DisposableEffect(Unit){
+  Garam.onCompletion={
+   val q=queueRef.value;val i=indexRef.value;val s=settingsRef.value
+   when{
+    q.isEmpty()||i !in q.indices->{Garam.stop();playing=false}
+    sleepEotRef.value->{sleepEndOfTrack=false;Garam.stop();player.pause();playing=false}
+    s.repeat==Player.REPEAT_MODE_ONE->playList(q,i)
+    s.shuffle&&q.size>1->{var n=i;while(n==i)n=q.indices.random();playList(q,n)}
+    i<q.size-1->playList(q,i+1)
+    s.repeat==Player.REPEAT_MODE_ALL->playList(q,0)
+    else->{Garam.stop();player.pause();playing=false;pos=0}}}
+  Garam.onError={msg->
+   if(Garam.active){
+    val p=Garam.positionMs();val was=Garam.playing
+    Log.w("MplayerGaram","error tengah lagu, failover ExoPlayer di $p: $msg")
+    Garam.stop();garamToast("Engine Garam error, pakai ExoPlayer")
+    player.repeatMode=settingsRef.value.repeat
+    player.shuffleModeEnabled=settingsRef.value.shuffle
+    try{player.volume=1f}catch(e:Exception){}
+    Garam.syncing=true;player.seekTo(indexRef.value,p);Garam.syncing=false
+    if(was)player.play();playing=was}}
+  onDispose{Garam.onCompletion=null;Garam.onError=null}}
+ // Toggle Engine Garam di tengah lagu: pindah jalur di posisi sama.
+ LaunchedEffect(settings.garamEngine){
+  val song=queueRef.value.getOrNull(indexRef.value)
+  if(settings.garamEngine&&song!=null&&!Garam.active&&(playing||player.isPlaying)){
+   val p=player.currentPosition
+   if(Garam.openAndPlay(ctx,song,settingsRef.value,
+     rgDbForSong(ctx,song,settingsRef.value),p)){
+    player.repeatMode=Player.REPEAT_MODE_ONE;player.shuffleModeEnabled=false
+    try{player.volume=0f}catch(e:Exception){};playing=true
+   }else garamToast("Engine Garam gagal, pakai ExoPlayer")}
+  else if(!settings.garamEngine&&Garam.active){
+   val p=Garam.positionMs();val was=Garam.playing;Garam.stop()
+   player.repeatMode=settingsRef.value.repeat
+   player.shuffleModeEnabled=settingsRef.value.shuffle
+   try{player.volume=1f}catch(e:Exception){}
+   Garam.syncing=true;player.seekTo(indexRef.value,p);Garam.syncing=false
+   if(was)player.play() else player.pause();playing=was}}
+ // Kurva EQ/preset/ReplayGain berubah -> teruskan ke DSP Garam.
+ LaunchedEffect(settings,ReplayGainState.tag){
+  if(Garam.active&&ReplayGainState.songId==Garam.songId)
+   Garam.applySettings(ctx,settings,ReplayGainState.chosenDb(settings.rgMode))}
+ // sleep timer
+ LaunchedEffect(sleepEnd){
+  if(sleepEnd>0){val wait=sleepEnd-System.currentTimeMillis();if(wait>0)delay(wait);Garam.pause();player.pause();sleepEnd=0}
+ }
+ // terapkan DSP setiap setting/sesi berubah (efek persisten di AudioFx)
+ LaunchedEffect(settings,player.audioSessionId,playing,Garam.active){AudioFx.apply(player,settings,ctx,Garam.active)}
+ LaunchedEffect(settings.repeat,settings.shuffle){
+  if(Garam.active){player.repeatMode=Player.REPEAT_MODE_ONE;player.shuffleModeEnabled=false}
+  else{player.repeatMode=settings.repeat;player.shuffleModeEnabled=settings.shuffle}}
+ LaunchedEffect(settings.dspSpeed,settings.bitPerfect){try{player.setPlaybackSpeed(if(settings.bitPerfect)1f else settings.dspSpeed)}catch(e:Exception){}}
+ // polling posisi + crossfade volume nyata
+ LaunchedEffect(player){
+  var lastPersist=0L
+  while(true){
+   if(Garam.active){pos=Garam.positionMs();dur=Garam.durationMs
+    if(playing!=Garam.playing)playing=Garam.playing}
+   else{pos=player.currentPosition.coerceAtLeast(0);dur=player.duration.coerceAtLeast(0)}
+   val nowMs=System.currentTimeMillis()
+   if(nowMs-lastPersist>2000&&queueRef.value.isNotEmpty()){
+    lastPersist=nowMs
+    persistQueue(queueRef.value,if(Garam.active)indexRef.value else player.currentMediaItemIndex,pos,if(Garam.active)Garam.playing else player.isPlaying)}
+   val pi=player.currentMediaItemIndex
+   if(!Garam.active&&pi in queueRef.value.indices&&indexRef.value!=pi&&queueRef.value[pi].id.toString()==player.currentMediaItem?.mediaId)index=pi
+   val s=settingsRef.value
+   try{
+    val cap=(if(s.limiter&&!s.bitPerfect)0.95f else 1f)*
+     ReplayGainState.factor(s.replayGain,s.bitPerfect,s.rgMode)
+    val cfMs=(s.crossfadeSec*1000).toLong().coerceAtLeast(500)
+    val hasNext=indexRef.value>=0&&(indexRef.value<queueRef.value.size-1||s.repeat==Player.REPEAT_MODE_ALL)
+    var vol=cap
+    if((s.automix||s.fade)&&!s.bitPerfect&&player.isPlaying){
+     val remain=dur-pos
+     when{
+      dur>0&&remain in 1..cfMs&&hasNext->vol=(cap*remain.toFloat()/cfMs).coerceIn(0.03f,cap)
+      fadeInStart>0->{
+       val el=System.currentTimeMillis()-fadeInStart
+       if(el<cfMs)vol=(cap*el.toFloat()/cfMs).coerceIn(0.03f,cap) else fadeInStart=0
+      }
+     }
+    }else if(fadeInStart>0&&!(s.automix||s.fade))fadeInStart=0
+    if(Garam.active){if(player.volume!=0f)player.volume=0f}
+    else if(abs(player.volume-vol)>0.01f)player.volume=vol
+   }catch(e:Exception){}
+   if(sleepEotRef.value&&(player.isPlaying||Garam.playing)&&dur>0&&dur-pos<350){sleepEndOfTrack=false;Garam.pause();player.pause()}
+   delay(if(player.isPlaying||Garam.playing)200 else 600)
+  }
+ }
+ val current=queue.getOrNull(index)
+ LaunchedEffect(current?.id){
+  val song=current
+  ReplayGainState.songId=song?.id?:-1L
+  ReplayGainState.tag=null
+  if(song!=null){
+   val t=withContext(Dispatchers.IO){readReplayGain(ctx,song)}
+   if(ReplayGainState.songId==song.id)ReplayGainState.tag=t
+  }
+ }
+ val dark=when(settings.themeMode){"light"->false;"system"->isSystemInDarkTheme();else->true}
+ // Sumber aksen: cover=ekstrak sampul lagu aktif, system=Material You HP, manual=titik warna.
+ var coverAccent by remember{mutableStateOf<Color?>(null)}
+ LaunchedEffect(current?.id,current?.albumId,settings.accentSource,CoverCache.version){
+  val song=current
+  if(settings.accentSource!="cover"||song==null){coverAccent=null;return@LaunchedEffect}
+  val cached=CoverCache.accents[coverKey(song)]
+  if(cached!=null){coverAccent=cached;return@LaunchedEffect}
+  val extracted=withContext(Dispatchers.IO){extractCoverAccent(ctx,song)}
+  coverAccent=extracted?:accentFor(song);CoverCache.accents[coverKey(song)]=coverAccent!!
+ }
+ // Sistem: primary Material You dari wallpaper HP (Android 12+), di bawah itu oranye.
+ val systemAccent=if(Build.VERSION.SDK_INT>=31)
+  (if(dark)dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)).primary
+  else Color(0xFFE08A5A)
+ // Manual: skema Material You (HCT) dihasilkan MaterialKolor dari seed pilihan.
+ val manualScheme=rememberDynamicColorScheme(seedColor=Color(settings.accentSeed),isDark=dark)
+ val accentTarget=when(settings.accentSource){
+  "manual"->manualScheme.primary
+  "system"->systemAccent
+  else->coverAccent?:Color(0xFFE08A5A)
+ }
+ val accent by animateColorAsState(accentTarget,tween(450),label="dynamicAccent")
+ val onAccent=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White
+ val actions=remember{Actions(
+  play={list,i->playList(list,i)},
+  toggle={
+   if(Garam.active){
+    if(Garam.playing){Garam.pause();player.pause()}
+    else{Garam.play();player.play()};playing=Garam.playing}
+   else if(settingsRef.value.garamEngine&&queueRef.value.isNotEmpty()&&
+    indexRef.value in queueRef.value.indices)playList(queueRef.value,indexRef.value)
+   else if(player.isPlaying)player.pause() else{
+   if(player.mediaItemCount==0&&songs.isNotEmpty())playList(sortedSongs(songs,settings.sort),0)
+   else{fadeInStart=0;try{player.volume=1f}catch(e:Exception){};player.play()}}},
+  next={
+   if(Garam.active){val q=queueRef.value;val i=indexRef.value;val st=settingsRef.value
+    when{st.shuffle&&q.size>1->{var n=i;while(n==i)n=q.indices.random();playList(q,n)}
+     i<q.size-1->playList(q,i+1)
+     st.repeat==Player.REPEAT_MODE_ALL&&q.isNotEmpty()->playList(q,0)}}
+   else{fadeInStart=0;try{player.volume=1f}catch(e:Exception){};player.seekToNext()}},
+  prev={
+   if(Garam.active){val q=queueRef.value;val i=indexRef.value
+    if(Garam.positionMs()>3000){Garam.seekTo(0);Garam.syncing=true;player.seekTo(0);Garam.syncing=false}
+    else if(i>0)playList(q,i-1)
+    else if(settingsRef.value.repeat==Player.REPEAT_MODE_ALL&&q.isNotEmpty())playList(q,q.size-1)}
+   else{fadeInStart=0;try{player.volume=1f}catch(e:Exception){};player.seekToPrevious()}},
+  seek={
+   if(Garam.active){Garam.seekTo(it);Garam.syncing=true;player.seekTo(it);Garam.syncing=false}
+   else{fadeInStart=0;try{player.volume=1f}catch(e:Exception){};player.seekTo(it)}},
+  playNext={song->
+   if(queue.isEmpty()||index<0)playList(listOf(song),0)
+   else{val at=index+1;queue=queue.toMutableList().also{it.add(at,song)};player.addMediaItem(at,mediaItem(song))}
+  },
+  queuePlay={i->if(i in queue.indices){
+   if(Garam.active||settingsRef.value.garamEngine)playList(queue,i)
+   else{index=i;fadeInStart=0;try{player.volume=1f}catch(e:Exception){};player.seekTo(i,0);player.play()}}},
+  queueRemove={i->
+   if(i in queue.indices){
+    queue=queue.toMutableList().also{it.removeAt(i)};player.removeMediaItem(i)
+    if(i<index)index--;index=index.coerceAtMost(queue.lastIndex)
+   }
+  },
+  queueClear={
+   val cur=queue.getOrNull(index);if(cur!=null){queue=listOf(cur);index=0
+    // buang semua kecuali yang sedang diputar dari player
+    for(i in player.mediaItemCount-1 downTo 0)if(i!=player.currentMediaItemIndex)player.removeMediaItem(i)
+   }
+  },
+  removeSongFromQueue={id->
+   var i=queue.indexOfFirst{it.id==id}
+   while(i>=0){queue=queue.toMutableList().also{it.removeAt(i)};player.removeMediaItem(i);if(i<index)index--;i=queue.indexOfFirst{it.id==id}}
+   if(queue.isEmpty())index=-1
+  },
+  rescan={rescan()},
+  setSleep={mins->
+   when{mins==0->{sleepEnd=0;sleepEndOfTrack=false}
+    mins==-1->{sleepEnd=0;sleepEndOfTrack=true}
+    else->{sleepEndOfTrack=false;sleepEnd=System.currentTimeMillis()+mins*60_000L}}
+  })}
+ val thSpec=tween<Color>(380)
+ // Semua bg/panel/sheet dynamic sampul: permukaan dasar dicampur aksen,
+ // bukan hitam polos. Aksen sudah beranimasi, permukaan ikut bergeser halus.
+ val cBg by animateColorAsState(lerp(if(dark)Color(0xFF0F1115) else Color(0xFFF3F4F7),accent,if(dark)0.17f else 0.10f),thSpec,label="cBg")
+ val cOnBg by animateColorAsState(if(dark)Color(0xFFF2F3F5) else Color(0xFF191C22),thSpec,label="cOnBg")
+ val cSurf by animateColorAsState(lerp(if(dark)Color(0xFF171A21) else Color(0xFFFFFFFF),accent,if(dark)0.24f else 0.13f),thSpec,label="cSurf")
+ val cSurfVar by animateColorAsState(lerp(if(dark)Color(0xFF1E222C) else Color(0xFFE9EBF0),accent,if(dark)0.28f else 0.16f),thSpec,label="cSurfVar")
+ val cOnSurfVar by animateColorAsState(if(dark)Color(0xFF9AA1AD) else Color(0xFF596170),thSpec,label="cOnSurfVar")
+ val cSurfCont by animateColorAsState(lerp(if(dark)Color(0xFF262B37) else Color(0xFFDDE1E9),accent,if(dark)0.32f else 0.20f),thSpec,label="cSurfCont")
+ val cOutline by animateColorAsState(if(dark)Color(0x14FFFFFF) else Color(0x17000000),thSpec,label="cOutline")
+ val customScheme=remember(dark,accent,onAccent,cBg,cOnBg,cSurf,cOnBg,cSurfVar,cOnSurfVar,cSurfCont,cOutline){(if(dark)darkColorScheme() else lightColorScheme()).copy(primary=accent,onPrimary=onAccent,secondary=accent,tertiary=accent,primaryContainer=accent.copy(alpha=.22f),onPrimaryContainer=accent,background=cBg,onBackground=cOnBg,surface=cSurf,onSurface=cOnBg,surfaceVariant=cSurfVar,onSurfaceVariant=cOnSurfVar,surfaceContainer=cSurfCont,surfaceContainerHigh=cSurfCont,surfaceContainerHighest=cSurfCont,surfaceContainerLow=cSurf,surfaceContainerLowest=cBg,outline=cOutline,inverseSurface=cSurfCont,inverseOnSurface=cOnBg)}
+ // Manual: skema Material You dari seed dipertahankan utuh, tidak
+ // ditimpa campuran cBg/cSurf. Glass-nya Haze di atas skema ini.
+ val scheme=if(settings.accentSource=="manual")manualScheme else customScheme
+ MaterialTheme(typography=remember{jakartaTypography()},colorScheme=scheme,
+  shapes=remember{Shapes(extraSmall=ShapeSmall,small=ShapeControl,medium=ShapeCard,large=ShapeLarge,extraLarge=ShapeSheet)}){
+  val density=androidx.compose.ui.platform.LocalDensity.current
+  CompositionLocalProvider(LocalMaterialBlur provides settings.materialBlur,androidx.compose.ui.platform.LocalDensity provides
+   androidx.compose.ui.unit.Density(density.density,density.fontScale*settings.fontScale)){
+  Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
+   MainScreen(ctx,prefs,songs,granted,
+    onRequestPerm={launcher.launch(if(Build.VERSION.SDK_INT>=33)Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE)},
+    current,queue,index,playing,posState,durState,accent,settings,::updateSettings,actions,
+    sleepEnd,sleepEndOfTrack,player)
+  }
+  }
+ }
+}
+
+// ---------- Komponen persis simulasi ----------
+@Composable fun CircleBtn(icon:androidx.compose.ui.graphics.vector.ImageVector,tint:Color=MaterialTheme.colorScheme.onSurface,bg:Color=MaterialTheme.colorScheme.surfaceContainer,size:Dp=40.dp,label:String?=null,onClick:()->Unit){
+ // Area sentuh minimal 48dp, lingkaran visual tetap sebesar size.
+ Box(Modifier.size(maxOf(size,48.dp)).noRippleClick(label=label){onClick()},contentAlignment=Alignment.Center){
+  Box(Modifier.size(size).clip(CircleShape).background(bg),contentAlignment=Alignment.Center){
+   Icon(icon,null,tint=tint,modifier=Modifier.size(20.dp))}}}
+@Composable fun SimChip(selected:Boolean,onClick:()->Unit,label:@Composable ()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,leadingIcon:(@Composable ()->Unit)?=null){
+ val accent=MaterialTheme.colorScheme.primary
+ Row(modifier.clip(ShapePill)
+  .background(if(selected)accent else MaterialTheme.colorScheme.surfaceContainer)
+  .border(1.dp,if(selected)accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f),ShapePill)
+  .noRippleClick(enabled=enabled){onClick()}.padding(horizontal=16.dp,vertical=9.dp),
+  verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
+  if(leadingIcon!=null){leadingIcon();Spacer(Modifier.width(6.dp))}
+  CompositionLocalProvider(LocalContentColor provides if(selected)Color(0xFF171310) else MaterialTheme.colorScheme.onSurfaceVariant){label()}}}
+@Composable fun SimSwitch(value:Boolean,onChange:(Boolean)->Unit,enabled:Boolean=true){
+ val accent=MaterialTheme.colorScheme.primary
+ Box(Modifier.width(52.dp).height(32.dp).clip(ShapePill)
+  .background(if(value)accent else MaterialTheme.colorScheme.surfaceContainerHighest)
+  .border(1.dp,if(value)accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha=.6f),ShapePill)
+  .noRippleClick(enabled=enabled){onChange(!value)}.padding(3.dp),
+  contentAlignment=if(value)Alignment.CenterEnd else Alignment.CenterStart){
+  Box(Modifier.size(25.dp).shadow(2.dp,CircleShape).clip(CircleShape).background(Color.White))}}
+// Color picker gaya Google: kotak gradien saturasi/terang + slider hue.
+// Warna hasil jadi seed skema Material You (MaterialKolor/HCT).
+@Composable fun MaterialYouPicker(seed:Int,onSeed:(Int)->Unit){
+ val init=remember{FloatArray(3).also{android.graphics.Color.colorToHSV(seed,it)}}
+ var hue by remember{mutableFloatStateOf(init[0])}
+ var sat by remember{mutableFloatStateOf(init[1])}
+ var bri by remember{mutableFloatStateOf(init[2])}
+ val color=Color.hsv(hue,sat,bri)
+ fun emit(){onSeed(Color.hsv(hue,sat,bri).toArgb())}
+ Column(Modifier.padding(vertical=10.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+  BoxWithConstraints(Modifier.fillMaxWidth().height(220.dp).clip(ShapeControl)
+   .background(Brush.horizontalGradient(listOf(Color.White,Color.hsv(hue,1f,1f))))
+   .pointerInput(Unit){detectTapGestures{off->
+    sat=(off.x/size.width).coerceIn(0f,1f);bri=1f-(off.y/size.height).coerceIn(0f,1f);emit()}}
+   .pointerInput(Unit){detectDragGestures{change,_->
+    change.consume();sat=(change.position.x/size.width).coerceIn(0f,1f)
+    bri=1f-(change.position.y/size.height).coerceIn(0f,1f);emit()}}){
+   Box(Modifier.fillMaxSize().background(
+    Brush.verticalGradient(listOf(Color.Transparent,Color.Black))))
+   Box(Modifier.offset(x=(maxWidth-28.dp)*sat,y=(maxHeight-28.dp)*(1f-bri))
+    .size(28.dp).shadow(3.dp,CircleShape).clip(CircleShape).background(color)
+    .border(3.dp,Color.White,CircleShape))}
+  BoxWithConstraints(Modifier.fillMaxWidth().height(36.dp)
+   .pointerInput(Unit){detectTapGestures{off->
+    hue=(off.x/size.width).coerceIn(0f,1f)*360f;emit()}}
+   .pointerInput(Unit){detectDragGestures{change,_->
+    change.consume();hue=(change.position.x/size.width).coerceIn(0f,1f)*360f;emit()}}){
+   Box(Modifier.fillMaxWidth().height(16.dp).align(Alignment.Center).clip(ShapePill)
+    .background(Brush.horizontalGradient((0..6).map{Color.hsv(it*60f,1f,1f)})))
+   Box(Modifier.offset(x=(maxWidth-28.dp)*(hue/360f)).align(Alignment.CenterStart)
+    .size(28.dp).shadow(3.dp,CircleShape).clip(CircleShape)
+    .background(Color.hsv(hue,1f,1f)).border(3.dp,Color.White,CircleShape))}
+  Row(verticalAlignment=Alignment.CenterVertically){
+   Box(Modifier.size(36.dp).clip(CircleShape).background(color)
+    .border(1.dp,MaterialTheme.colorScheme.outline,CircleShape))
+   Spacer(Modifier.width(10.dp))
+   Text("#%06X".format(color.toArgb() and 0xFFFFFF),
+    style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)
+   Spacer(Modifier.weight(1f))
+   listOf(MaterialTheme.colorScheme.primary,MaterialTheme.colorScheme.secondary,
+    MaterialTheme.colorScheme.tertiary,MaterialTheme.colorScheme.primaryContainer)
+    .forEach{c->Box(Modifier.size(22.dp).clip(CircleShape).background(c)
+     .border(1.dp,MaterialTheme.colorScheme.outline,CircleShape));Spacer(Modifier.width(6.dp))}}}}
+val LocalMaterialBlur=androidx.compose.runtime.compositionLocalOf{true}
+val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
+@Composable fun GroupCard(content:@Composable ColumnScope.()->Unit){
+ Column(Modifier.fillMaxWidth().clip(ShapeCard)
+  .glassBg(LocalMaterialBlur.current,ShapeCard)
+  .padding(horizontal=18.dp,vertical=6.dp),content=content)}
+@Composable fun SetSection(t:String,top:Dp=16.dp){Text(t.uppercase(),Modifier.padding(start=6.dp,top=top,bottom=8.dp),style=MaterialTheme.typography.labelLarge.copy(letterSpacing=1.2.sp),fontWeight=FontWeight.ExtraBold,color=MaterialTheme.colorScheme.primary)}
+
+// Scrim panel: blur latar di belakang dialog (bukan hitam pekat).
+// Android 12+ FLAG_BLUR_BEHIND; perangkat tanpa cross-window blur
+// jatuh ke tint gelap biasa biar panel tetap fokus.
+@Composable fun rememberDialogBlur():Boolean{
+ val ctx=LocalContext.current
+ val view=androidx.compose.ui.platform.LocalView.current
+ val supported=remember{Build.VERSION.SDK_INT>=31&&
+  (ctx.getSystemService(android.view.WindowManager::class.java)
+   ?.isCrossWindowBlurEnabled==true)}
+ SideEffect{
+  val window=(view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+  if(window!=null&&supported){
+   val lp=window.attributes
+   val blurFlag=android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+   val dimFlag=android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND
+   if(lp.flags and blurFlag==0||lp.flags and dimFlag==0)
+    window.addFlags(blurFlag or dimFlag)
+   if(lp.blurBehindRadius!=56||lp.dimAmount!=0.15f){
+    lp.blurBehindRadius=56;lp.dimAmount=0.15f;window.attributes=lp}}}
+ return supported}
+
+// Glass chrome (Material Pemburaman): tint surface tembus pandang +
+// sheen putih tipis di tepi atas. Tanpa blur ulang: latar di belakang
+// panel (flowing light / blur dialog) yang sudah buram yang kelihatan.
+@Composable fun Modifier.glassBg(enabled:Boolean,shape:RoundedCornerShape,useHaze:Boolean=true):Modifier{
+ // Satu gaya glass Haze untuk semua permukaan: blur 20dp + tint
+ // surfaceContainerLow skema aktif + noise tipis + sheen tepi.
+ // Off = permukaan skema polos. Sheet/popup jendela terpisah tidak
+ // bisa menyampel sumber Haze, memakai tint gaya yang sama.
+ val scheme=MaterialTheme.colorScheme
+ val surface=scheme.surfaceContainerLow
+ val state=LocalHazeState.current
+ val sheen=Brush.verticalGradient(listOf(
+   Color.White.copy(alpha=.30f),Color.White.copy(alpha=.08f),
+   Color.White.copy(alpha=.16f)))
+ return when{
+  !enabled->this.background(surface,shape)
+  useHaze&&state!=null->this.hazeChild(state,shape,HazeStyle(
+    backgroundColor=scheme.background,
+    tints=listOf(HazeTint(surface.copy(alpha=.55f))),
+    blurRadius=20.dp,noiseFactor=0.08f,
+    fallbackTint=HazeTint(surface.copy(alpha=.82f))))
+   .border(1.dp,sheen,shape)
+  else->this.background(Brush.verticalGradient(listOf(
+    surface.copy(alpha=.72f),surface.copy(alpha=.82f),surface.copy(alpha=.90f))),shape)
+   .border(1.dp,sheen,shape)}}
+
+// Sheet ngambang persis simulasi: margin 14, radius 28 (pengganti semua AlertDialog)
+val DiscHoleShape=GenericShape{size,_->
+ val d=size.minDimension*0.082f
+ addOval(androidx.compose.ui.geometry.Rect(0f,0f,size.width,size.height))
+ addOval(androidx.compose.ui.geometry.Rect((size.width-d)/2f,(size.height-d)/2f,(size.width+d)/2f,(size.height+d)/2f))
+ fillType=PathFillType.EvenOdd}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun FloatSheet(title:String,onClose:()->Unit,full:Boolean=false,heightFraction:Float=0.72f,maxH:Int=640,compact:Boolean=false,showClose:Boolean=true,trailing:(@Composable ()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
+ // Sheet ngambang persis simulasi: nempel bawah margin 14/16, radius 28,
+ // tinggi maks 82% layar, isi scroll — tidak kepotong di tengah.
+ // Dialog layar penuh: lebar tidak kekunci induk kecil (tombol titik tiga dll).
+ Dialog(onDismissRequest=onClose,properties=DialogProperties(
+  usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
+ val blurBg=rememberDialogBlur()
+ val sheetCtx=LocalContext.current
+ val glassOn=remember{sheetCtx.getSharedPreferences("mplayer",0)
+  .getBoolean("materialPemburaman",true)}
+ // Sheet masuk meluncur dari bawah, tarik turun ngikut jari 1:1 buat tutup.
+ var sheetOff by remember{mutableFloatStateOf(900f)}
+ val sheetScope=rememberCoroutineScope()
+ var sheetJob by remember{mutableStateOf<Job?>(null)}
+ LaunchedEffect(Unit){Animatable(sheetOff).animateTo(0f,
+  spring(dampingRatio=0.86f,stiffness=240f)){sheetOff=value}}
+ fun sheetDismiss(){sheetJob?.cancel();sheetJob=sheetScope.launch{
+  Animatable(sheetOff).animateTo(900f,tween(300,easing=FastOutSlowInEasing)){sheetOff=value}
+  onClose()}}
+ val sheetDrag=Modifier.pointerInput(Unit){detectVerticalDragGestures(
+  onDragStart={sheetJob?.cancel()},
+  onDragEnd={if(sheetOff>140f)sheetDismiss() else {sheetJob?.cancel()
+   sheetJob=sheetScope.launch{Animatable(sheetOff).animateTo(0f,
+    spring(dampingRatio=0.82f,stiffness=280f)){sheetOff=value}}}},
+  onDragCancel={sheetJob?.cancel();sheetJob=sheetScope.launch{
+   Animatable(sheetOff).animateTo(0f,spring(dampingRatio=0.82f,stiffness=280f)){sheetOff=value}}})
+  {change,d->change.consume();sheetOff=(sheetOff+d).coerceAtLeast(0f)}}
+ Box(Modifier.fillMaxSize()
+  .background(Color.Black.copy(alpha=(if(blurBg).18f else .45f)*(1f-sheetOff/900f).coerceIn(0f,1f)))
+  .noRippleClick{sheetDismiss()}){
+  Column(Modifier.align(Alignment.BottomCenter)
+   .offset{IntOffset(0,sheetOff.roundToInt())}
+   // Lebar panel balik seperti semula (margin 24, maks 520) buat semua
+   // panel termasuk Opsi/Album/Sort; compact cuma kerapatan isi, X tetap
+   // dibuang lewat showClose=false di panel-panel itu.
+   .padding(start=24.dp,end=24.dp,bottom=24.dp)
+   .widthIn(max=520.dp).fillMaxWidth()
+   .then(if(full)Modifier.fillMaxHeight(heightFraction) else Modifier.heightIn(max=maxH.dp))
+   .shadow(24.dp,RoundedCornerShape(if(compact)24.dp else 28.dp))
+   .clip(RoundedCornerShape(if(compact)24.dp else 28.dp))
+   .glassBg(glassOn,RoundedCornerShape(if(compact)24.dp else 28.dp),useHaze=false)
+   
+   .noRippleClick(enabled=false){}){
+   Box(Modifier.align(Alignment.CenterHorizontally).then(sheetDrag)
+    .padding(top=if(compact)8.dp else 10.dp,bottom=if(compact)4.dp else 6.dp)
+    .width(if(compact)36.dp else 42.dp).height(5.dp).clip(ShapePill)
+    .background(MaterialTheme.colorScheme.surfaceContainer))
+   if(title.isNotEmpty()||trailing!=null||showClose)Row(Modifier.then(sheetDrag).padding(start=if(compact)16.dp else 20.dp,end=14.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically){
+    Text(title,fontWeight=FontWeight.ExtraBold,style=if(compact)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f),
+     maxLines=1,overflow=TextOverflow.Ellipsis)
+    if(trailing!=null)trailing()
+    if(showClose)CircleBtn(Icons.Filled.Close,label="Tutup"){onClose()}}
+   Column(Modifier.padding(horizontal=if(compact)8.dp else 12.dp)
+    .then(if(full)Modifier.fillMaxHeight() else Modifier.heightIn(max=(maxH-120).dp).verticalScroll(rememberScrollState())),
+    content=content)
+   Spacer(Modifier.navigationBarsPadding().height(if(compact)8.dp else 14.dp))}}}}
+@Composable fun MenuRow(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,
+ color:Color=MaterialTheme.colorScheme.onSurfaceVariant,enabled:Boolean=true,
+ compact:Boolean=false,
+ trailing:(@Composable ()->Unit)?=null,onClick:()->Unit){
+ Row(Modifier.fillMaxWidth().clip(ShapeControl)
+  .noRippleClick(enabled=enabled){onClick()}
+  .padding(horizontal=10.dp,vertical=if(compact)8.dp else 11.dp),
+  verticalAlignment=Alignment.CenterVertically){
+  Icon(icon,null,tint=color,modifier=Modifier.size(if(compact)20.dp else 24.dp))
+  Spacer(Modifier.width(if(compact)12.dp else 16.dp))
+  Text(label,Modifier.weight(1f),style=if(compact)MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,
+   color=if(enabled)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+   maxLines=1,overflow=TextOverflow.Ellipsis)
+  if(trailing!=null)trailing()}}
+@Composable fun RadioRow(label:String,active:Boolean,sub:String?=null,onClick:()->Unit){
+ val accent=MaterialTheme.colorScheme.primary
+ Row(Modifier.fillMaxWidth().clip(ShapeControl)
+  .noRippleClick{onClick()}.padding(horizontal=10.dp,vertical=12.dp),
+  verticalAlignment=Alignment.CenterVertically){
+  Box(Modifier.size(26.dp).clip(CircleShape)
+   .background(if(active)accent else Color.Transparent)
+   .border(2.dp,if(active)accent else MaterialTheme.colorScheme.onSurfaceVariant,CircleShape),
+   contentAlignment=Alignment.Center){
+   if(active)Icon(Icons.Filled.Check,null,Modifier.size(15.dp),
+    tint=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)}
+  Spacer(Modifier.width(14.dp))
+  Column(Modifier.weight(1f)){
+   Text(label,style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
+   if(sub!=null)Text(sub,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines=1,overflow=TextOverflow.Ellipsis)}}}
+@Composable fun SegmentedRow(options:List<String>,selected:String,enabled:Boolean=true,onPick:(String)->Unit){
+ val accent=MaterialTheme.colorScheme.primary
+ Row(Modifier.fillMaxWidth().clip(ShapePill)
+  .background(MaterialTheme.colorScheme.surfaceContainer).padding(4.dp),
+  horizontalArrangement=Arrangement.spacedBy(4.dp)){
+  options.forEach{opt->
+   Box(Modifier.weight(1f).clip(ShapePill)
+    .background(if(selected==opt)accent else Color.Transparent)
+    .noRippleClick(enabled=enabled){onPick(opt)}.padding(vertical=8.dp),
+    contentAlignment=Alignment.Center){
+    Text(opt,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold,
+     color=if(selected==opt)Color(0xFF171310) else MaterialTheme.colorScheme.onSurfaceVariant)}}}}
+// Rel huruf kanan Album/Artis
+@Composable fun AlphaRail(letters:List<String>,present:Set<String>,onJump:(String)->Unit){
+ Column(Modifier.width(20.dp).padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,
+  verticalArrangement=Arrangement.SpaceBetween){
+  letters.forEach{l->
+   Text(l,Modifier.clip(ShapeTiny).noRippleClick(label="Loncat ke huruf $l"){onJump(l)}.padding(horizontal=3.dp,vertical=1.dp),
+    style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold,
+    color=if(l in present)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.35f))}}}
+fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar()?:'#'
+ return if(c in 'A'..'Z')c.toString() else "#"}
+@Composable fun BulkBar(count:Int,all:Boolean,accent:Color,onClose:()->Unit,onAll:()->Unit,
+ onPlay:()->Unit,onNext:()->Unit,onDelete:()->Unit){
+ Column(Modifier.fillMaxWidth().padding(horizontal=14.dp).shadow(20.dp,ShapeLarge)
+  .clip(ShapeLarge).background(MaterialTheme.colorScheme.surfaceVariant)
+  
+  .padding(horizontal=14.dp,vertical=12.dp)){
+  Row(verticalAlignment=Alignment.CenterVertically){
+   Text("$count dipilih",Modifier.weight(1f),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.ExtraBold)
+   Text(if(all)"Batalkan Semua" else "Pilih Semua",
+    Modifier.clip(ShapeSmall).noRippleClick{onAll()}.padding(horizontal=8.dp,vertical=7.dp),
+    style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold,color=accent)
+   Box(Modifier.size(48.dp).noRippleClick(label="Tutup pilihan"){onClose()},
+    contentAlignment=Alignment.Center){
+    Icon(Icons.Outlined.Close,null,Modifier.size(19.dp),
+     tint=MaterialTheme.colorScheme.onSurfaceVariant)}}
+  Spacer(Modifier.height(10.dp))
+  Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){
+   listOf(Triple("Putar",Icons.Outlined.PlayArrow,accent) to onPlay,
+    Triple("Berikutnya",Icons.Outlined.PlaylistPlay,MaterialTheme.colorScheme.surfaceContainer) to onNext,
+    Triple("Hapus",Icons.Outlined.Delete,MaterialTheme.colorScheme.surfaceContainer) to onDelete)
+    .forEach{(t,act)->
+     Row(Modifier.weight(1f).clip(ShapePill).background(t.third)
+      .noRippleClick(enabled=count>0){act()}.padding(vertical=12.dp),
+      horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+      Icon(t.second,null,Modifier.size(17.dp),
+       tint=when{t.first=="Putar"->if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White
+        t.first=="Hapus"->Color(0xFFFF8A80);else->MaterialTheme.colorScheme.onSurface})
+      Spacer(Modifier.width(7.dp))
+      Text(t.first,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.ExtraBold,
+       color=when{t.first=="Putar"->if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White
+        t.first=="Hapus"->Color(0xFFFF8A80);else->MaterialTheme.colorScheme.onSurface})}}}}
+}
+@Composable fun SettingSwitch(label:String,value:Boolean,enabled:Boolean=true,onChange:(Boolean)->Unit){
+ Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically){
+  Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold,
+   color=if(enabled)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+  SimSwitch(value,onChange,enabled)}}
+@Composable fun PrefSwitch(prefs:SharedPreferences,key:String,label:String,def:Boolean=false){
+ var v by remember(key){mutableStateOf(prefs.getBoolean(key,def))}
+ SettingSwitch(label,v){v=it;prefs.edit().putBoolean(key,it).apply()}}
+
+@Composable fun Cover(song:Song?,modifier:Modifier,round:Dp=12.dp,showCover:Boolean=true,px:Int=192,
+ colorFilter:androidx.compose.ui.graphics.ColorFilter?=null){
+ val ctx=LocalContext.current
+ val key=song?.let{coverKey(it,px)}
+ val base=key?.substringBeforeLast('-')
+ // Bucket mana pun yang sudah ada dipakai dulu: decode sekali per album,
+ // thumbnail kecil tidak decode ulang kalau versi besar sudah di cache.
+ val cached=key?.let{CoverCache.map[it]?:CoverCache.map["$base-192"]?:CoverCache.map["$base-384"]?:CoverCache.map["$base-1024"]}
+ var bmp by remember(key){mutableStateOf<ImageBitmap?>(null)}
+ val shown=bmp?:cached
+ LaunchedEffect(key,showCover,CoverCache.version){
+  if(song==null||key==null||!showCover||CoverCache.map.containsKey(key))return@LaunchedEffect
+  var tries=0
+  while(tries<2){
+  if(CoverCache.map.containsKey(key))break
+  val lastMiss=CoverCache.missingAt[base?:""]?:0L
+  if(System.currentTimeMillis()-lastMiss<600_000)break
+  if(!CoverCache.inflight.add(key)){delay(300);continue}
+  tries++
+  CoverCache.gate.acquire()
+  try{
+   val b=withContext(Dispatchers.IO){coverBitmap(ctx,song,coverBucket(px))}
+   if(b!=null){val ib=b.asImageBitmap();CoverCache.put(key,ib);bmp=ib}
+   else if(base!=null)CoverCache.missingAt[base]=System.currentTimeMillis()
+  }finally{CoverCache.gate.release();CoverCache.inflight.remove(key)}
+  if(CoverCache.map.containsKey(key))break
+  delay(2_000)}
+ }
+ Box(modifier.clip(RoundedCornerShape(round)).background(MaterialTheme.colorScheme.surfaceContainer),
+  contentAlignment=Alignment.Center){
+  if(shown!=null&&showCover)Image(shown,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,
+   colorFilter=colorFilter)
+  else Icon(Icons.Filled.MusicNote,null,tint=MaterialTheme.colorScheme.onSurfaceVariant,
+   modifier=Modifier.fillMaxSize(0.45f))
+ }
+}
+@Composable fun CoverSize(song:Song?,size:Dp,round:Dp=12.dp,showCover:Boolean=true)=Cover(song,Modifier.size(size),round,showCover,(size.value*3).toInt().coerceIn(128,512))
+
+// ---------- Layar utama: drawer, header sebaris, routing ----------
+@OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
+@Composable fun MainScreen(ctx:Context,prefs:SharedPreferences,songs:List<Song>,granted:Boolean,onRequestPerm:()->Unit,
+ current:Song?,queue:List<Song>,currentIndex:Int,playing:Boolean,pos:State<Long>,dur:State<Long>,accent:Color,
+ settings:Settings,onSettings:(Settings)->Unit,actions:Actions,sleepEnd:Long,sleepEndOfTrack:Boolean,player:ExoPlayer){
+ var cat by remember{mutableStateOf("songs")}
+ var query by remember{mutableStateOf("")};var searching by remember{mutableStateOf(false)}
+ var showSort by remember{mutableStateOf(false)}
+ var showPlayer by remember{mutableStateOf(false)}
+ var autoOpenDone by remember{mutableStateOf(false)}
+ LaunchedEffect(current?.id){if(!autoOpenDone&&current!=null){autoOpenDone=true;if(prefs.getBoolean("bukaPemutarMulai",false))showPlayer=true}}
+ var showQueue by remember{mutableStateOf(false)}
+ val queueState=rememberLazyListState()
+ LaunchedEffect(showQueue,currentIndex,queue.size){if(showQueue&&currentIndex in queue.indices)queueState.scrollToItem(currentIndex)}
+ var detailStack by remember{mutableStateOf<List<Pair<String,String>>>(emptyList())}
+ val detail=detailStack.lastOrNull()
+ fun openDetail(type:String,value:String){detailStack=detailStack+(type to value)}
+ var drawerOpen by remember{mutableStateOf(false)};val scope=rememberCoroutineScope()
+ LaunchedEffect(current?.id){
+  val cur=current?:return@LaunchedEffect
+  withContext(Dispatchers.IO){
+   loadLyricDocCached(ctx,cur)
+   queue.getOrNull(currentIndex+1)?.let{loadLyricDocCached(ctx,it)}}}
+ var handledOpenTick by remember{mutableIntStateOf(0)}
+ LaunchedEffect(PlayerOpenRequest.tick,current?.id){
+  val t=PlayerOpenRequest.tick
+  if(t>handledOpenTick&&current!=null){handledOpenTick=t;showQueue=false;drawerOpen=false;showPlayer=true}}
+ val snackbar=remember{SnackbarHostState()}
+ var dataTick by remember{mutableIntStateOf(0)}
+ var hidden by remember(dataTick){mutableStateOf(prefs.getStringSet("hidden",emptySet())!!.toSet())}
+ var playlists by remember(dataTick){mutableStateOf(loadPlaylists(prefs))}
+ fun savePlaylists(list:List<Playlist>){playlists=list;storePlaylists(prefs,list)}
+ fun saveHidden(set:Set<String>){hidden=set;prefs.edit().putStringSet("hidden",set).apply()}
+ var songToAdd by remember{mutableStateOf<Song?>(null)}
+ var songInfo by remember{mutableStateOf<Song?>(null)}
+ var songDelete by remember{mutableStateOf<Song?>(null)}
+ var settingsSection by remember{mutableStateOf("home")}
+ // Engine kategori sendiri (cat="aurora"), bukan bagian Settings.
+ // Asal sebelum masuk Engine dari drawer (cat, section, detail), buat tombol kembali
+ var auroraReturn by remember{mutableStateOf<Triple<String,String,List<Pair<String,String>>>?>(null)}
+ fun settingsBack(){settingsSection="home"}
+ fun engineBack(){val r=auroraReturn
+  if(r!=null){cat=r.first;settingsSection=r.second;detailStack=r.third;auroraReturn=null}
+  else cat="songs"}
+ var showViewSheet by remember{mutableStateOf(false)}
+ var showArtistSort by remember{mutableStateOf(false)}
+ var showCreatePlaylist by remember{mutableStateOf(false)}
+ var pendingDelete by remember{mutableStateOf<List<Song>>(emptyList())}
+ val deleteLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()){res->
+  val list=pendingDelete;pendingDelete=emptyList()
+  if(res.resultCode==Activity.RESULT_OK&&list.isNotEmpty()){
+   list.forEach{actions.removeSongFromQueue(it.id)}
+   val ids=list.map{it.id.toString()}.toSet()
+   savePlaylists(playlists.map{it.copy(ids=it.ids-ids)})
+   scope.launch{snackbar.showSnackbar("${list.size} berkas dihapus")}
+   actions.rescan()
+  }else scope.launch{snackbar.showSnackbar("Penghapusan dibatalkan")}
+ }
+ fun doDelete(list:List<Song>){
+  if(list.isEmpty())return
+  if(Build.VERSION.SDK_INT>=30){
+   pendingDelete=list
+   try{val pi=MediaStore.createDeleteRequest(ctx.contentResolver,list.map{it.uri})
+    deleteLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+   }catch(e:Exception){scope.launch{snackbar.showSnackbar("Gagal meminta hapus: ${e.message}")}}
+  }else{
+   scope.launch{var ok=0;withContext(Dispatchers.IO){list.forEach{
+     try{if(ctx.contentResolver.delete(it.uri,null,null)>0)ok++}catch(e:Exception){}}}
+    if(ok>0){list.forEach{actions.removeSongFromQueue(it.id)};actions.rescan()}
+    snackbar.showSnackbar(if(ok>0)"$ok berkas dihapus" else "Gagal menghapus berkas")}}
+ }
+ val customFolders=remember(dataTick){prefs.getStringSet("customFolders",emptySet())!!.toSet()}
+ val blockedFolders=remember(dataTick){prefs.getStringSet("blockedFolders",emptySet())!!.toSet()}
+ val visible=remember(songs,hidden,settings.minDurSec,settings.scanMedia,blockedFolders,customFolders,query){
+  songs.filter{it.id.toString() !in hidden&&it.duration>=settings.minDurSec*1000L&&
+  (File(it.path).parentFile?.name?:"") !in blockedFolders&&
+  (settings.scanMedia||customFolders.any{cf->it.path.startsWith(cf)})&&
+  (query.isBlank()||it.title.contains(query,true)||it.artist.contains(query,true)||it.album.contains(query,true)||File(it.path).name.contains(query,true))}}
+ val sorted=remember(visible,settings.sort){sortedSongs(visible,settings.sort)}
+ fun songActions(removeFromPlaylist:((Song)->Unit)?=null)=SongActions(
+  playNext={actions.playNext(it);scope.launch{snackbar.showSnackbar("Diputar selanjutnya: ${it.title}")}},
+  addPlaylist={songToAdd=it},info={songInfo=it},
+  hide={s->saveHidden(hidden+s.id.toString())
+   scope.launch{val r=snackbar.showSnackbar("Disembunyikan: ${s.title}","Urungkan")
+    if(r==SnackbarResult.ActionPerformed)saveHidden(hidden-s.id.toString())}},
+  delete={songDelete=it},
+  goAlbum={showQueue=false;showPlayer=false;searching=false;query="";openDetail("album",it.album)},
+  goArtist={showQueue=false;showPlayer=false;searching=false;query="";openDetail("artist",it.artist)},
+  removeFromPlaylist=removeFromPlaylist,
+  bulkDelete={doDelete(it)})
+ val importLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+  if(uri!=null)scope.launch{
+   val result=withContext(Dispatchers.IO){
+    try{
+     val lines=ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.readLines()?:emptyList()
+     var nm=lines.firstOrNull{it.startsWith("#PLAYLIST:")}?.removePrefix("#PLAYLIST:")?.trim()
+      ?.ifBlank{null}?:("Impor "+java.text.SimpleDateFormat("dd MMM HH:mm",java.util.Locale("id")).format(java.util.Date()))
+     var n=2;val base=nm;while(playlists.any{it.name==nm}){nm="$base $n";n++}
+     val ids=lines.map{it.trim()}.filter{it.isNotBlank()&&!it.startsWith("#")}.mapNotNull{line->
+      sorted.firstOrNull{it.path==line||File(it.path).name.equals(File(line).name,true)||
+       it.title.equals(line,true)||"${it.artist} - ${it.title}".equals(line,true)||
+       "${it.title} - ${it.artist}".equals(line,true)}?.id?.toString()}
+     nm to ids.distinct()
+    }catch(e:Exception){"Impor" to emptyList<String>()}}
+   savePlaylists(playlists+Playlist(result.first,result.second))
+   snackbar.showSnackbar("Impor ${result.first}: ${result.second.size} lagu cocok")}}
+ BackHandler(enabled=drawerOpen||searching||detail!=null||(cat=="settings"&&settingsSection!="home")||cat!="songs"){
+  when{drawerOpen->drawerOpen=false
+   searching->{searching=false;query=""}
+   detail!=null->detailStack=detailStack.dropLast(1)
+   cat=="settings"&&settingsSection!="home"->settingsBack()
+   cat=="aurora"->engineBack()
+   else->cat="songs"}}
+ val hazeState=remember{HazeState()}
+ CompositionLocalProvider(LocalHazeState provides if(settings.materialBlur)hazeState else null){
+ Box(Modifier.fillMaxSize()){
+  // Sumber blur Haze hanya lapisan background utama ini; semua
+  // permukaan glass di luarnya. Background mengikuti sumber aksen:
+  // Sampul = FlowingLight, Manual = seed, Sistem = warna sistem.
+  Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+   .then(if(settings.materialBlur)Modifier.haze(hazeState) else Modifier)){
+   if(settings.materialBlur){
+    when(settings.accentSource){
+     "manual"->SeedBlurBg(Color(settings.accentSeed))
+     "system"->SeedBlurBg(accent)
+     else->if(current!=null&&!showPlayer)FlowingLightBg(current,playing)
+      else if(current==null)Box(Modifier.fillMaxSize().background(Brush.radialGradient(
+       listOf(accent.copy(alpha=.35f),Color.Transparent),radius=1100f)))}
+    Box(Modifier.fillMaxSize().background(
+     MaterialTheme.colorScheme.background.copy(alpha=.58f)))}}
+  // Drawer di belakang bg panel simulasi, konten geser utuh (lebar 168, radius 28); mini stay
+  val screenW=androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+  val drawerW=minOf(168.dp,screenW*0.46f)
+  val drawerAnim=remember{Animatable(0.dp,Dp.VectorConverter)}
+  val density=androidx.compose.ui.platform.LocalDensity.current
+  LaunchedEffect(drawerOpen){drawerAnim.animateTo(if(drawerOpen)drawerW else 0.dp,
+   tween(460,easing=FastOutSlowInEasing))}
+  val drawerOff=drawerAnim.value
+  // Drawer diclip persis lebar geser: tertutup konten total saat tutup, tidak ngintip/kena klik
+  Box(Modifier.width(drawerOff).fillMaxHeight().clipToBounds()){
+   Column(Modifier.width(drawerW).fillMaxHeight().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(start=10.dp,end=10.dp,top=14.dp,bottom=96.dp)){
+   // Panel drawer sejajar burger: atas card = atas tombol burger (padding top 14 sama)
+   val groups=listOf(
+    listOf(Triple("songs",Icons.Outlined.DiscFull,Color(0xFF3ECF6E)),Triple("albums",Icons.Outlined.Album,Color(0xFFE5534B)),
+     Triple("artists",Icons.Outlined.Person,Color(0xFFE8B13C)),Triple("folders",Icons.Outlined.Folder,Color(0xFF7E6FC0)),
+     Triple("playlists",Icons.Outlined.QueueMusic,Color(0xFF3D9BE9))),
+    listOf(Triple("scan",Icons.Outlined.Radar,Color(0xFF8A7CC4)),Triple("aurora",Icons.Outlined.AutoAwesome,Color(0xFFE8A13C)),
+     Triple("settings",Icons.Outlined.Settings,Color(0xFF3ECF6E))))
+   groups.forEachIndexed{gi,items->
+    if(gi>0)Spacer(Modifier.height(14.dp))
+    // Panel drawer glass custom, juga di mode Manual.
+    Column(Modifier.fillMaxWidth().clip(ShapeCard)
+     .glassBg(settings.materialBlur,ShapeCard)
+     .padding(horizontal=4.dp,vertical=8.dp)){
+     items.forEach{(id,ic,col)->
+      val active=detail==null&&cat==id
+      Row(Modifier.fillMaxWidth().clip(ShapeControl)
+       .background(if(active)MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.55f) else Color.Transparent)
+       .noRippleClick{
+        if(id=="aurora"&&cat!="aurora")
+         auroraReturn=Triple(cat,settingsSection,detailStack)
+        detailStack=emptyList();searching=false;query=""
+        cat=id
+        if(id!="aurora")auroraReturn=null
+        if(id=="settings")settingsSection="home"
+        drawerOpen=false}
+       .padding(horizontal=8.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically){
+       Icon(ic,null,tint=col,modifier=Modifier.size(22.dp));Spacer(Modifier.width(9.dp))
+       Text(tr(settings.lang,if(id=="scan")"scanDrawer" else id),style=MaterialTheme.typography.bodyMedium,
+        fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)}}}}
+  }}
+  Box(Modifier.offset(x=drawerOff).width(screenW).fillMaxHeight()
+   .shadow(0.dp,RoundedCornerShape(topStart=28.dp,bottomStart=28.dp))
+   .clip(RoundedCornerShape(topStart=if(drawerOpen)28.dp else 0.dp,bottomStart=if(drawerOpen)28.dp else 0.dp))
+   .background(if(settings.materialBlur)Color.Transparent else MaterialTheme.colorScheme.background)
+   // Blokir klik tembus ke drawer di belakang konten (toggle tema/gelombang kena saat drawer tertutup)
+   .clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null){}){
+   Column(Modifier.fillMaxSize().windowInsetsPadding(
+    WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End))){
+    // Header bersyarat persis simulasi
+    val setTitles=mapOf("display" to "Tampilan",
+     "playback" to "Pemutaran",
+     "lirik" to "Lirik",
+     "backup" to "Backup & Pulihkan")
+    val inSettingsSub=cat=="settings"&&settingsSection!="home"&&detail==null
+    val showBack=cat!="aurora"&&(detail!=null||inSettingsSub)
+    val title=when{
+     detail!=null->when(detail.first){
+      "album","artist"->detail.second
+      "folder"->File(detail.second).name.ifBlank{detail.second}
+      "storage"->if(detail.second.startsWith("/storage/emulated"))"Penyimpanan Internal" else "Kartu SD"
+      "hidden"->"Lagu tersembunyi"
+      else->detail.second}
+     inSettingsSub->setTitles[settingsSection]?:"Pengaturan"
+     else->tr(settings.lang,cat)}
+    Row(Modifier.fillMaxWidth().padding(start=14.dp,end=14.dp,top=14.dp,bottom=10.dp),
+     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+     if(showBack)CircleBtn(Icons.Outlined.ArrowBack,label="Kembali"){
+      when{detail!=null->detailStack=detailStack.dropLast(1)
+       cat=="aurora"->engineBack()
+       else->settingsBack()}}
+     else CircleBtn(Icons.Outlined.Menu,label="Menu"){drawerOpen=!drawerOpen}
+     if(!searching)Text(title,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge,
+      modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+     if(detail==null&&(cat=="songs"||cat=="albums"||cat=="artists"))Box{
+      Row(Modifier.height(40.dp).widthIn(min=if(searching)38.dp else 41.dp)
+       .clip(ShapePill).background(MaterialTheme.colorScheme.surfaceContainer)
+       .noRippleClick{when(cat){"songs"->showSort=true;"artists"->showArtistSort=!showArtistSort;else->showViewSheet=!showViewSheet}}
+       .padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,
+       horizontalArrangement=Arrangement.Center){
+       if(cat=="albums")Icon(Icons.Outlined.GridView,null,Modifier.size(17.dp))
+       else Text("A",style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold)}
+      // Artis: popup sebaris di samping kiri A, bukan di bawah; klik di luar area popup nutup
+      if(showArtistSort&&cat=="artists")
+       Popup(alignment=Alignment.CenterEnd,
+        offset=IntOffset(with(density){(-49).dp.roundToPx()},0),
+        onDismissRequest={showArtistSort=false},
+        properties=PopupProperties(focusable=true,dismissOnClickOutside=true,dismissOnBackPress=true)){
+       Row(Modifier.height(40.dp)
+        .clip(ShapePill).glassBg(settings.materialBlur,ShapePill,useHaze=false)
+        .padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(2.dp)){
+        listOf("title" to "Judul","count" to "Jumlah").forEach{(id,label)->
+         Row(Modifier.height(32.dp).clip(ShapePill)
+          .background(if(settings.artistSort==id)accent.copy(alpha=.18f) else Color.Transparent)
+          .noRippleClick{onSettings(settings.copy(artistSort=id));showArtistSort=false}
+          .padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,
+          horizontalArrangement=Arrangement.spacedBy(4.dp)){
+          if(settings.artistSort==id)
+           Icon(Icons.Filled.Check,null,Modifier.size(16.dp),tint=accent)
+          Text(label,style=MaterialTheme.typography.labelLarge,fontWeight=
+           if(settings.artistSort==id)FontWeight.ExtraBold else FontWeight.SemiBold)}}}}
+      // Album: popup sebaris yang sama, isinya cuma jumlah kolom 2/3/4
+      // (keputusan Bos; urut album dibuang, selalu urut judul).
+      if(showViewSheet&&cat=="albums")
+       Popup(alignment=Alignment.CenterEnd,
+        offset=IntOffset(with(density){(-49).dp.roundToPx()},0),
+        onDismissRequest={showViewSheet=false},
+        properties=PopupProperties(focusable=true,dismissOnClickOutside=true,dismissOnBackPress=true)){
+       Row(Modifier.height(40.dp)
+        .clip(ShapePill).glassBg(settings.materialBlur,ShapePill,useHaze=false)
+        .padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(2.dp)){
+        listOf(2,3,4).forEach{n->
+         Row(Modifier.height(32.dp).clip(ShapePill)
+          .background(if(settings.gridCols==n)accent.copy(alpha=.18f) else Color.Transparent)
+          .noRippleClick{onSettings(settings.copy(gridCols=n));showViewSheet=false}
+          .padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,
+          horizontalArrangement=Arrangement.spacedBy(4.dp)){
+          if(settings.gridCols==n)
+           Icon(Icons.Filled.Check,null,Modifier.size(16.dp),tint=accent)
+          Text("$n",style=MaterialTheme.typography.labelLarge,fontWeight=
+           if(settings.gridCols==n)FontWeight.ExtraBold else FontWeight.SemiBold)}}}}}
+     if(searching){
+      val focusReq=remember{FocusRequester()}
+      LaunchedEffect(Unit){try{focusReq.requestFocus()}catch(e:Exception){}}
+      Row(Modifier.weight(1f).height(40.dp).clip(ShapePill)
+       .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal=13.dp),
+       verticalAlignment=Alignment.CenterVertically){
+       Icon(Icons.Outlined.Search,null,Modifier.size(19.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+       Spacer(Modifier.width(9.dp))
+       BasicTextField(query,{query=it},Modifier.weight(1f).focusRequester(focusReq),singleLine=true,
+        textStyle=MaterialTheme.typography.bodyLarge.copy(color=MaterialTheme.colorScheme.onSurface),
+        decorationBox={inner->if(query.isEmpty())Text(
+         when{detail?.first=="folder"||cat=="folders"->"Cari folder"
+          detail?.first=="hidden"->"Cari lagu tersembunyi"
+          else->"Cari lagu, artis, album"},
+         color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyLarge,maxLines=1);inner()})}
+     }
+     val canSearch=detail!=null||cat !in listOf("settings","scan","aurora")
+     if(canSearch)CircleBtn(if(searching)Icons.Outlined.Close else Icons.Outlined.Search,label=if(searching)"Tutup pencarian" else "Cari"){
+      searching=!searching;if(!searching)query=""}
+    }
+    Box(Modifier.weight(1f)){
+     when{
+      detail!=null->DetailScreen(detail,sorted,songs,hidden,playlists,current,playing,accent,settings,onSettings,actions,
+        songActions(if(detail.first=="playlist")({s:Song->
+          savePlaylists(playlists.map{if(it.name==detail.second)it.copy(ids=it.ids-s.id.toString()) else it})
+          scope.launch{snackbar.showSnackbar("Dihapus dari daftar putar")}} ) else null),
+        openDetail={t,v->openDetail(t,v)},query=query,
+        onDeletePlaylist={name->savePlaylists(playlists.filter{it.name!=name});detailStack=detailStack.dropLast(1)},
+        onTogglePlaylistSong={name,song->
+         savePlaylists(playlists.map{if(it.name==name)it.copy(ids=if(song.id.toString() in it.ids)it.ids-song.id.toString() else it.ids+song.id.toString()) else it})},
+        onRestore={id->saveHidden(hidden-id)},
+        onRestoreAll={saveHidden(emptySet())})
+      cat=="aurora"->Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.TopCenter){
+       LazyColumn(Modifier.widthIn(max=520.dp).fillMaxWidth().padding(horizontal=24.dp),
+        contentPadding=PaddingValues(top=0.dp,bottom=118.dp)){
+        item{Aurora(ctx,prefs,settings,onSettings,player,accent,current,queue,currentIndex)}}}
+      cat=="settings"->SettingsScreen(ctx,prefs,settings,onSettings,player,accent,current,queue,currentIndex,actions,
+        sleepEnd,sleepEndOfTrack,settingsSection,{settingsSection=it},
+        onImported={dataTick++})
+      cat=="scan"->ScanScreen(ctx,prefs,songs,granted,onRequestPerm,settings,onSettings,actions,
+        onChanged={dataTick++})
+      cat=="albums"->AlbumGrid(sorted,accent,settings){openDetail("album",it)}
+      cat=="artists"->ArtistList(sorted,accent,settings){openDetail("artist",it)}
+      cat=="folders"->FolderList(sorted,accent,settings,actions,
+        openFolder={openDetail("folder",it)},openStorage={openDetail("storage",it)})
+      cat=="playlists"->PlaylistScreen(playlists,sorted,settings,accent,
+        open={openDetail("playlist",it)},onScan={cat="scan"},
+        onCreate={showCreatePlaylist=true},
+        onImport={importLauncher.launch(arrayOf("text/plain","audio/x-mpegurl","*/*"))})
+      else->{
+       if(!granted)Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+        Text("Izin akses audio belum diberikan.");Spacer(Modifier.height(12.dp))
+        Button(onClick=onRequestPerm){Text("Izinkan Akses Audio")}}
+       else if(sorted.isEmpty())Box(Modifier.fillMaxSize().padding(24.dp),contentAlignment=Alignment.Center){
+        Text(if(query.isNotBlank())"Tidak ada yang cocok dengan pencarian." else "Tidak ada lagu.")}
+       else SongList(sorted,current,playing,accent,settings,onSettings,actions,songActions())
+      }
+     }
+    }
+   }
+   if(drawerOpen){
+    var drag by remember{mutableFloatStateOf(0f)}
+    Box(Modifier.offset(x=drawerW).width(screenW).fillMaxHeight().pointerInput(Unit){
+     detectHorizontalDragGestures(
+      onDragEnd={val open=drag>=-40f;drag=0f
+       if(open)scope.launch{drawerAnim.animateTo(drawerW,tween(280,easing=FastOutSlowInEasing))}
+       else drawerOpen=false},
+      onDragCancel={drag=0f;scope.launch{drawerAnim.animateTo(drawerW,tween(280,easing=FastOutSlowInEasing))}}){change,d->
+      change.consume();drag+=d
+      scope.launch{drawerAnim.snapTo((drawerW+with(density){drag.toDp()}).coerceIn(0.dp,drawerW))}}}
+     .noRippleClick{drawerOpen=false})}
+   else Box(Modifier.align(Alignment.CenterStart).width(28.dp).fillMaxHeight().pointerInput(Unit){
+    var drag=0f
+    detectHorizontalDragGestures(
+     onDragEnd={val open=drag>40f;drag=0f
+      if(open)drawerOpen=true
+      else scope.launch{drawerAnim.animateTo(0.dp,tween(280,easing=FastOutSlowInEasing))}},
+     onDragCancel={drag=0f;scope.launch{drawerAnim.animateTo(0.dp,tween(280,easing=FastOutSlowInEasing))}}){change,d->
+     change.consume();drag+=d
+     scope.launch{drawerAnim.snapTo(with(density){drag.toDp()}.coerceIn(0.dp,drawerW))}}})
+  }
+  // Mini player di luar konten bergeser: stay saat drawer dibuka/ditutup.
+  if(current!=null&&!showPlayer)Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing)){
+    MiniPlayer(current,playing,pos,dur,accent,settings,actions,
+     onOpen={showPlayer=true},onQueue={showQueue=true})}
+  SnackbarHost(snackbar,Modifier.align(Alignment.BottomCenter)
+   .windowInsetsPadding(WindowInsets.safeDrawing)
+   .padding(start=14.dp,end=14.dp,bottom=if(current!=null&&!drawerOpen)96.dp else 16.dp)){data->
+   Snackbar(data,containerColor=MaterialTheme.colorScheme.surfaceContainer,contentColor=MaterialTheme.colorScheme.onSurface,actionColor=accent,shape=ShapeControl)}
+ }
+ }
+ if(showSort)FloatSheet("",{showSort=false},compact=true,showClose=false){
+  Column(Modifier.padding(horizontal=8.dp)){
+   Column(Modifier.fillMaxWidth().padding(top=4.dp),
+    verticalArrangement=Arrangement.spacedBy(8.dp)){
+    sortOptions.chunked(3).forEach{row->
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+      row.forEach{(id,label)->
+       Box(Modifier.weight(1f).height(38.dp).clip(ShapePill)
+        .background(if(settings.sort==id)accent else MaterialTheme.colorScheme.surfaceContainer)
+        .noRippleClick{onSettings(settings.copy(sort=id))}
+        .padding(horizontal=6.dp),contentAlignment=Alignment.Center){
+        Text(label,style=MaterialTheme.typography.bodyMedium,lineHeight=16.sp,
+         fontWeight=if(settings.sort==id)FontWeight.ExtraBold else FontWeight.SemiBold,
+         color=if(settings.sort==id)Color(0xFF171310) else MaterialTheme.colorScheme.onSurface,
+         maxLines=1,textAlign=androidx.compose.ui.text.style.TextAlign.Center)}}}}}
+   Text("DAFTAR LAGU",Modifier.padding(start=6.dp,top=10.dp,bottom=2.dp),style=MaterialTheme.typography.bodySmall,
+    fontWeight=FontWeight.Bold,letterSpacing=1.1.sp,
+    color=MaterialTheme.colorScheme.onSurfaceVariant)
+   Row(Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=4.dp),
+    horizontalArrangement=Arrangement.spacedBy(8.dp)){
+    listOf(Triple("Cover",settings.showCover){v:Boolean->onSettings(settings.copy(showCover=v))},
+     Triple("Nama Berkas",settings.showFileName){v:Boolean->onSettings(settings.copy(showFileName=v))},
+     Triple("Ikon '+'",settings.showNext){v:Boolean->onSettings(settings.copy(showNext=v))})
+     .forEach{(label,value,onChange)->
+      Column(Modifier.weight(1f).padding(vertical=6.dp),
+       horizontalAlignment=Alignment.CenterHorizontally,
+       verticalArrangement=Arrangement.spacedBy(6.dp)){
+       Text(label,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold,maxLines=1,
+        overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+       SimSwitch(value,onChange)}}}}}
+ if(showCreatePlaylist){
+  var name by remember{mutableStateOf("")}
+  FloatSheet("Buat Daftar Putar Baru",{showCreatePlaylist=false}){
+   OutlinedTextField(name,{name=it},Modifier.fillMaxWidth(),label={Text("Nama daftar putar")},singleLine=true)
+   Spacer(Modifier.height(14.dp))
+   Button(onClick={var nm=name.trim();if(nm.isNotBlank()){
+     var n=2;val base=nm;while(playlists.any{it.name==nm}){nm="$base $n";n++}
+     savePlaylists(playlists+Playlist(nm,emptyList()));showCreatePlaylist=false;openDetail("playlist",nm)}},
+    enabled=name.isNotBlank(),modifier=Modifier.fillMaxWidth().height(52.dp),
+    shape=ShapePill){Text("Buat",fontWeight=FontWeight.Bold)}}}
+ AnimatedVisibility(visible=showPlayer&&current!=null,
+  enter=slideInVertically(tween(380)){it}+fadeIn(tween(220)),
+  exit=slideOutVertically(tween(340)){it}+fadeOut(tween(200))){
+  current?.let{cur->key(PlayerOpenRequest.tick){FullPlayer(cur,playing,pos,dur,accent,settings,onSettings,actions,prefs,
+   sleepEnd,sleepEndOfTrack,songActions(),songs,queue,currentIndex,
+   onClose={showPlayer=false},onQueue={showQueue=true})}}}
+ if(showQueue){
+  // Antrean persis simulasi: panel bawah ngambang, judul kiri,
+  // jumlah + chevron kanan, titik tiga tiap lagu (bukan X).
+  Dialog(onDismissRequest={showQueue=false},properties=DialogProperties(
+   usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
+  val blurBg=rememberDialogBlur()
+  var qOff by remember{mutableFloatStateOf(900f)}
+  val qScope=rememberCoroutineScope()
+  var qJob by remember{mutableStateOf<Job?>(null)}
+  LaunchedEffect(Unit){Animatable(qOff).animateTo(0f,
+   spring(dampingRatio=0.86f,stiffness=240f)){qOff=value}}
+  fun qDismiss(){qJob?.cancel();qJob=qScope.launch{
+   Animatable(qOff).animateTo(900f,tween(300,easing=FastOutSlowInEasing)){qOff=value}
+   showQueue=false}}
+  val qDrag=Modifier.pointerInput(Unit){detectVerticalDragGestures(
+   onDragStart={qJob?.cancel()},
+   onDragEnd={if(qOff>140f)qDismiss() else {qJob?.cancel()
+    qJob=qScope.launch{Animatable(qOff).animateTo(0f,
+     spring(dampingRatio=0.82f,stiffness=280f)){qOff=value}}}},
+   onDragCancel={qJob?.cancel();qJob=qScope.launch{
+    Animatable(qOff).animateTo(0f,spring(dampingRatio=0.82f,stiffness=280f)){qOff=value}}})
+   {change,d->change.consume();qOff=(qOff+d).coerceAtLeast(0f)}}
+  Box(Modifier.fillMaxSize()
+   .background(Color.Black.copy(alpha=(if(blurBg).18f else .45f)*(1f-qOff/900f).coerceIn(0f,1f)))
+   .noRippleClick{qDismiss()}){
+   Column(Modifier.align(Alignment.BottomCenter)
+    .offset{IntOffset(0,qOff.roundToInt())}
+    .padding(start=24.dp,end=24.dp,bottom=24.dp)
+    .widthIn(max=520.dp).fillMaxWidth().fillMaxHeight(0.62f).heightIn(max=540.dp)
+    .shadow(24.dp,ShapeSheet)
+    .clip(ShapeSheet)
+    .background(MaterialTheme.colorScheme.surface)
+    
+    .noRippleClick(enabled=false){}
+    .padding(horizontal=14.dp)){
+    Box(Modifier.align(Alignment.CenterHorizontally).then(qDrag).padding(top=10.dp,bottom=6.dp)
+     .width(42.dp).height(5.dp).clip(ShapePill)
+     .background(MaterialTheme.colorScheme.surfaceContainer))
+    Row(Modifier.fillMaxWidth().then(qDrag).padding(start=6.dp,end=2.dp,bottom=6.dp),
+     verticalAlignment=Alignment.CenterVertically){
+     Text("Antrean putar",fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium,
+      modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text("${queue.size} lagu",style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,
+      color=MaterialTheme.colorScheme.onSurfaceVariant)
+     }
+    if(queue.isEmpty())Text("Antrean kosong",Modifier.padding(vertical=16.dp),
+     color=MaterialTheme.colorScheme.onSurfaceVariant)
+    LazyColumn(state=queueState,modifier=Modifier.weight(1f).fillMaxWidth(),
+     contentPadding=PaddingValues(bottom=10.dp)){
+     itemsIndexed(queue){i,song->
+      Row(Modifier.fillMaxWidth().clip(ShapeControl)
+       .background(Color.Transparent)
+       .noRippleClick{if(i==currentIndex)actions.toggle() else actions.queuePlay(i)}
+       .heightIn(min=68.dp).padding(horizontal=8.dp,vertical=9.dp),
+       verticalAlignment=Alignment.CenterVertically){
+       CoverSize(song,50.dp,12.dp,true);Spacer(Modifier.width(6.dp))
+       Column(Modifier.weight(1f)){
+        Text(song.title,color=if(i==currentIndex)accent else MaterialTheme.colorScheme.onSurface,
+         fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall,lineHeight=18.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+        Text("${song.artist} · ${song.album}",style=MaterialTheme.typography.bodySmall,lineHeight=17.5.sp,
+         color=MaterialTheme.colorScheme.onSurfaceVariant)}
+       Column(horizontalAlignment=Alignment.End){
+        Text(fmt(song.duration),style=MaterialTheme.typography.labelMedium,
+         color=MaterialTheme.colorScheme.onSurfaceVariant)}
+       SongMenu(song,songActions{actions.queueRemove(i)},settings,
+        {onSettings(it)},{},removeLabel="Hapus dari Antrean")}}}
+    Spacer(Modifier.navigationBarsPadding().height(8.dp))}}}}
+ songToAdd?.let{song->
+  var newName by remember(song.id){mutableStateOf("")}
+  FloatSheet("Tambahkan ke Daftar Putar",{songToAdd=null}){
+   Row(verticalAlignment=Alignment.CenterVertically){
+    CoverSize(song,46.dp,10.dp,true);Spacer(Modifier.width(12.dp))
+    Column{Text(song.title,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text(song.artist,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+   Spacer(Modifier.height(10.dp))
+   playlists.forEach{pl->
+    val inside=song.id.toString() in pl.ids
+    RadioRow(pl.name,inside,"${pl.ids.size} lagu"){
+     savePlaylists(playlists.map{if(it.name==pl.name)it.copy(ids=if(inside)it.ids-song.id.toString() else it.ids+song.id.toString()) else it})
+     scope.launch{snackbar.showSnackbar(if(inside)"Dihapus dari ${pl.name}" else "Ditambah ke ${pl.name}")}
+     songToAdd=null}}
+   Spacer(Modifier.height(10.dp))
+   OutlinedTextField(newName,{newName=it},Modifier.fillMaxWidth(),
+    label={Text("Daftar putar baru")},singleLine=true)
+   Spacer(Modifier.height(10.dp))
+   Button(onClick={var n=newName.trim();if(n.isNotBlank()){
+     var k=2;val base=n;while(playlists.any{it.name==n}){n="$base $k";k++}
+     savePlaylists(playlists+Playlist(n,listOf(song.id.toString())));songToAdd=null
+     scope.launch{snackbar.showSnackbar("Dibuat & ditambah ke $n")}}},
+    enabled=newName.isNotBlank(),modifier=Modifier.fillMaxWidth().height(50.dp),
+    shape=ShapePill){Text("Buat",fontWeight=FontWeight.Bold)}}}
+ songInfo?.let{song->SongInfoDialog(song){songInfo=null}}
+ songDelete?.let{song->
+  FloatSheet("Hapus Selamanya",{songDelete=null}){
+   Text("\"${song.title}\" akan dihapus permanen dari penyimpanan.")
+   Text(song.path,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   Spacer(Modifier.height(16.dp))
+   Button(onClick={songDelete=null;doDelete(listOf(song))},
+    modifier=Modifier.fillMaxWidth().height(52.dp),shape=ShapePill,
+    colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE5534B))){Text("Hapus",fontWeight=FontWeight.Bold)}
+   Spacer(Modifier.height(8.dp))
+   OutlinedButton(onClick={songDelete=null},modifier=Modifier.fillMaxWidth().height(50.dp),
+    shape=ShapePill){Text("Batal")}}}
+}
+@Composable fun SongInfoDialog(song:Song,onClose:()->Unit){
+ val ctx=LocalContext.current
+ var extra by remember(song.id){mutableStateOf<List<Pair<String,String>>>(emptyList())}
+ LaunchedEffect(song.id){withContext(Dispatchers.IO){
+  val rows=mutableListOf<Pair<String,String>>()
+  try{val r=MediaMetadataRetriever();r.setDataSource(song.path)
+   r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.let{rows+="Bitrate (tag)" to "${(it.toLongOrNull()?:0)/1000} kbps"}
+   if(Build.VERSION.SDK_INT>=31){
+    r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.let{
+     val hz=it.toIntOrNull()?:0;if(hz>0)rows+="Sample rate" to "${hz/1000f} kHz"}
+    r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE)?.let{
+     val b=it.toIntOrNull()?:0;if(b>0)rows+="Bit depth" to "$b-bit"}}
+   r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)?.let{rows+="MIME" to it}
+   r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER)?.let{if(it.isNotBlank())rows+="Komposer" to it}
+   r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let{if(it.isNotBlank())rows+="Tanggal tag" to it}
+   r.embeddedPicture?.let{pic->
+    val o=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true}
+    android.graphics.BitmapFactory.decodeByteArray(pic,0,pic.size,o)
+    if(o.outWidth>0)rows+="Cover" to "${o.outWidth}×${o.outHeight} · ${fmtSize(pic.size.toLong())}"}
+   r.release()}catch(e:Exception){}
+  try{val ex=android.media.MediaExtractor();ex.setDataSource(song.path)
+   for(i in 0 until ex.trackCount){val f=ex.getTrackFormat(i)
+    if(f.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio")==true){
+     if(f.containsKey(android.media.MediaFormat.KEY_CHANNEL_COUNT))
+      rows+="Kanal" to when(val c=f.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT)){
+       1->"Mono";2->"Stereo";else->"$c kanal"}
+     break}}
+   ex.release()}catch(e:Exception){}
+  val sidecar=listOf("lrc","spl","ttml").firstOrNull{ext->
+   File(File(song.path).parent,File(song.path).nameWithoutExtension+".$ext").exists()}
+  rows+="Sumber lirik" to when{
+   sidecar!=null->"Sidecar .${sidecar.uppercase()}"
+   !embeddedLyrics(ctx,song).isNullOrBlank()->"Embedded (EM)"
+   else->"Tidak ada"}
+  withContext(Dispatchers.Main){extra=rows}
+ }}
+ FloatSheet("Info Lagu",onClose){
+  Column{
+   listOf("Judul" to song.title,"Artis" to song.artist,"Album" to song.album,
+    "Tahun" to if(song.year>0)song.year.toString() else "-","Durasi" to fmt(song.duration),
+    "Format" to "${extOf(song).uppercase()} · ${qualityOf(song)} · ±${bitrateKbps(song)} kbps",
+    "Ukuran" to fmtSize(song.size),"Jumlah Putar" to "${song.plays}×",
+    "Berkas" to File(song.path).name,"Folder" to (File(song.path).parent?:"-"),
+    "Ditambah" to if(song.dateAdded>0)java.text.SimpleDateFormat("dd MMM yyyy",java.util.Locale("id")).format(java.util.Date(song.dateAdded*1000)) else "-",
+    "Diubah" to if(song.dateModified>0)java.text.SimpleDateFormat("dd MMM yyyy",java.util.Locale("id")).format(java.util.Date(song.dateModified*1000)) else "-"
+   ).plus(extra).forEach{(k,v)->Row(Modifier.fillMaxWidth().padding(vertical=13.dp),
+     verticalAlignment=Alignment.CenterVertically){
+     Text(k,Modifier.weight(1f),color=MaterialTheme.colorScheme.onSurfaceVariant,
+      style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Medium)
+     Text(v,Modifier.weight(1.4f),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold,
+      textAlign=androidx.compose.ui.text.style.TextAlign.End)}}}}
+}
+
+
+// ---------- Edit Metadata: tulis beneran ke file MP3/FLAC/M4A ----------
+data class MetaCandidate(val title:String,val artist:String,val album:String,
+ val year:String,val track:String,val coverUrl:String)
+fun httpBytes(url:String):ByteArray{
+ val c=java.net.URL(url).openConnection() as java.net.HttpURLConnection
+ c.connectTimeout=12000;c.readTimeout=20000
+ c.setRequestProperty("User-Agent","Mplayer/0.2.72")
+ try{return c.inputStream.use{it.readBytes()}}finally{c.disconnect()}}
+fun httpText(url:String):String=httpBytes(url).toString(Charsets.UTF_8)
+fun searchMetaInternet(title:String,artist:String):List<MetaCandidate>{
+ val q=java.net.URLEncoder.encode("$artist $title","UTF-8")
+ val root=JSONObject(httpText("https://itunes.apple.com/search?term=$q&media=music&entity=song&limit=12"))
+ val arr=root.optJSONArray("results")?:return emptyList()
+ val out=mutableListOf<MetaCandidate>()
+ for(i in 0 until arr.length()){val o=arr.optJSONObject(i)?:continue
+  if(o.optString("kind")!="song")continue
+  out+=MetaCandidate(o.optString("trackName"),o.optString("artistName"),
+   o.optString("collectionName"),o.optString("releaseDate").take(4),
+   if(o.optInt("trackNumber")>0)o.optInt("trackNumber").toString() else "",
+   o.optString("artworkUrl100").replace("100x100bb","600x600bb"))}
+ return out}
+fun searchLyricsInternet(title:String,artist:String):String?{
+ val t=java.net.URLEncoder.encode(title,"UTF-8")
+ val a=java.net.URLEncoder.encode(artist,"UTF-8")
+ val arr=JSONArray(httpText("https://lrclib.net/api/search?track_name=$t&artist_name=$a"))
+ var plain:String?=null
+ for(i in 0 until arr.length()){val o=arr.optJSONObject(i)?:continue
+  val synced=o.optString("syncedLyrics")
+  if(synced.isNotBlank())return synced
+  if(plain==null&&o.optString("plainLyrics").isNotBlank())plain=o.optString("plainLyrics")}
+ return plain}
+// Tulis metadata+lirik+cover ke file asli lewat file sementara:
+// verifikasi baca-balik dulu, backup sebelum ganti, gagal = asli utuh.
+fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:String,
+ year:String,track:String?,lyrics:String?,cover:ByteArray?):String{
+ val ext=extOf(song)
+ if(ext !in setOf("mp3","flac","m4a"))
+  throw IllegalStateException("Format .$ext belum didukung, file tidak disentuh. Yang bisa MP3, FLAC, M4A.")
+ val src=File(song.path)
+ if(!src.isFile)throw IllegalStateException("File lagu tidak ditemukan di ${song.path}")
+ // Salinan kerja di folder yang sama bila bisa, biar ganti file atomik (rename).
+ var tmp=if(src.parentFile?.canWrite()==true)
+  File(src.parentFile,".mplayer-edit-${song.id}.$ext")
+  else File(ctx.cacheDir,"editmeta-${song.id}.$ext")
+ try{
+  try{src.inputStream().use{input->tmp.outputStream().use{input.copyTo(it)}}}
+  catch(e:Exception){
+   if(tmp.parentFile==ctx.cacheDir)throw e
+   runCatching{tmp.delete()}
+   tmp=File(ctx.cacheDir,"editmeta-${song.id}.$ext")
+   src.inputStream().use{input->tmp.outputStream().use{input.copyTo(it)}}}
+  val af=if(ext=="m4a")null else org.jaudiotagger.audio.AudioFileIO.read(tmp)
+  val tag:org.jaudiotagger.tag.Tag=if(ext=="m4a")
+   try{org.jaudiotagger.audio.mp4.Mp4TagReader().read(tmp.toPath())}
+   catch(e:Exception){throw IllegalStateException(
+    "Tag M4A gagal dibaca, file asli tidak disentuh.")}
+  else af!!.tagOrCreateAndSetDefault
+  // null = field tidak disentuh pengguna, biarkan isi aslinya.
+  fun set(key:org.jaudiotagger.tag.FieldKey,v:String?){
+   if(v==null)return
+   if(v.isBlank())runCatching{tag.deleteField(key)}
+   else tag.setField(key,v.trim())}
+  set(org.jaudiotagger.tag.FieldKey.TITLE,title)
+  set(org.jaudiotagger.tag.FieldKey.ARTIST,artist)
+  set(org.jaudiotagger.tag.FieldKey.ALBUM,album)
+  set(org.jaudiotagger.tag.FieldKey.YEAR,year)
+  set(org.jaudiotagger.tag.FieldKey.TRACK,track)
+  set(org.jaudiotagger.tag.FieldKey.LYRICS,lyrics?.let{normalizeEditedLyrics(it)})
+  if(cover!=null&&cover.isNotEmpty()){
+   val art=org.jaudiotagger.tag.images.ArtworkFactory.getNew()
+   art.setBinaryData(cover)
+   art.setMimeType(if(cover.size>4&&cover[0]==0x89.toByte())"image/png" else "image/jpeg")
+   art.setPictureType(3)
+   runCatching{tag.deleteArtworkField()}
+   tag.setField(art)}
+  if(ext=="m4a")org.jaudiotagger.audio.mp4.Mp4TagWriter("m4a").write(tag,tmp.toPath())
+  else af!!.commit()
+  // Baca balik file sementara: pastikan benar-benar kesimpan sebelum ganti asli.
+  val check:org.jaudiotagger.tag.Tag=if(ext=="m4a")
+   org.jaudiotagger.audio.mp4.Mp4TagReader().read(tmp.toPath())
+  else org.jaudiotagger.audio.AudioFileIO.read(tmp).tag
+   ?:throw IllegalStateException("Verifikasi gagal, file asli tidak disentuh.")
+  fun eq(key:org.jaudiotagger.tag.FieldKey,v:String)=
+   v.isBlank()||check.getFirst(key).trim()==v.trim()
+  if(!eq(org.jaudiotagger.tag.FieldKey.TITLE,title)||
+     !eq(org.jaudiotagger.tag.FieldKey.ARTIST,artist)||
+     !eq(org.jaudiotagger.tag.FieldKey.ALBUM,album))
+   throw IllegalStateException("Verifikasi metadata gagal, file asli tidak disentuh.")
+  if(!lyrics.isNullOrBlank()&&check.getFirst(org.jaudiotagger.tag.FieldKey.LYRICS).isBlank())
+   throw IllegalStateException("Verifikasi lirik gagal, file asli tidak disentuh.")
+  if(cover!=null&&cover.isNotEmpty()&&(check.firstArtwork?.binaryData?.size?:0)==0)
+   throw IllegalStateException("Verifikasi cover gagal, file asli tidak disentuh.")
+  // Backup asli di folder app, baru ganti.
+  val backupDir=File(ctx.getExternalFilesDir(null),"backup-metadata").apply{mkdirs()}
+  val backup=File(backupDir,"${src.nameWithoutExtension}-${System.currentTimeMillis()}.$ext")
+  src.inputStream().use{input->backup.outputStream().use{input.copyTo(it)}}
+  // Backup tidak menumpuk: satu backup terakhir per lagu.
+  backupDir.listFiles()?.filter{
+   it.name.startsWith(src.nameWithoutExtension+"-")&&it!=backup
+  }?.forEach{runCatching{it.delete()}}
+  try{
+   // Folder sama: rename atomik, asli tidak pernah setengah tertulis.
+   if(tmp.parentFile==src.parentFile&&tmp.renameTo(src)){
+    // beres atomik
+   }else try{tmp.inputStream().use{input->src.outputStream().use{input.copyTo(it)}}}
+   catch(e:Exception){
+    val out=ctx.contentResolver.openOutputStream(song.uri,"wt")
+     ?:throw IllegalStateException("Tidak ada izin tulis. Aktifkan akses semua file.")
+    tmp.inputStream().use{input->out.use{input.copyTo(it)}}}
+  }catch(e:Exception){
+   // Ganti gagal di tengah: pulihkan dari backup.
+   runCatching{backup.inputStream().use{input->src.outputStream().use{input.copyTo(it)}}}
+   throw e}
+  // Override lama dibuang biar metadata asli file yang tampil.
+  val prefs=ctx.getSharedPreferences("mplayer",0)
+  runCatching{val obj=JSONObject(prefs.getString("tagOverrides","{}"))
+   obj.remove(song.id.toString())
+   prefs.edit().putString("tagOverrides",obj.toString()).apply()}
+  LyricCache.remove(song.id);CoverCache.clear()
+  MediaScannerConnection.scanFile(ctx,arrayOf(src.absolutePath),null,null)
+  return "Tersimpan ke file .$ext. Backup sebelum edit ada di folder backup-metadata."
+ }finally{runCatching{tmp.delete()}}}
+@Composable fun EditMetadataSheet(song:Song,onClose:()->Unit){
+ val ctx=LocalContext.current
+ val scope=rememberCoroutineScope()
+ var title by remember(song.id){mutableStateOf(song.title)}
+ var artist by remember(song.id){mutableStateOf(song.artist)}
+ var album by remember(song.id){mutableStateOf(song.album)}
+ var year by remember(song.id){mutableStateOf(if(song.year>0)song.year.toString() else "")}
+ var track by remember(song.id){mutableStateOf("")}
+ var trackLoaded by remember(song.id){mutableStateOf(false)}
+ var trackTouched by remember(song.id){mutableStateOf(false)}
+ var lyrics by remember(song.id){mutableStateOf("")}
+ var lyricsLoaded by remember(song.id){mutableStateOf(false)}
+ var cover by remember(song.id){mutableStateOf<ByteArray?>(null)}
+ var candidates by remember(song.id){mutableStateOf<List<MetaCandidate>>(emptyList())}
+ var busy by remember(song.id){mutableStateOf(false)}
+ var status by remember(song.id){mutableStateOf("")}
+ var saved by remember(song.id){mutableStateOf(false)}
+ LaunchedEffect(song.id){
+  val raw0=withContext(Dispatchers.IO){
+   embeddedLyrics(ctx,song)?:loadLyricDocCached(ctx,song).lines.joinToString("\n"){line->
+    if(line.time>=0)"[%02d:%05.2f]%s".format(line.time/60000,(line.time%60000)/1000.0,line.text)
+    else line.text}}
+  val rawLines=normalizeEditedLyrics(raw0).lines()
+  val firstTimedLine=rawLines.indexOfFirst{
+   Regex("""\[\d+:\d+""").containsMatchIn(it)}
+  val raw=if(firstTimedLine>0)rawLines.drop(firstTimedLine).joinToString("\n")
+   else rawLines.joinToString("\n")
+  if(lyrics.isBlank())lyrics=raw
+  lyricsLoaded=true
+  val existingTrack=withContext(Dispatchers.IO){runCatching{
+   val f=File(song.path);val ext=extOf(song)
+   val t=if(ext=="m4a")org.jaudiotagger.audio.mp4.Mp4TagReader().read(f.toPath())
+    else org.jaudiotagger.audio.AudioFileIO.read(f).tag
+   t?.getFirst(org.jaudiotagger.tag.FieldKey.TRACK)?.trim()}.getOrNull()}
+  if(!trackTouched&&!existingTrack.isNullOrBlank())
+   track=existingTrack.filter{c->c.isDigit()}
+  trackLoaded=true}
+ LaunchedEffect(saved){if(saved){delay(900);onClose()}}
+ val pickCover=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
+  if(uri!=null)scope.launch{busy=true
+   try{cover=withContext(Dispatchers.IO){
+    ctx.contentResolver.openInputStream(uri)?.use{it.readBytes()}}
+    status=if(cover!=null)"Cover dipilih dari galeri, belum kesimpan. Pencet Simpan buat nulis ke file."
+     else "Cover gagal dibaca."}
+   catch(e:Exception){status="Cover gagal dibaca: ${e.message}"}
+   busy=false}}
+ var pendingSave by remember(song.id){mutableStateOf(false)}
+ val writeConsent=rememberLauncherForActivityResult(
+  ActivityResultContracts.StartIntentSenderForResult()){result->
+  if(result.resultCode==Activity.RESULT_OK)pendingSave=true
+  else status="Izin tulis file ditolak, file asli tidak disentuh."}
+ FloatSheet("Edit Metadata",onClose,maxH=760){
+  Row(verticalAlignment=Alignment.CenterVertically){
+   val bmp=remember(cover){cover?.let{decodeSampled(it,512)?.asImageBitmap()}}
+   if(bmp!=null)Image(bmp,null,Modifier.size(84.dp).clip(ShapeControl),
+    contentScale=ContentScale.Crop)
+   else CoverSize(song,84.dp,14.dp,true)
+   Spacer(Modifier.width(14.dp))
+   Column(Modifier.weight(1f)){
+    Text(File(song.path).name,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.bodyMedium,
+     maxLines=2,overflow=TextOverflow.Ellipsis)
+    Text("Format .${extOf(song)} · ditulis beneran ke file",
+     color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(onClick={pickCover.launch("image/*")},enabled=!busy){
+     Text("Ganti Cover")}}}
+  Spacer(Modifier.height(12.dp))
+  OutlinedTextField(title,{title=it},Modifier.fillMaxWidth(),label={Text("Judul")},singleLine=true)
+  Spacer(Modifier.height(10.dp))
+  OutlinedTextField(artist,{artist=it},Modifier.fillMaxWidth(),label={Text("Artis")},singleLine=true)
+  Spacer(Modifier.height(10.dp))
+  OutlinedTextField(album,{album=it},Modifier.fillMaxWidth(),label={Text("Album")},singleLine=true)
+  Spacer(Modifier.height(10.dp))
+  Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+   OutlinedTextField(year,{year=it.filter{c->c.isDigit()}},Modifier.weight(1f),
+    label={Text("Tahun")},singleLine=true)
+   OutlinedTextField(track,{trackTouched=true;track=it.filter{c->c.isDigit()}},Modifier.weight(1f),
+    label={Text("Nomor Track")},singleLine=true)}
+  Spacer(Modifier.height(10.dp))
+  OutlinedTextField(lyrics,{lyrics=it},Modifier.fillMaxWidth(),
+   label={Text(if(lyricsLoaded)"Lirik (embedded)" else "Lirik, lagi dimuat...")},
+   minLines=6,maxLines=10)
+  Spacer(Modifier.height(12.dp))
+  OutlinedButton(onClick={
+   busy=true;status="Nyari di internet..."
+   scope.launch{try{
+     candidates=withContext(Dispatchers.IO){searchMetaInternet(title,artist)}
+     status=if(candidates.isEmpty())"Tidak ketemu di internet. Coba perbaiki judul/artisnya, atau isi manual."
+      else "Ketemu ${candidates.size} kandidat. Tap yang cocok, periksa dulu, baru Simpan."}
+    catch(e:Exception){status="Gagal nyari di internet: ${e.message}"}
+    busy=false}},
+   enabled=!busy,modifier=Modifier.fillMaxWidth().height(48.dp),
+   shape=ShapePill){Text("Cari di Internet",fontWeight=FontWeight.Bold)}
+  candidates.forEach{cand->
+   Spacer(Modifier.height(8.dp))
+   Column(Modifier.fillMaxWidth().clip(ShapeControl)
+    .background(MaterialTheme.colorScheme.surfaceContainer)
+    .noRippleClick(enabled=!busy){
+     busy=true;status="Mengambil metadata…"
+     scope.launch{try{
+       title=cand.title;artist=cand.artist;album=cand.album
+       if(cand.year.isNotBlank())year=cand.year
+       if(cand.track.isNotBlank()){trackTouched=true;track=cand.track}
+       if(cand.coverUrl.isNotBlank())
+        cover=withContext(Dispatchers.IO){httpBytes(cand.coverUrl)}
+       val found=withContext(Dispatchers.IO){
+        runCatching{searchLyricsInternet(cand.title,cand.artist)}.getOrNull()}
+       if(!found.isNullOrBlank())lyrics=found
+       status=if(found.isNullOrBlank())
+        "Metadata terisi. Lirik tidak ketemu."
+        else "Metadata, cover, sama lirik keisi. Periksa dulu, baru Simpan."
+       candidates=emptyList()}
+      catch(e:Exception){status="Gagal ngambil kandidat: ${e.message}"}
+      busy=false}}
+    .padding(horizontal=14.dp,vertical=11.dp)){
+    Text("${cand.title} — ${cand.artist}",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge,
+     maxLines=1,overflow=TextOverflow.Ellipsis)
+    Text("${cand.album}${if(cand.year.isNotBlank())" · ${cand.year}" else ""}",
+     color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall,
+     maxLines=1,overflow=TextOverflow.Ellipsis)}}
+  if(status.isNotBlank()){Spacer(Modifier.height(12.dp))
+   Text(status,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)}
+  Spacer(Modifier.height(14.dp))
+  fun doSave(allowConsent:Boolean){
+   busy=true;status="Nulis ke file..."
+   scope.launch{try{
+     status=withContext(Dispatchers.IO){
+      writeMetadataToFile(ctx,song,title,artist,album,year,
+       if(trackLoaded||trackTouched)track else null,
+       if(lyricsLoaded)lyrics else null,cover)}
+     saved=true}
+    catch(e:Exception){
+     val noAccess=e is SecurityException||
+      (e.message?.contains("has no access")==true)
+     if(noAccess&&allowConsent&&Build.VERSION.SDK_INT>=30){
+      status="Setujui izin tulis di dialog."
+      busy=false
+      try{writeConsent.launch(IntentSenderRequest.Builder(
+       MediaStore.createWriteRequest(ctx.contentResolver,listOf(song.uri)).intentSender).build())}
+      catch(e2:Exception){status="Izin tulis gagal diminta: ${e2.message}"}
+     }else status=if(noAccess)
+      "Izin ditolak, file asli aman. Coba Simpan lagi."
+      else e.message?:"Gagal nyimpan, file asli tidak disentuh."}
+    if(!saved)busy=false}}
+  LaunchedEffect(pendingSave){if(pendingSave){pendingSave=false;doSave(false)}}
+  Button(onClick={doSave(true)},
+   enabled=!busy,modifier=Modifier.fillMaxWidth().height(52.dp),
+   shape=ShapePill){
+   Text(if(busy)"Sebentar..." else "Simpan ke File",fontWeight=FontWeight.Bold)}
+  Spacer(Modifier.height(6.dp))
+ }
+}
+
+// Menu titik tiga lagu di daftar: urut persis simulasi
+@Composable fun SongMenu(song:Song,sa:SongActions,settings:Settings,
+ onSettings:(Settings)->Unit,onPick:(Song)->Unit,removeLabel:String="Hapus dari Daftar Putar"){
+ var menu by remember{mutableStateOf(false)}
+ // editTag di luar if(menu): di dalam, menu=false ikut membuang
+ // state-nya sebelum EditMetadataSheet sempat kebuka.
+ var editTag by remember{mutableStateOf(false)}
+ Box{
+  IconButton(onClick={menu=true},modifier=Modifier.size(48.dp)){
+   Icon(Icons.Outlined.MoreVert,"Opsi lagu",tint=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(20.dp))}
+  if(menu){
+   FloatSheet("",{menu=false},showClose=false){
+    val menuCtx=LocalContext.current
+    Row(Modifier.fillMaxWidth().clip(ShapeCard)
+     .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.55f))
+     .padding(horizontal=12.dp,vertical=10.dp),
+     verticalAlignment=Alignment.CenterVertically){
+     CoverSize(song,54.dp,10.dp,true);Spacer(Modifier.width(14.dp))
+     Column(Modifier.weight(1f)){
+      Text(song.title,fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+      Text("${song.artist} · ${song.album}",style=MaterialTheme.typography.bodyMedium,lineHeight=18.sp,
+       color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)}
+     IconButton(onClick={
+      val cm=menuCtx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+      cm.setPrimaryClip(android.content.ClipData.newPlainText("judul",song.title))}){
+      Icon(Icons.Outlined.ContentCopy,null,modifier=Modifier.size(21.dp),
+       tint=MaterialTheme.colorScheme.primary)}}
+    Spacer(Modifier.height(8.dp))
+    MenuRow(Icons.Outlined.Person,"Artis"){menu=false;sa.goArtist(song)}
+    MenuRow(Icons.Outlined.Album,"Album"){menu=false;sa.goAlbum(song)}
+    MenuRow(Icons.Outlined.Edit,"Edit Metadata"){menu=false;editTag=true}
+    MenuRow(Icons.Outlined.Info,"Info Lagu"){menu=false;sa.info(song)}
+    if(sa.removeFromPlaylist!=null)
+     MenuRow(Icons.Outlined.RemoveCircleOutline,removeLabel,Color(0xFFF87171)){
+      menu=false;sa.removeFromPlaylist.invoke(song)}
+    MenuRow(Icons.Outlined.Delete,"Delete",Color(0xFFE5534B)){menu=false;sa.delete(song)}
+    MenuRow(Icons.Outlined.CheckCircle,"Pilih"){menu=false;onPick(song)}
+   }
+  }
+  if(editTag)EditMetadataSheet(song){editTag=false}
+ }
+}
+// Menu titik tiga layar putar: urut persis simulasi + kartu salin
+@Composable fun PlayerMenu(song:Song,sa:SongActions,settings:Settings){
+ var menu by remember{mutableStateOf(false)}
+ var editMeta by remember{mutableStateOf(false)}
+ val ctx=LocalContext.current
+ Box{
+  IconButton(onClick={menu=true},modifier=Modifier.size(48.dp)){
+   Icon(Icons.Outlined.MoreHoriz,"Opsi lagu",modifier=Modifier.size(26.dp))}
+  if(menu)FloatSheet("",{menu=false},compact=true,showClose=false){
+   Row(Modifier.fillMaxWidth().clip(ShapeCard)
+    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.55f))
+    .padding(horizontal=12.dp,vertical=10.dp),
+    verticalAlignment=Alignment.CenterVertically){
+    CoverSize(song,44.dp,8.dp,true);Spacer(Modifier.width(12.dp))
+    Column(Modifier.weight(1f)){
+     Text(song.title,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text("${song.artist} · ${song.album}",style=MaterialTheme.typography.labelMedium,lineHeight=16.sp,
+      color=MaterialTheme.colorScheme.onSurfaceVariant)}
+    IconButton(onClick={
+     val cm=ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+     cm.setPrimaryClip(android.content.ClipData.newPlainText("judul",song.title))}){
+     Icon(Icons.Outlined.ContentCopy,null,modifier=Modifier.size(21.dp),tint=MaterialTheme.colorScheme.primary)}}
+   Spacer(Modifier.height(10.dp))
+   Column(Modifier.fillMaxWidth().clip(ShapeCard)
+    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.55f))
+    .padding(horizontal=6.dp,vertical=6.dp)){
+   MenuRow(Icons.Outlined.Add,"Tambahkan ke Daftar Putar",Color(0xFF3D9BE9),compact=true){menu=false;sa.addPlaylist(song)}
+   MenuRow(Icons.Outlined.PlaylistPlay,"Putar Selanjutnya",Color(0xFF3D9BE9),compact=true){menu=false;sa.playNext(song)}
+   MenuRow(Icons.Outlined.Share,"Bagikan",Color(0xFF7E8CE0),compact=true){menu=false
+    try{val send=Intent(Intent.ACTION_SEND).apply{type="audio/*"
+     putExtra(Intent.EXTRA_STREAM,song.uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+     ctx.startActivity(Intent.createChooser(send,"Bagikan lagu"))}catch(e:Exception){}}
+   MenuRow(Icons.Outlined.Person,"Artis: ${song.artist}",Color(0xFFE8B13C),compact=true){menu=false;sa.goArtist(song)}
+   MenuRow(Icons.Outlined.Album,"Album: ${song.album}",Color(0xFFE5534B),compact=true){menu=false;sa.goAlbum(song)}
+   MenuRow(Icons.Outlined.Edit,"Edit Metadata",compact=true){menu=false;editMeta=true}
+   MenuRow(Icons.Outlined.Info,"Informasi Lagu",compact=true){menu=false;sa.info(song)}
+   MenuRow(Icons.Outlined.VisibilityOff,"Sembunyikan lagu",Color(0xFF3ECF6E),compact=true){menu=false;sa.hide(song)}
+   MenuRow(Icons.Outlined.Delete,"Hapus Selamanya",Color(0xFFE5534B),compact=true){menu=false;sa.delete(song)}
+   }
+  }
+  if(editMeta)EditMetadataSheet(song){editMeta=false}
+ }
+}
+@Composable fun SongRow(song:Song,active:Boolean,playing:Boolean,accent:Color,settings:Settings,
+ onSettings:(Settings)->Unit,actions:Actions,sa:SongActions,onClick:()->Unit,
+ selectMode:Boolean=false,picked:Boolean=false,onPick:(Song)->Unit={},number:Int?=null,
+ trailingX:((Song)->Unit)?=null){
+ Row(Modifier.fillMaxWidth().heightIn(min=68.dp).clip(RoundedCornerShape(14.dp))
+  .background(if(picked)accent.copy(alpha=.22f) else Color.Transparent)
+  .noRippleClick{onClick()}.padding(horizontal=8.dp,vertical=9.dp),
+  verticalAlignment=Alignment.CenterVertically){
+  if(selectMode){
+   Box(Modifier.size(24.dp).clip(CircleShape)
+    .background(if(picked)accent else MaterialTheme.colorScheme.surfaceContainer)
+    .border(2.dp,if(picked)accent else MaterialTheme.colorScheme.onSurfaceVariant,CircleShape),contentAlignment=Alignment.Center){
+    if(picked)Icon(Icons.Outlined.Check,null,Modifier.size(15.dp),
+     tint=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)}
+   Spacer(Modifier.width(12.dp))}
+  if(number!=null){Text("$number",Modifier.width(26.dp),fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,
+    color=MaterialTheme.colorScheme.onSurfaceVariant);Spacer(Modifier.width(4.dp))}
+  if(settings.showCover){CoverSize(song,50.dp,12.dp,true);Spacer(Modifier.width(12.dp))}
+  Column(Modifier.weight(1f)){
+   Text(if(settings.showFileName)File(song.path).name else song.title,
+    color=if(active)accent else MaterialTheme.colorScheme.onSurface,
+    fontWeight=FontWeight.Bold,fontSize=14.5.sp,lineHeight=18.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+   Text(if(settings.showFileName)"${song.title} · ${song.artist}" else "${song.artist} · ${song.album}",
+    fontSize=12.5.sp,lineHeight=17.5.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+  Column(horizontalAlignment=Alignment.End){
+   Text(fmt(song.duration),color=MaterialTheme.colorScheme.onSurfaceVariant,
+    fontSize=12.5.sp,fontWeight=FontWeight.SemiBold)}
+  if(settings.showNext&&!selectMode)IconButton(onClick={sa.playNext(song)},modifier=Modifier.size(48.dp)){
+   Icon(Icons.Outlined.Add,"Putar selanjutnya",tint=accent,modifier=Modifier.size(21.dp))}
+  if(trailingX!=null)IconButton(onClick={trailingX(song)},modifier=Modifier.size(48.dp)){
+   Icon(Icons.Outlined.Close,"Hapus dari daftar",tint=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(20.dp))}
+  else if(!selectMode)SongMenu(song,sa,settings,onSettings,onPick)}
+}
+@Composable fun SongList(list:List<Song>,current:Song?,playing:Boolean,accent:Color,settings:Settings,
+ onSettings:(Settings)->Unit,actions:Actions,sa:SongActions){
+ var selectMode by remember{mutableStateOf(false)}
+ var selected by remember{mutableStateOf<Set<Long>>(emptySet())}
+ BackHandler(enabled=selectMode){selectMode=false;selected=emptySet()}
+ Box{
+  LazyColumn(Modifier.padding(horizontal=12.dp),contentPadding=PaddingValues(top=0.dp,bottom=118.dp)){
+   itemsIndexed(list,key={i,song->"$i-${song.id}"}){i,song->
+    SongRow(song,song.id==current?.id,playing,accent,settings,onSettings,actions,sa,
+     onClick={if(selectMode)selected=if(song.id in selected)selected-song.id else selected+song.id
+      else actions.play(list,i)},
+     selectMode=selectMode,picked=song.id in selected,
+     onPick={selectMode=true;selected=setOf(it.id)})}}
+  if(selectMode)Box(Modifier.align(Alignment.BottomCenter).padding(bottom=94.dp)){
+   val picks=list.filter{it.id in selected}
+   BulkBar(selected.size,list.isNotEmpty()&&selected.size==list.size,accent,
+    onClose={selectMode=false;selected=emptySet()},
+    onAll={selected=if(selected.size==list.size)emptySet() else list.map{it.id}.toSet()},
+    onPlay={if(picks.isNotEmpty()){actions.play(picks,0);selectMode=false;selected=emptySet()}},
+    onNext={if(current==null)actions.play(picks,0) else picks.asReversed().forEach{actions.playNext(it)};selectMode=false;selected=emptySet()},
+    onDelete={sa.bulkDelete(picks);selectMode=false;selected=emptySet()})}
+ }
+}
+@Composable fun AlbumGrid(sorted:List<Song>,accent:Color,settings:Settings,open:(String)->Unit){
+ // Urut album dibuang (keputusan Bos): selalu urut judul.
+ val albums=remember(sorted){sorted.groupBy{it.album}.entries.sortedBy{it.key.lowercase()}}
+ val state=rememberLazyGridState();val scope=rememberCoroutineScope()
+ val showRail=true
+ Box{
+  LazyVerticalGrid(GridCells.Fixed(settings.gridCols),state=state,
+   contentPadding=PaddingValues(start=14.dp,end=if(showRail)30.dp else 14.dp,top=14.dp,bottom=118.dp),
+   horizontalArrangement=Arrangement.spacedBy(when(settings.gridCols){2->14.dp;3->12.dp;else->10.dp}),
+   verticalArrangement=Arrangement.spacedBy(when(settings.gridCols){2->20.dp;3->18.dp;else->16.dp})){
+   items(albums,key={it.key}){(name,list)->AlbumCard(name,list,settings){open(name)}}
+  }
+  if(showRail)Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end=3.dp,top=8.dp,bottom=104.dp)){
+   AlphaRail(('A'..'Z').map{it.toString()}+listOf("#"),
+    albums.map{letterOf(it.key)}.toSet()){letter->
+    val idx=if(letter=="#")albums.indexOfFirst{letterOf(it.key)=="#"} else albums.indexOfFirst{letterOf(it.key)>="A"&&letterOf(it.key)>=letter}.let{if(it<0)albums.size-1 else it}
+    if(idx>=0)scope.launch{state.animateScrollToItem(idx)}}}}
+}
+@Composable fun AlbumCard(name:String,list:List<Song>,settings:Settings,onClick:()->Unit){
+ Column(Modifier.noRippleClick{onClick()}){
+  Cover(list.first(),Modifier.fillMaxWidth().aspectRatio(1f)
+   .shadow(10.dp,RoundedCornerShape(when(settings.gridCols){2->18.dp;3->15.dp;else->12.dp})),
+   when(settings.gridCols){2->18.dp;3->15.dp;else->12.dp},true,512)
+  Spacer(Modifier.height(if(settings.gridCols==2)9.dp else 7.dp))
+  Text(name,fontWeight=FontWeight.Bold,
+   fontSize=when(settings.gridCols){2->14.5.sp;3->13.sp;else->11.5.sp},
+   lineHeight=when(settings.gridCols){2->19.sp;3->17.sp;else->15.sp},
+   maxLines=if(settings.gridCols==2)1 else 2,overflow=TextOverflow.Ellipsis,
+   modifier=if(settings.gridCols==2)Modifier else Modifier.heightIn(min=30.dp))
+  Text("${list.size} lagu${list.maxOfOrNull{it.year}?.takeIf{it>0}?.let{" · $it"}?:""}",
+   color=MaterialTheme.colorScheme.onSurfaceVariant,fontWeight=FontWeight.SemiBold,
+   fontSize=when(settings.gridCols){2->12.5.sp;3->11.5.sp;else->10.5.sp},
+   maxLines=1,overflow=TextOverflow.Ellipsis)
+  Text(list.first().artist,color=MaterialTheme.colorScheme.onSurfaceVariant,
+   fontSize=when(settings.gridCols){2->12.5.sp;3->11.5.sp;else->10.5.sp},lineHeight=15.sp)}}
+@Composable fun ArtistList(sorted:List<Song>,accent:Color,settings:Settings,open:(String)->Unit){
+ val artists=remember(sorted,settings.artistSort){sorted.groupBy{it.artist}.entries.let{list->
+  val unknown=list.filter{it.key=="Artis Tidak Diketahui"}
+  val rest=list.filter{it.key!="Artis Tidak Diketahui"}.let{r->when(settings.artistSort){
+   "count"->r.sortedWith(compareByDescending<Map.Entry<String,List<Song>>>{it.value.size}.thenBy{it.key.lowercase()})
+   else->r.sortedBy{it.key.lowercase()}}}
+  unknown+rest}}
+ val state=rememberLazyListState();val scope=rememberCoroutineScope()
+ val showRail=settings.artistSort=="title"
+ Box{
+  LazyColumn(Modifier.padding(start=12.dp,end=if(showRail)30.dp else 12.dp),
+   contentPadding=PaddingValues(top=10.dp,bottom=118.dp),state=state){
+   items(artists,key={it.key}){(name,list)->
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null){open(name)}
+     .padding(horizontal=6.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+     if(name=="Artis Tidak Diketahui")
+      Box(Modifier.size(54.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+       contentAlignment=Alignment.Center){Icon(Icons.Outlined.MusicNote,null)}
+     else Cover(list.first(),Modifier.size(54.dp),27.dp,true)
+     Spacer(Modifier.width(14.dp))
+     Column(Modifier.weight(1f)){
+      Text(name,fontSize=15.5.sp,fontWeight=FontWeight.SemiBold,lineHeight=21.sp)
+      Text("${list.size} Lagu",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}}
+  if(showRail)Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end=3.dp,top=8.dp,bottom=104.dp)){
+   AlphaRail(listOf("0")+('A'..'Z').map{it.toString()}+listOf("#"),
+    artists.map{if(it.key=="Artis Tidak Diketahui")"0" else letterOf(it.key)}.toSet()){letter->
+    val idx=if(letter=="#")artists.indexOfFirst{it.key!="Artis Tidak Diketahui"&&letterOf(it.key)=="#"}
+     else artists.indexOfFirst{(if(it.key=="Artis Tidak Diketahui")"0" else letterOf(it.key))>=letter}
+     .let{if(it<0)artists.size-1 else it}
+    if(idx>=0)scope.launch{state.animateScrollToItem(idx)}}}}
+ }
+fun storageCapacity(path:String):String{
+ return try{val st=android.os.StatFs(path)
+  val total=st.totalBytes;val used=total-st.availableBytes
+  "${fmtSize(used).replace('.',',')} / ${fmtSize(total).replace('.',',')}"}catch(e:Exception){"-"}}
+fun storageRoots(sorted:List<Song>):List<String>{
+ val roots=sorted.mapNotNull{val p=it.path
+  when{p.startsWith("/storage/emulated/0")->"/storage/emulated/0"
+   p.startsWith("/storage/")->p.split("/").take(3).joinToString("/")
+   p.startsWith("/sdcard")->"/storage/emulated/0"
+   else->null}}.distinct().sorted()
+ return if(roots.isEmpty())listOf("/storage/emulated/0") else roots}
+@Composable fun FolderCard(name:String,list:List<Song>,accent:Color,settings:Settings,
+ actions:Actions,open:(String)->Unit){
+ var menu by remember{mutableStateOf(false)}
+ Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
+  
+  .padding(start=12.dp,end=4.dp,top=2.dp,bottom=2.dp),verticalAlignment=Alignment.CenterVertically){
+  Row(Modifier.weight(1f).noRippleClick{open(name)}.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+   Icon(Icons.Outlined.Folder,null,tint=Color(0xFF7E6FC0),modifier=Modifier.size(22.dp))
+   Spacer(Modifier.width(11.dp))
+   Column{
+    Text(File(name).name.ifBlank{name},fontSize=14.5.sp,fontWeight=FontWeight.Bold,
+     maxLines=1,overflow=TextOverflow.Ellipsis)
+    Text("${list.size} Lagu",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+  IconButton(onClick={menu=true}){Icon(Icons.Outlined.MoreVert,"Opsi folder",
+   tint=MaterialTheme.colorScheme.onSurfaceVariant)}}
+ if(menu)FloatSheet(File(name).name.ifBlank{name},{menu=false}){
+  MenuRow(Icons.Outlined.PlayArrow,"Putar Semua",accent){
+   menu=false;if(list.isNotEmpty())actions.play(list,0)}
+  MenuRow(Icons.Outlined.Shuffle,"Putar Acak",accent){
+   menu=false;if(list.isNotEmpty())actions.play(list.shuffled(),0)}
+  MenuRow(Icons.Outlined.PlaylistPlay,"Putar Berikutnya",accent){
+   menu=false;list.firstOrNull()?.let{actions.playNext(it)}}}
+}
+@Composable fun StorageCard(root:String,onClick:()->Unit){
+ val internal=root.startsWith("/storage/emulated")
+ Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
+  
+  .noRippleClick{onClick()}.padding(start=12.dp,end=10.dp,top=10.dp,bottom=10.dp),
+  verticalAlignment=Alignment.CenterVertically){
+  Icon(if(internal)Icons.Outlined.Storage else Icons.Outlined.SdCard,null,
+   tint=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(22.dp))
+  Spacer(Modifier.width(11.dp))
+  Column(Modifier.weight(1f)){
+   Text(if(internal)"Penyimpanan Internal" else "Kartu SD",fontSize=14.5.sp,fontWeight=FontWeight.Bold)
+   Text(storageCapacity(root),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+  Icon(Icons.Outlined.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)}}
+@Composable fun FolderList(sorted:List<Song>,accent:Color,settings:Settings,actions:Actions,
+ openFolder:(String)->Unit,openStorage:(String)->Unit){
+ val roots=storageRoots(sorted)
+ val internalRoot=roots.firstOrNull{it.startsWith("/storage/emulated")}?:roots.first()
+ val folders=remember(sorted){sorted
+  .groupBy{File(it.path).parent?:"/"}.entries.sortedBy{it.key.lowercase()}}
+ LazyColumn(Modifier.padding(horizontal=12.dp),contentPadding=PaddingValues(top=10.dp,end=20.dp,bottom=118.dp),
+  verticalArrangement=Arrangement.spacedBy(8.dp)){
+  items(roots,key={it}){root->StorageCard(root){openStorage(root)}}
+  items(folders,key={it.key}){(name,list)->
+   FolderCard(name,list,accent,settings,actions,openFolder)}}
+}
+@Composable fun PlaylistScreen(playlists:List<Playlist>,sorted:List<Song>,settings:Settings,accent:Color,
+ open:(String)->Unit,onScan:()->Unit,onCreate:()->Unit,onImport:()->Unit){
+ Column{
+  Row(Modifier.fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=12.dp),
+   horizontalArrangement=Arrangement.spacedBy(10.dp)){
+   Row(Modifier.weight(1f).clip(RoundedCornerShape(99.dp)).background(accent)
+    .noRippleClick{onCreate()}.padding(vertical=13.dp),horizontalArrangement=Arrangement.Center,
+    verticalAlignment=Alignment.CenterVertically){
+    Icon(Icons.Outlined.Add,null,Modifier.size(19.dp),
+     tint=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)
+    Spacer(Modifier.width(7.dp))
+    Text("Buat Baru",fontSize=14.5.sp,fontWeight=FontWeight.ExtraBold,
+     color=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)}
+   Row(Modifier.weight(1f).clip(RoundedCornerShape(99.dp))
+    .background(MaterialTheme.colorScheme.surfaceContainer)
+    .noRippleClick{onImport()}.padding(vertical=13.dp),horizontalArrangement=Arrangement.Center,
+    verticalAlignment=Alignment.CenterVertically){
+    Icon(Icons.Outlined.FileDownload,null,Modifier.size(19.dp))
+    Spacer(Modifier.width(7.dp))
+    Text("Impor (.txt)",fontSize=14.5.sp,fontWeight=FontWeight.ExtraBold)}}
+ if(playlists.isEmpty()){
+  Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.Center,
+   horizontalAlignment=Alignment.CenterHorizontally){
+   Icon(Icons.Outlined.Inventory2,null,Modifier.size(72.dp),
+    tint=MaterialTheme.colorScheme.onSurfaceVariant)
+   Spacer(Modifier.height(14.dp))
+   Text("Belum ada daftar putar",fontWeight=FontWeight.Bold,fontSize=17.sp)
+   Spacer(Modifier.height(16.dp))
+   Button(onClick=onScan,shape=RoundedCornerShape(99.dp),
+    modifier=Modifier.height(50.dp).padding(horizontal=8.dp)){
+    Icon(Icons.Outlined.Refresh,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp))
+    Text("Pindai Musik",fontWeight=FontWeight.Bold)}}
+ }else LazyColumn(Modifier.padding(horizontal=12.dp),contentPadding=PaddingValues(bottom=110.dp),
+  verticalArrangement=Arrangement.spacedBy(10.dp)){
+  items(playlists,key={it.name}){pl->
+   val list=pl.ids.mapNotNull{id->sorted.firstOrNull{it.id.toString()==id}}
+   Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surface)
+    
+    .noRippleClick{open(pl.name)}.padding(horizontal=14.dp,vertical=12.dp),
+    verticalAlignment=Alignment.CenterVertically){
+    if(list.isNotEmpty())CoverSize(list.first(),52.dp,12.dp,true)
+    else Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
+     .background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center){
+     Icon(Icons.Outlined.QueueMusic,null)}
+    Spacer(Modifier.width(14.dp))
+    Column(Modifier.weight(1f)){
+     Text(pl.name,fontWeight=FontWeight.Bold,fontSize=15.5.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text("${list.size} lagu",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+    Icon(Icons.Outlined.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)}}}
+ }
+}
+@Composable fun BigPlayPills(list:List<Song>,accent:Color,actions:Actions){
+ Row(Modifier.fillMaxWidth().padding(start=6.dp,end=6.dp,top=24.dp,bottom=6.dp),
+  horizontalArrangement=Arrangement.spacedBy(12.dp)){
+  listOf(Triple("Putar Semua",Icons.Outlined.PlayArrow,accent.copy(alpha=.16f)) to
+    {if(list.isNotEmpty())actions.play(list,0)},
+   Triple("Acak",Icons.Outlined.Shuffle,MaterialTheme.colorScheme.surfaceContainer) to
+    {if(list.isNotEmpty())actions.play(list.shuffled(),0)}).forEach{(t,act)->
+   Row(Modifier.weight(1f).clip(RoundedCornerShape(99.dp)).background(t.third)
+    .noRippleClick(enabled=list.isNotEmpty()){act()}.padding(vertical=15.dp,horizontal=10.dp),
+    horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+    Icon(t.second,null,Modifier.size(20.dp));Spacer(Modifier.width(10.dp))
+    Text(t.first,fontSize=15.sp,fontWeight=FontWeight.Bold)}}}}
+@Composable fun DetailScreen(detail:Pair<String,String>,sorted:List<Song>,allSongs:List<Song>,
+ hidden:Set<String>,playlists:List<Playlist>,current:Song?,playing:Boolean,accent:Color,
+ settings:Settings,onSettings:(Settings)->Unit,actions:Actions,sa:SongActions,
+ openDetail:(String,String)->Unit,onDeletePlaylist:(String)->Unit,
+ onTogglePlaylistSong:(String,Song)->Unit,onRestore:(String)->Unit,onRestoreAll:()->Unit,query:String=""){
+ val (type,value)=detail
+ val list=when(type){
+  "album"->sorted.filter{it.album==value}
+  "artist"->sorted.filter{it.artist==value}
+  "folder"->sorted.filter{(File(it.path).parent?:"/")==value}
+  "playlist"->{val ids=playlists.firstOrNull{it.name==value}?.ids?:emptyList()
+   ids.mapNotNull{id->sorted.firstOrNull{it.id.toString()==id}}}
+  "hidden"->allSongs.filter{it.id.toString() in hidden&&(query.isBlank()||it.title.contains(query,true)||it.artist.contains(query,true))}
+  "quality"->sorted.filter{qualityOf(it)==value}
+  else->emptyList()}
+ var selectMode by remember(detail){mutableStateOf(false)}
+ var selected by remember(detail){mutableStateOf<Set<Long>>(emptySet())}
+ var folded by remember(detail){mutableStateOf(false)}
+ var showAddSongs by remember{mutableStateOf(false)}
+ var confirmDeletePl by remember{mutableStateOf(false)}
+ BackHandler(enabled=selectMode){selectMode=false;selected=emptySet()}
+ val storageFolders=remember(sorted,value){sorted.filter{it.path.startsWith(value)}
+  .groupBy{File(it.path).parent?:"/"}.entries.sortedBy{it.key.lowercase()}}
+ Box{
+ LazyColumn(Modifier.padding(horizontal=12.dp),contentPadding=PaddingValues(top=0.dp,bottom=118.dp)){
+  item{
+   when(type){
+    "artist"->{
+     Column(Modifier.fillMaxWidth().padding(top=26.dp,start=16.dp,end=16.dp,bottom=6.dp),horizontalAlignment=Alignment.CenterHorizontally){
+      if(value=="Artis Tidak Diketahui"||list.isEmpty())
+       Box(Modifier.size(134.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment=Alignment.Center){Icon(Icons.Outlined.MusicNote,null,Modifier.size(52.dp))}
+      else Cover(list.first(),Modifier.size(134.dp),67.dp,true,384)
+      Spacer(Modifier.height(18.dp))
+      Text(value,fontWeight=FontWeight.Bold,fontSize=19.sp,
+       textAlign=androidx.compose.ui.text.style.TextAlign.Center)}
+     Row(Modifier.fillMaxWidth().padding(start=8.dp,end=8.dp,top=16.dp,bottom=8.dp),
+      verticalAlignment=Alignment.CenterVertically){
+      Row(Modifier.clip(RoundedCornerShape(12.dp))
+       .noRippleClick{if(list.isNotEmpty())actions.play(list.shuffled(),0)}
+       .padding(horizontal=6.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+       Icon(Icons.Outlined.Shuffle,null,Modifier.size(23.dp))
+       Spacer(Modifier.width(12.dp))
+       Text("Acak",fontSize=15.sp,fontWeight=FontWeight.Bold)}
+      Spacer(Modifier.weight(1f))
+      Text(if(folded)"Bentang" else "Lipat",Modifier.clip(RoundedCornerShape(12.dp))
+       .noRippleClick{folded=!folded}.padding(horizontal=6.dp,vertical=8.dp),
+       fontSize=14.5.sp,fontWeight=FontWeight.SemiBold)}}
+    "album"->{
+     Column(Modifier.fillMaxWidth().padding(top=34.dp,start=16.dp,end=16.dp,bottom=4.dp),horizontalAlignment=Alignment.CenterHorizontally){
+      Box(Modifier.widthIn(max=292.dp).fillMaxWidth(0.86f).aspectRatio(1f)){
+       if(list.isNotEmpty())Cover(list.first(),
+        Modifier.fillMaxSize().shadow(24.dp,RoundedCornerShape(6.dp)),6.dp,true,768)
+       Box(Modifier.width(15.dp).fillMaxHeight().clip(RoundedCornerShape(topStart=6.dp,bottomStart=6.dp))
+        .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha=.72f),
+         Color.Black.copy(alpha=.28f),Color.Transparent))))}
+      Spacer(Modifier.height(30.dp))
+      Text(value,fontWeight=FontWeight.ExtraBold,fontSize=22.sp,
+       textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+      Spacer(Modifier.height(7.dp))
+      Text(list.firstOrNull()?.artist?:"Artis Album Tidak Diketahui",
+       color=accent,fontSize=14.5.sp,fontWeight=FontWeight.SemiBold,
+       textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+      Spacer(Modifier.height(9.dp))
+      Text(list.firstOrNull()?.let{"${extOf(it).uppercase()} · ${qualityOf(it)} · ±${bitrateKbps(it)} kbps"}?:"",
+       color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.5.sp,fontWeight=FontWeight.Medium)}
+     BigPlayPills(list,accent,actions)
+     Row(Modifier.fillMaxWidth().padding(start=6.dp,end=6.dp,top=22.dp,bottom=14.dp)){
+      listOf("${list.size}" to "Lagu",fmtLong(list.sumOf{it.duration}) to "Durasi",
+       (list.maxOfOrNull{it.year}?.takeIf{it>0}?.toString()?:"-") to "Tahun").forEach{(v,k)->
+       Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+        Text(v,fontWeight=FontWeight.Bold,fontSize=16.5.sp)
+        Spacer(Modifier.height(4.dp))
+        Text(k,fontSize=13.sp,fontWeight=FontWeight.Medium,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}}
+    "folder"->{
+     Text(value,fontWeight=FontWeight.Bold,fontSize=14.5.sp)
+     Text("${list.size} lagu · ${fmtSize(list.sumOf{it.size})} · ${fmtLong(list.sumOf{it.duration})}",
+      color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)
+     BigPlayPills(list,accent,actions)}
+    "storage"->{
+     Text(value,fontWeight=FontWeight.Bold,fontSize=14.5.sp)
+     Text("Terpakai ${storageCapacity(value)}",color=MaterialTheme.colorScheme.onSurfaceVariant,
+      fontSize=13.sp);Spacer(Modifier.height(12.dp))}
+    "playlist"->{
+     Column(Modifier.fillMaxWidth().padding(top=14.dp,start=8.dp,end=8.dp,bottom=2.dp),horizontalAlignment=Alignment.CenterHorizontally){
+      Text(value,fontWeight=FontWeight.ExtraBold,fontSize=23.sp,
+       textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+      Text("${list.size} lagu · ${fmt(list.sumOf{it.duration})}",
+       color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.5.sp)}
+     BigPlayPills(list,accent,actions)
+     Button(onClick={showAddSongs=true},modifier=Modifier.fillMaxWidth().height(52.dp),
+      shape=RoundedCornerShape(99.dp)){Text("Tambah Lagu",fontWeight=FontWeight.Bold)}
+     if(list.isEmpty())Text("Daftar putar ini masih kosong. Ketuk Tambah Lagu untuk mengisinya.",
+      Modifier.padding(vertical=14.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
+    "hidden"->{
+     if(list.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically){
+      Text("${list.size} lagu",Modifier.weight(1f),color=MaterialTheme.colorScheme.onSurfaceVariant)
+      TextButton(onClick=onRestoreAll){Text("Tampilkan Semua",color=accent)}}
+     if(list.isEmpty())Text("Tidak ada lagu tersembunyi.",
+      Modifier.padding(vertical=20.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
+   }
+  }
+  if(type=="storage"){
+   items(storageFolders,key={it.key}){(name,fl)->
+    Column{FolderCard(name,fl,accent,settings,actions){openDetail("folder",it)}
+     Spacer(Modifier.height(12.dp))}}
+  }else if(!(type=="artist"&&folded)){
+   itemsIndexed(list,key={i,song->"$i-${song.id}"}){i,song->
+    SongRow(song,song.id==current?.id,playing,accent,settings,onSettings,actions,sa,
+     onClick={if(selectMode)selected=if(song.id in selected)selected-song.id else selected+song.id
+      else if(type!="hidden")actions.play(list,i)},
+     selectMode=selectMode,picked=song.id in selected,
+     onPick={selectMode=true;selected=setOf(it.id)},
+     number=if(type=="album")i+1 else null,
+     trailingX=when(type){
+      "playlist"->({s:Song->sa.removeFromPlaylist?.invoke(s)})
+      "hidden"->null
+      else->null})
+    if(type=="hidden")Row(Modifier.fillMaxWidth().padding(start=72.dp,bottom=6.dp)){
+     TextButton(onClick={onRestore(song.id.toString())}){Text("Tampilkan",color=accent)}}}
+  }
+  item{
+   when(type){
+    "artist"->{
+     val albums=remember(list){list.groupBy{it.album}.entries.sortedBy{it.key.lowercase()}}
+     if(albums.isNotEmpty()){
+      Text("Album",Modifier.padding(start=8.dp,top=26.dp,bottom=8.dp),fontWeight=FontWeight.ExtraBold,fontSize=16.5.sp)
+      albums.forEach{(alb,al)->
+       Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+        .noRippleClick{openDetail("album",alb)}.padding(vertical=8.dp),
+        verticalAlignment=Alignment.CenterVertically){
+        Cover(al.first(),Modifier.size(58.dp),10.dp,true);Spacer(Modifier.width(14.dp))
+        Column{Text(alb,fontWeight=FontWeight.Bold,fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+         Text(value,fontSize=12.5.sp,lineHeight=17.5.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+         Text("${al.size} Lagu",fontSize=12.5.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}}}
+    "album"->{
+     Text("Artis yang Berpartisipasi",Modifier.padding(start=8.dp,top=28.dp,bottom=6.dp),
+      fontWeight=FontWeight.Bold,fontSize=14.5.sp,color=accent)
+     remember(list){list.groupBy{it.artist}.entries.sortedBy{it.key.lowercase()}}.forEach{(art,al)->
+      Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+       .clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null){openDetail("artist",art)}.padding(vertical=8.dp),
+       verticalAlignment=Alignment.CenterVertically){
+       Cover(al.first(),Modifier.size(52.dp),26.dp,true);Spacer(Modifier.width(14.dp))
+       Column{Text(art,fontWeight=FontWeight.Bold,lineHeight=20.sp)
+        Text("${al.size} Lagu",fontSize=12.5.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}}
+    "playlist"->{
+     Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
+      Text("Hapus Daftar Putar",Modifier.padding(top=22.dp,bottom=6.dp)
+       .clip(RoundedCornerShape(99.dp)).noRippleClick{confirmDeletePl=true}
+       .padding(horizontal=18.dp,vertical=12.dp),
+       color=Color(0xFFFF8A80),fontSize=14.5.sp,fontWeight=FontWeight.ExtraBold)}}
+   }
+  }
+ }
+ if(selectMode)Box(Modifier.align(Alignment.BottomCenter).padding(bottom=94.dp)){
+  val picks=list.filter{it.id in selected}
+  BulkBar(selected.size,list.isNotEmpty()&&selected.size==list.size,accent,
+   onClose={selectMode=false;selected=emptySet()},
+   onAll={selected=if(selected.size==list.size)emptySet() else list.map{it.id}.toSet()},
+   onPlay={if(picks.isNotEmpty()){actions.play(picks,0);selectMode=false;selected=emptySet()}},
+   onNext={picks.asReversed().forEach{actions.playNext(it)};selectMode=false;selected=emptySet()},
+   onDelete={sa.bulkDelete(picks);selectMode=false;selected=emptySet()})}
+ }
+ if(showAddSongs)FloatSheet("Tambah Lagu",{showAddSongs=false}){
+  val ids=playlists.firstOrNull{it.name==value}?.ids?:emptyList()
+  Column{
+   sorted.forEach{song->
+    RadioRow("${song.title} — ${song.artist}",song.id.toString() in ids){
+     onTogglePlaylistSong(value,song)}}}}
+ if(confirmDeletePl)FloatSheet("Hapus daftar putar?",{confirmDeletePl=false}){
+  Text("\"$value\" akan dihapus. Lagu di dalamnya tidak ikut terhapus.")
+  Spacer(Modifier.height(16.dp))
+  Button(onClick={confirmDeletePl=false;onDeletePlaylist(value)},
+   modifier=Modifier.fillMaxWidth().height(52.dp),shape=RoundedCornerShape(99.dp),
+   colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE5534B))){
+   Text("Hapus",fontWeight=FontWeight.Bold)}
+  Spacer(Modifier.height(8.dp))
+  OutlinedButton(onClick={confirmDeletePl=false},modifier=Modifier.fillMaxWidth().height(50.dp),
+   shape=RoundedCornerShape(99.dp)){Text("Batal")}}
+}
+// ---------- Sumber Media (Pindai) ----------
+@Composable fun ScanScreen(ctx:Context,prefs:SharedPreferences,songs:List<Song>,granted:Boolean,
+ onRequestPerm:()->Unit,settings:Settings,onSettings:(Settings)->Unit,actions:Actions,
+ onChanged:()->Unit){
+ var scanning by remember{mutableStateOf(false)}
+ var progress by remember{mutableFloatStateOf(0f)}
+ var status by remember{mutableStateOf("")}
+ val scope=rememberCoroutineScope()
+ var custom by remember{mutableStateOf(prefs.getStringSet("customFolders",emptySet())!!.toSet())}
+ var blocked by remember{mutableStateOf(prefs.getStringSet("blockedFolders",emptySet())!!.toSet())}
+ var showCustom by remember{mutableStateOf(false)}
+ var showBlocked by remember{mutableStateOf(false)}
+ fun saveCustom(v:Set<String>){custom=v;prefs.edit().putStringSet("customFolders",v).apply();onChanged()}
+ fun saveBlocked(v:Set<String>){blocked=v;prefs.edit().putStringSet("blockedFolders",v).apply();onChanged()}
+ Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=12.dp),
+  verticalArrangement=Arrangement.spacedBy(8.dp)){
+  GroupCard{
+   Row(Modifier.fillMaxWidth().noRippleClick(enabled=!scanning){
+     if(!granted){onRequestPerm()}
+     scanning=true;progress=0f;actions.rescan()
+     scope.launch{while(progress<1f){delay(110);progress=(progress+0.07f).coerceAtMost(1f)
+       status="Memeriksa berkas… ${(progress*100).toInt()}%"}
+      scanning=false;status="Selesai: ${songs.size} lagu."}}
+    .padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
+    Icon(Icons.Outlined.Refresh,null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(20.dp))
+    Spacer(Modifier.width(11.dp))
+    Text(if(scanning)"MEMINDAI…" else "MULAI PINDAI",fontWeight=FontWeight.ExtraBold,
+     color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.titleSmall)}
+   if(scanning||progress>0f){
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(ShapePill)
+     .background(MaterialTheme.colorScheme.surfaceContainer)){
+     Box(Modifier.fillMaxWidth(progress).fillMaxHeight()
+      .background(MaterialTheme.colorScheme.primary))}
+    if(status.isNotBlank())Text(status,Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.bodyMedium,
+     color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+  GroupCard{
+   SettingSwitch("Gunakan Penyimpanan Media Android",settings.scanMedia){
+    onSettings(settings.copy(scanMedia=it))}}
+  SetSection("Folder Kustom")
+  GroupCard{
+   MenuRow(Icons.Outlined.CreateNewFolder,"Tambahkan Folder Kustom",
+    MaterialTheme.colorScheme.primary){showCustom=true}
+   custom.sorted().forEach{path->
+    Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+     Icon(Icons.Outlined.Folder,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
+     Spacer(Modifier.width(14.dp))
+     Column(Modifier.weight(1f)){
+      Text(File(path).name,fontWeight=FontWeight.SemiBold)
+      Text(path,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
+       maxLines=1,overflow=TextOverflow.Ellipsis)}
+     IconButton(onClick={saveCustom(custom-path)}){
+      Icon(Icons.Outlined.Close,null,modifier=Modifier.size(20.dp))}}}}
+  SetSection("Pengaturan")
+  GroupCard{
+   var extGranted by remember{mutableStateOf(
+    if(Build.VERSION.SDK_INT>=30)Environment.isExternalStorageManager() else granted)}
+   LaunchedEffect(Unit){while(true){delay(1000)
+    extGranted=if(Build.VERSION.SDK_INT>=30)Environment.isExternalStorageManager() else granted}}
+   MenuRow(Icons.Outlined.OpenInNew,"Kelola izin penyimpanan eksternal",
+    trailing={Text(if(extGranted)"Aktif" else "Belum aktif",style=MaterialTheme.typography.bodyMedium,
+     color=if(extGranted)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)}){
+    try{
+     if(Build.VERSION.SDK_INT>=30&&!Environment.isExternalStorageManager())
+      ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+       Uri.parse("package:"+ctx.packageName)))
+     else ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+      Uri.parse("package:"+ctx.packageName)))
+    }catch(e:Exception){
+     try{ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+      Uri.parse("package:"+ctx.packageName)))}catch(e2:Exception){}}}}
+  Spacer(Modifier.height(12.dp))
+  GroupCard{
+   SettingSwitch("Jangan Pindai Audio Kurang dari 60 Detik",settings.minDurSec>=60){
+    onSettings(settings.copy(minDurSec=if(it)60 else 0))}
+   Row(Modifier.fillMaxWidth().noRippleClick{showBlocked=true}.padding(vertical=12.dp),
+    verticalAlignment=Alignment.CenterVertically){
+    Column(Modifier.weight(1f)){
+     Text("Folder Diblokir",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+     Text("${blocked.size} folder",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+    Icon(Icons.Outlined.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)}}
+  Spacer(Modifier.height(100.dp))
+ }
+ if(showCustom)FloatSheet("Tambahkan Folder Kustom",{showCustom=false}){
+  val candidates=(songs.mapNotNull{File(it.path).parent}.distinct()+
+   listOf("/storage/emulated/0/Music","/storage/emulated/0/Telegram","/storage/emulated/0/Download"))
+   .distinct().sorted()
+  Column{
+   candidates.forEach{path->
+    RadioRow(path,path in custom){saveCustom(if(path in custom)custom-path else custom+path)}}}}
+ if(showBlocked)FloatSheet("Folder Diblokir",{showBlocked=false}){
+  Text("Folder yang ditandai tidak ikut dipindai.",style=MaterialTheme.typography.bodyMedium,
+   color=MaterialTheme.colorScheme.onSurfaceVariant)
+  Spacer(Modifier.height(8.dp))
+  val candidates=(songs.mapNotNull{File(it.path).parentFile?.name}.distinct()+
+   listOf("Rekaman Panggilan","Unduhan Browser")).distinct().sorted()
+  Column{
+   candidates.forEach{name->
+    RadioRow(name,name in blocked){saveBlocked(if(name in blocked)blocked-name else blocked+name)}}}}
+}
+// ---------- Mini player kapsul + layar putar ----------
+@Composable fun MiniPlayer(s:Song,playing:Boolean,pos:State<Long>,dur:State<Long>,accent:Color,settings:Settings,
+ actions:Actions,onOpen:()->Unit,onQueue:()->Unit){
+ // Seperti Salt: mini player stay, tidak mengikuti jari sama sekali.
+ // Gestur samping melewati ambang ganti lagu, geser naik membuka pemutar.
+ var dragX by remember{mutableFloatStateOf(0f)}
+ var dragY by remember{mutableFloatStateOf(0f)}
+ Box(Modifier.navigationBarsPadding().padding(start=14.dp,end=14.dp,bottom=14.dp).fillMaxWidth().height(68.dp)
+  .shadow(18.dp,RoundedCornerShape(if(settings.miniClassic)20.dp else 99.dp))
+  .clip(RoundedCornerShape(if(settings.miniClassic)20.dp else 99.dp)).glassBg(settings.materialBlur,RoundedCornerShape(if(settings.miniClassic)20.dp else 99.dp))
+  .pointerInput(Unit){detectDragGestures(
+   onDragStart={dragX=0f;dragY=0f},
+   onDragEnd={
+    if(kotlin.math.abs(dragX)>kotlin.math.abs(dragY)&&kotlin.math.abs(dragX)>90f){
+     if(dragX<0)actions.next() else actions.prev()}
+    else if(dragY<-45f)onOpen()
+    dragX=0f;dragY=0f},
+   onDragCancel={dragX=0f;dragY=0f}){change,d->
+   change.consume();dragX+=d.x;dragY+=d.y}}
+  .noRippleClick{onOpen()}){
+  Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal=16.dp).height(2.5.dp)
+   .clip(RoundedCornerShape(99.dp)).background(MaterialTheme.colorScheme.surfaceContainer)){
+   val p=pos.value;val d=dur.value
+   Box(Modifier.fillMaxWidth(if(d>0)(p.toFloat()/d).coerceIn(0f,1f) else 0f).fillMaxHeight()
+    .background(accent))}
+  Row(Modifier.fillMaxSize().padding(start=12.dp,end=10.dp),verticalAlignment=Alignment.CenterVertically){
+   Cover(s,Modifier.size(46.dp),if(settings.miniClassic)12.dp else 23.dp,true,192)
+   Spacer(Modifier.width(12.dp))
+   Column(Modifier.weight(1f)){
+    Text(if(settings.showFileName)File(s.path).name else s.title,fontWeight=FontWeight.Bold,
+     fontSize=14.5.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+    Text(s.artist,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.5.sp,
+     maxLines=1,overflow=TextOverflow.Ellipsis)}
+   Box(Modifier.size(48.dp).clip(CircleShape).background(accent).noRippleClick(label=if(playing)"Jeda" else "Putar"){actions.toggle()},
+    contentAlignment=Alignment.Center){
+    Icon(if(playing)Icons.Outlined.Pause else Icons.Outlined.PlayArrow,null,
+     tint=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White,modifier=Modifier.size(20.dp))}
+   IconButton(onClick=onQueue,modifier=Modifier.size(48.dp)){
+    Icon(Icons.Outlined.QueueMusic,"Antrean putar",modifier=Modifier.size(22.dp))}}}
+}
+@Composable fun SleepChoices(sleepEnd:Long,sleepEndOfTrack:Boolean,actions:Actions,onDone:()->Unit){
+ val remainMin=if(sleepEnd>0)((sleepEnd-System.currentTimeMillis())/60_000).coerceAtLeast(0) else 0
+ Column{
+  Text(when{sleepEndOfTrack->"Berhenti di akhir lagu"
+    sleepEnd>0->"Aktif, ±$remainMin menit lagi"
+    else->"Mati"},color=MaterialTheme.colorScheme.onSurfaceVariant)
+  Spacer(Modifier.height(10.dp))
+  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+   listOf(0 to "Mati",5 to "5 mnt",15 to "15 mnt",30 to "30 mnt").forEach{(m,label)->
+    SimChip(selected=(m==0&&sleepEnd==0L&&!sleepEndOfTrack),onClick={actions.setSleep(m);onDone()},label={Text(label)})}}
+  Spacer(Modifier.height(8.dp))
+  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+   listOf(45 to "45 mnt",60 to "60 mnt",90 to "90 mnt",-1 to "Akhir lagu").forEach{(m,label)->
+    SimChip(selected=(m==-1&&sleepEndOfTrack),onClick={actions.setSleep(m);onDone()},label={Text(label)})}}
+ }
+}
+// Flowing Light: arsitektur dari hasil bedah Salt (Dynamic Flowing Light),
+// kode ditulis sendiri. Buffer bitmap kecil (layar/20+58), cover digambar
+// 3x putar berlawanan 100/70/40 dtk saturasi 2.5, overlay hitam 32%+10%,
+// blur radius 25 di buffer kecil, frame lama dicampur alpha 64, mesh warp
+// 5x5, upscale ke sheet, redraw 42ms, crossfade ganti lagu 500ms.
+class FlowingLightView(ctx:Context):android.view.View(ctx){
+ private var artwork:android.graphics.Bitmap?=null
+ private var baseColor=android.graphics.Color.BLACK
+ private var buffer:android.graphics.Bitmap?=null
+ private var prevFrame:android.graphics.Bitmap?=null
+ private var meshSrc:android.graphics.Bitmap?=null
+ private var prevValid=false
+ private var snapshot:android.graphics.Bitmap?=null
+ private var fadeStart=0L
+ private var paused=false
+ private var mesh=FloatArray(72)
+ private val bufferCanvas=android.graphics.Canvas()
+ private val prevCanvas=android.graphics.Canvas()
+ private val satPaint=android.graphics.Paint(
+  android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG).apply{
+  colorFilter=android.graphics.ColorMatrixColorFilter(
+   android.graphics.ColorMatrix().apply{setSaturation(2.5f)})}
+ private val overlayPaint=android.graphics.Paint()
+ private val crushFilter=android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(
+  floatArrayOf(1.3f,0f,0f,0f,-72f,0f,1.3f,0f,0f,-72f,0f,0f,1.3f,0f,-72f,0f,0f,0f,1f,0f)))
+ private val meshPaint=android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+ private val finalPaint=android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+  .apply{colorFilter=crushFilter}
+ private val fadePaint=android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+  .apply{colorFilter=crushFilter}
+ private val prevPaint=android.graphics.Paint().apply{alpha=64}
+ private val matrix=android.graphics.Matrix()
+ private val fadeInterp=android.view.animation.PathInterpolator(0f,0f,0.3f,1f)
+ private fun rotAnim(to:Float,dur:Long)=android.animation.ValueAnimator.ofFloat(0f,to).apply{
+  duration=dur;interpolator=android.view.animation.LinearInterpolator()
+  repeatCount=android.animation.ValueAnimator.INFINITE}
+ private val anim1=rotAnim(360f,100_000L)
+ private val anim2=rotAnim(-360f,70_000L)
+ private val anim3=rotAnim(-360f,40_000L)
+ fun setArtwork(bmp:android.graphics.Bitmap?){
+  if(bmp==null||bmp===artwork)return
+  snapshot=buffer?.let{try{it.copy(android.graphics.Bitmap.Config.ARGB_8888,false)}catch(e:Exception){null}}
+  fadeStart=System.currentTimeMillis()
+  artwork=bmp;prevValid=false
+  var r=0L;var g=0L;var b=0L;var n=0
+  for(yi in 0 until 5)for(xi in 0 until 5){
+   val px=bmp.getPixel(((xi+0.5f)*bmp.width/5f).toInt().coerceIn(0,bmp.width-1),
+    ((yi+0.5f)*bmp.height/5f).toInt().coerceIn(0,bmp.height-1))
+   val a=android.graphics.Color.alpha(px)
+   r+=android.graphics.Color.red(px)*a/255;g+=android.graphics.Color.green(px)*a/255
+   b+=android.graphics.Color.blue(px)*a/255;n++}
+  baseColor=if(n>0)android.graphics.Color.rgb((r/n).toInt(),(g/n).toInt(),(b/n).toInt())
+   else android.graphics.Color.BLACK
+  // Crush adaptif: cover terang (abu Number One) digelapkan kuat, cover
+  // gelap neon (Delta Heavy) dibiarkan menyala, tidak ditelan hitam.
+  val lum=(0.2126f*android.graphics.Color.red(baseColor)+
+   0.7152f*android.graphics.Color.green(baseColor)+
+   0.0722f*android.graphics.Color.blue(baseColor))/255f
+  val t=((lum-0.18f)/0.30f).coerceIn(0f,1f)
+  val diag=1f+0.3f*t;val off=-72f*t
+  val cf=android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(
+   floatArrayOf(diag,0f,0f,0f,off,0f,diag,0f,0f,off,0f,0f,diag,0f,off,0f,0f,0f,1f,0f)))
+  finalPaint.colorFilter=cf;fadePaint.colorFilter=cf
+  val rnd=kotlin.random.Random.Default
+  for(row in 0..5)for(col in 0..5){
+   val i=(row*6+col)*2
+   val jx=if(col in 1..4)(rnd.nextFloat()-0.5f)*0.16f else 0f
+   val jy=if(row in 1..4)(rnd.nextFloat()-0.5f)*0.16f else 0f
+   mesh[i]=col/5f+jx;mesh[i+1]=row/5f+jy}
+  listOf(anim1,anim2,anim3).forEach{it.cancel();if(isAttachedToWindow&&!paused)it.start()}
+  invalidate()}
+ fun setPaused(p:Boolean){
+  if(paused==p)return;paused=p
+  if(p)listOf(anim1,anim2,anim3).forEach{if(it.isStarted)it.pause()}
+  else{listOf(anim1,anim2,anim3).forEach{if(it.isPaused)it.resume()
+   else if(artwork!=null&&isAttachedToWindow)it.start()};invalidate()}}
+ override fun onAttachedToWindow(){super.onAttachedToWindow()
+  if(artwork!=null&&!paused)listOf(anim1,anim2,anim3).forEach{if(!it.isStarted)it.start()}
+  invalidate()}
+ override fun onDetachedFromWindow(){
+  listOf(anim1,anim2,anim3).forEach{it.cancel()};super.onDetachedFromWindow()}
+ private var blurPx=IntArray(0);private var blurTmp=IntArray(0)
+ private val mverts=FloatArray(72);private val meshCanvas=android.graphics.Canvas()
+ private fun boxBlur(src:IntArray,dst:IntArray,w:Int,h:Int,radius:Int,horizontal:Boolean){
+  val div=radius*2+1
+  fun px(x:Int,y:Int)=src[y.coerceIn(0,h-1)*w+x.coerceIn(0,w-1)]
+  if(horizontal)for(y in 0 until h){
+   var r=0;var g=0;var b=0
+   for(k in -radius..radius){val c=px(k,y);r+=android.graphics.Color.red(c)
+    g+=android.graphics.Color.green(c);b+=android.graphics.Color.blue(c)}
+   for(x in 0 until w){
+    dst[y*w+x]=android.graphics.Color.rgb(r/div,g/div,b/div)
+    val add=px(x+radius+1,y);val sub=px(x-radius,y)
+    r+=android.graphics.Color.red(add)-android.graphics.Color.red(sub)
+    g+=android.graphics.Color.green(add)-android.graphics.Color.green(sub)
+    b+=android.graphics.Color.blue(add)-android.graphics.Color.blue(sub)}}
+  else for(x in 0 until w){
+   var r=0;var g=0;var b=0
+   for(k in -radius..radius){val c=px(x,k);r+=android.graphics.Color.red(c)
+    g+=android.graphics.Color.green(c);b+=android.graphics.Color.blue(c)}
+   for(y in 0 until h){
+    dst[y*w+x]=android.graphics.Color.rgb(r/div,g/div,b/div)
+    val add=px(x,y+radius+1);val sub=px(x,y-radius)
+    r+=android.graphics.Color.red(add)-android.graphics.Color.red(sub)
+    g+=android.graphics.Color.green(add)-android.graphics.Color.green(sub)
+    b+=android.graphics.Color.blue(add)-android.graphics.Color.blue(sub)}}}
+ private fun blurBuffer(bmp:android.graphics.Bitmap){
+  val w=bmp.width;val h=bmp.height
+  if(blurPx.size!=w*h){blurPx=IntArray(w*h);blurTmp=IntArray(w*h)}
+  bmp.getPixels(blurPx,0,w,0,0,w,h)
+  repeat(2){boxBlur(blurPx,blurTmp,w,h,25,true);boxBlur(blurTmp,blurPx,w,h,25,false)}
+  bmp.setPixels(blurPx,0,w,0,0,w,h)}
+ override fun onDraw(canvas:android.graphics.Canvas){
+  val art=artwork?:return
+  if(width==0||height==0||art.isRecycled)return
+  val divisor=if(resources.configuration.densityDpi>=420)32f else 20f
+  val bw=maxOf(1,(width/divisor+58f).roundToInt())
+  val bh=maxOf(1,(height/divisor+58f).roundToInt())
+  if(buffer==null||buffer!!.width!=bw||buffer!!.height!=bh){
+   buffer=android.graphics.Bitmap.createBitmap(bw,bh,android.graphics.Bitmap.Config.ARGB_8888)
+   prevFrame=android.graphics.Bitmap.createBitmap(bw,bh,android.graphics.Bitmap.Config.ARGB_8888)
+   meshSrc=android.graphics.Bitmap.createBitmap(bw,bh,android.graphics.Bitmap.Config.ARGB_8888)
+   prevValid=false;snapshot=null}
+  val buf=buffer!!;bufferCanvas.setBitmap(buf);bufferCanvas.drawColor(baseColor)
+  val square=maxOf(bw,bh)*1.3f;val scale=square/art.height
+  val tx=-(square-bw)/2f;val ty=-(square-bh)/2f
+  fun drawLayer(angle:Float,ox:Float,oy:Float,extraRotate:Boolean){
+   matrix.reset();matrix.setScale(scale,scale)
+   matrix.postRotate(angle,square/2f,square/2f);matrix.postTranslate(tx,ty)
+   if(ox!=0f||oy!=0f)matrix.postTranslate(ox,oy)
+   if(extraRotate)matrix.postRotate(angle,bw/2f,bh/2f)
+   bufferCanvas.drawBitmap(art,matrix,satPaint)}
+  drawLayer(anim1.animatedValue as? Float?:0f,0f,0f,false)
+  drawLayer(anim2.animatedValue as? Float?:0f,-0.95f*bw,-0.7f*bh,false)
+  drawLayer(anim3.animatedValue as? Float?:0f,-0.5f*bw,0.7f*bh,true)
+  for(i in 0 until 36){mverts[i*2]=mesh[i*2]*bw;mverts[i*2+1]=mesh[i*2+1]*bh}
+  val msrc=meshSrc!!;meshCanvas.setBitmap(msrc)
+  meshCanvas.drawBitmap(buf,0f,0f,null);bufferCanvas.drawColor(baseColor)
+  bufferCanvas.drawBitmapMesh(msrc,5,5,mverts,0,null,0,meshPaint)
+  overlayPaint.color=0x52000000;bufferCanvas.drawRect(0f,0f,bw.toFloat(),bh.toFloat(),overlayPaint)
+  overlayPaint.color=0x1A000000;bufferCanvas.drawRect(0f,0f,bw.toFloat(),bh.toFloat(),overlayPaint)
+  blurBuffer(buf)
+  if(prevValid)bufferCanvas.drawBitmap(prevFrame!!,0f,0f,prevPaint)
+  prevCanvas.setBitmap(prevFrame);prevCanvas.drawBitmap(buf,0f,0f,null);prevValid=true
+  val dst=android.graphics.RectF(0f,0f,width.toFloat(),height.toFloat())
+  val snap=snapshot
+  val fadeP=if(snap!=null&&snap.width==bw&&snap.height==bh)
+   fadeInterp.getInterpolation(((System.currentTimeMillis()-fadeStart)/500f).coerceIn(0f,1f)) else 1f
+  if(fadeP<1f&&snap!=null){
+   fadePaint.alpha=(255*(1f-fadeP)).roundToInt()
+   canvas.drawBitmap(snap,null,dst,fadePaint)
+   finalPaint.alpha=(255*fadeP).roundToInt()
+  }else{finalPaint.alpha=255;if(fadeP>=1f)snapshot=null}
+  canvas.drawBitmap(buf,null,dst,finalPaint)
+  if(isAttachedToWindow&&isShown&&!paused)postInvalidateDelayed(42L)}}
+@Composable fun FlowingLightBg(song:Song,playing:Boolean){
+ val ctx=LocalContext.current
+ val key=coverKey(song,384);val base=key.substringBeforeLast('-')
+ var bmp by remember(song.id){mutableStateOf<android.graphics.Bitmap?>(
+  (CoverCache.map[key]?:CoverCache.map["$base-192"]?:CoverCache.map["$base-1024"])
+   ?.asAndroidBitmap())}
+ LaunchedEffect(song.id){
+  if(bmp==null)bmp=withContext(Dispatchers.IO){coverBitmap(ctx,song,384)}}
+ AndroidView(factory={FlowingLightView(it)},update={it.setArtwork(bmp);it.setPaused(!playing)},
+  modifier=Modifier.fillMaxSize())}
+
+// Blur background dari satu warna (seed Manual / warna Sistem): gradien
+// berlapis terang-gelap dari warna itu sendiri, bukan cover lagu.
+@Composable fun SeedBlurBg(color:Color){
+ val c by animateColorAsState(color,tween(350),label="seedBlur")
+ Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+  lerp(c,Color.Black,.25f),lerp(c,Color.Black,.55f)))))
+ Box(Modifier.fillMaxSize().background(Brush.radialGradient(
+  listOf(lerp(c,Color.White,.30f).copy(alpha=.75f),Color.Transparent),
+  center=androidx.compose.ui.geometry.Offset(220f,320f),radius=1050f)))
+ Box(Modifier.fillMaxSize().background(Brush.radialGradient(
+  listOf(c.copy(alpha=.80f),Color.Transparent),
+  center=androidx.compose.ui.geometry.Offset(980f,1500f),radius=1200f)))}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun SeekBarSection(s:Song,pos:State<Long>,dur:State<Long>,accent:Color,
+ settings:Settings,actions:Actions){
+ var scrub by remember(s.id){mutableStateOf<Float?>(null)}
+ val posV=pos.value;val durV=dur.value
+  val frac=scrub?:if(durV>0)(posV.toFloat()/durV).coerceIn(0f,1f) else 0f
+  if(settings.waveOn){
+   Row(Modifier.fillMaxWidth().height(22.dp).padding(horizontal=24.dp)
+    .pointerInput(durV){detectHorizontalDragGestures(
+     onDragEnd={scrub?.let{actions.seek((it*durV).toLong())};scrub=null}){change,_->
+     change.consume();if(size.width>0)scrub=(change.position.x/size.width).coerceIn(0f,1f)}}
+    .pointerInput(durV){detectTapGestures{off->
+     if(durV>0)actions.seek((off.x/size.width*durV).toLong())}},
+    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+    for(i in 0 until 48){
+     val h=(5+(((s.id*31+i*17)%14).toInt())).dp
+     Box(Modifier.width(3.dp).height(h).clip(RoundedCornerShape(2.dp))
+      .background(if(i/48f<=frac)accent else Color.White.copy(alpha=.32f)))}}
+  }else Slider(value=frac,onValueChange={scrub=it},
+   onValueChangeFinished={scrub?.let{actions.seek((it*durV).toLong())};scrub=null},
+   modifier=Modifier.padding(horizontal=24.dp).height(22.dp),
+   thumb={Box(Modifier.size(13.dp).clip(CircleShape).background(accent))},
+   track={st->Box(Modifier.fillMaxWidth().height(2.5.dp).clip(ShapePill)
+    .background(Color.White.copy(alpha=.32f))){
+     Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(accent))}},
+   colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,
+    inactiveTrackColor=Color.White.copy(alpha=.32f)))
+  Row(Modifier.fillMaxWidth().padding(horizontal=24.dp)){
+   Text(fmt((frac*durV).toLong()),style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,
+    color=Color.White.copy(alpha=.85f))
+   Spacer(Modifier.weight(1f))
+   Text(fmt(durV),style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,
+    color=Color.White.copy(alpha=.85f))}
+}
+@OptIn(ExperimentalMaterial3Api::class,ExperimentalFoundationApi::class)
+@Composable fun FullPlayer(s:Song,playing:Boolean,pos:State<Long>,dur:State<Long>,accent:Color,
+ settings:Settings,onSettings:(Settings)->Unit,actions:Actions,prefs:SharedPreferences,
+ sleepEnd:Long,sleepEndOfTrack:Boolean,sa:SongActions,allSongs:List<Song>,
+ queue:List<Song>,currentIndex:Int,
+ onClose:()->Unit,onQueue:()->Unit){
+ var page by remember{mutableIntStateOf(1)} //0 info 1 sampul 2 lirik
+ var coverAngle by remember(s.id){mutableFloatStateOf(0f)}
+ var dragX by remember{mutableFloatStateOf(0f)};var dragY by remember{mutableFloatStateOf(0f)}
+ var pageDrag by remember{mutableFloatStateOf(0f)}
+ var sheetY by remember{mutableFloatStateOf(0f)}
+ var queueFrac by remember{mutableFloatStateOf(0f)}
+ var dragVel by remember{mutableFloatStateOf(0f)};var lastDragT by remember{mutableLongStateOf(0L)}
+ val fpDensityTop=androidx.compose.ui.platform.LocalDensity.current
+ val fpConfig=androidx.compose.ui.platform.LocalConfiguration.current
+ val queuePanelHdp=minOf(540f,fpConfig.screenHeightDp*0.62f).dp
+ val queuePanelHpx=with(fpDensityTop){queuePanelHdp.toPx()}
+ val sheetScope=rememberCoroutineScope()
+ var showSleep by remember{mutableStateOf(false)}
+ val act=LocalContext.current as? Activity
+ var snapJob by remember{mutableStateOf<Job?>(null)}
+ BackHandler{if(queueFrac>0.01f){snapJob?.cancel();snapJob=sheetScope.launch{
+   Animatable(queueFrac).animateTo(0f,spring(dampingRatio=0.86f,stiffness=240f)){queueFrac=value}}}
+  else onClose()}
+ DisposableEffect(settings.keepScreen,settings.immersion){
+  if(settings.keepScreen)act?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+  if(settings.immersion&&Build.VERSION.SDK_INT>=30)
+   act?.window?.insetsController?.hide(android.view.WindowInsets.Type.statusBars())
+  onDispose{act?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+   if(Build.VERSION.SDK_INT>=30)act?.window?.insetsController?.show(android.view.WindowInsets.Type.statusBars())}}
+ val sens=when(prefs.getString("gesturSensitivitas","Sedang")){"Rendah"->1.5f;"Tinggi"->0.6f;else->1f}
+ fun snapSheet(close:Boolean){snapJob?.cancel();snapJob=sheetScope.launch{
+   if(close){Animatable(sheetY).animateTo(1100f,tween(280,easing=FastOutSlowInEasing)){sheetY=value};onClose()}
+   else Animatable(sheetY).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){sheetY=value}}}
+ // Panel antrean asli: fraksi ikut jari, lepas spring nerusin velocity jari.
+ // Tidak ada hard-stop -460 dan tidak ada dialog yang muncul ngagetin.
+ fun snapQueue(open:Boolean){snapJob?.cancel();snapJob=sheetScope.launch{
+   Animatable(queueFrac).animateTo(if(open)1f else 0f,
+    spring(dampingRatio=0.86f,stiffness=240f),
+    initialVelocity=(-dragVel/queuePanelHpx).coerceIn(-3f,3f)){queueFrac=value}}}
+ // Pager ngikut jari: halaman geser 1:1 saat ditarik, lepas meluncur pelan
+ // keluar lalu halaman tujuan masuk dari sisi berlawanan (compare Salt).
+ fun slidePage(dir:Int){val target=(page+dir).coerceIn(0,2)
+  if(target==page){snapJob?.cancel();snapJob=sheetScope.launch{
+   Animatable(pageDrag).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){pageDrag=value}};return}
+  snapJob?.cancel();snapJob=sheetScope.launch{
+   Animatable(pageDrag).animateTo(-dir*460f,tween(280,easing=FastOutSlowInEasing)){pageDrag=value}
+   page=target;pageDrag=dir*460f
+   Animatable(pageDrag).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){pageDrag=value}}}
+ var dragAxis by remember{mutableIntStateOf(0)} //0 belum,1 vertikal,2 horizontal
+ val gestureMod=if(settings.gestures)Modifier.pointerInput(sens){
+  detectDragGestures(onDragStart={snapJob?.cancel();dragAxis=0;dragX=0f;dragY=0f;dragVel=0f;lastDragT=0L},
+   onDragEnd={
+   if(dragAxis==1){
+    if(dragY<0f&&prefs.getBoolean("gesturNaikAntrean",true))
+     snapQueue(queueFrac>0.32f||dragVel<-700f)
+    else if(dragY<0f)snapQueue(false)
+    else snapSheet(dragY>90*sens)}
+   else if(dragAxis==2&&prefs.getBoolean("gesturGeserHalaman",true)){
+    when{dragX<-90*sens->slidePage(1);dragX>90*sens->slidePage(-1);else->slidePage(0)}}
+   else slidePage(0)
+   dragX=0f;dragY=0f;dragAxis=0},
+   onDragCancel={dragX=0f;dragY=0f;dragAxis=0
+    if(queueFrac>0.01f)snapQueue(false) else snapSheet(false);slidePage(0)}){change,d->
+   change.consume();dragX+=d.x;dragY+=d.y
+   val now=System.currentTimeMillis()
+   if(lastDragT>0L&&now>lastDragT)
+    dragVel=dragVel*0.7f+(d.y*1000f/(now-lastDragT))*0.3f
+   lastDragT=now
+   if(dragAxis==0&&maxOf(abs(dragX),abs(dragY))>4f)
+    dragAxis=if(abs(dragY)>abs(dragX))1 else 2
+   if(dragAxis==1){pageDrag=0f
+    if(dragY<0f){sheetY=0f
+     if(prefs.getBoolean("gesturNaikAntrean",true))
+      queueFrac=(-dragY/queuePanelHpx).coerceIn(0f,1f)}
+    else{queueFrac=0f;sheetY=dragY}}
+   else if(dragAxis==2)pageDrag=when{
+    page==0&&dragX>0->dragX*0.35f
+    page==2&&dragX<0->dragX*0.35f
+    else->dragX}.coerceIn(-460f,460f)}
+ } else Modifier
+ // Belakang sheet player transparan (arahan Bos): lagu di belakang kelihatan
+ // di empat pojok + strip panjang bawah, ngga kepotong band/kuping hitam.
+ Box(Modifier.fillMaxSize()
+  .windowInsetsPadding(WindowInsets.safeDrawing.only(
+   WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(10.dp)){
+ val wallpaper=prefs.getString("wallpaperPemutar","Sampul")!!
+ val materialBlur=settings.materialBlur
+ Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}
+  // Tarik turun: sheet geser apa adanya, tanpa alpha/skala memudar
+  // (sebelumnya daftar lagu tembus jadi ghost dobel di belakang player).
+  .fillMaxSize().shadow(24.dp,ShapePlayer)
+  .clip(ShapePlayer)
+  // Basis opak selalu: wallpaper Sampul cuma cover blur + overlay hitam
+  // 52%, tanpa basis ini daftar di belakang tembus ke player.
+  .background(Color(0xFF141517))
+  .background(if(wallpaper=="Polos")lerp(Color(0xFF141517),accent,0.12f) else Color.Transparent)
+  .background(if(wallpaper=="Dinamis")Brush.verticalGradient(listOf(
+   lerp(Color(0xFF141517),accent,0.30f),lerp(Color(0xFF1D1E20),accent,0.24f),
+   lerp(Color(0xFF2A2B2D),accent,0.36f))) else Brush.verticalGradient(listOf(Color.Transparent,Color.Transparent)))
+  .background(Brush.radialGradient(listOf(accent.copy(alpha=if(wallpaper=="Polos").08f else .16f),Color.Transparent),radius=900f))
+  ){
+  if(wallpaper=="Sampul"){
+   if(materialBlur)FlowingLightBg(s,playing)
+   else{
+    Crossfade(targetState=s,animationSpec=tween(600),label="ambientBg"){song->
+     Cover(song,Modifier.fillMaxSize().graphicsLayer{scaleX=2.3f;scaleY=2.3f},0.dp,true,128)}
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+     listOf(Color.Black.copy(alpha=.38f),Color.Black.copy(alpha=.30f),
+      Color.Black.copy(alpha=.58f)))))}}
+ Column(Modifier.fillMaxSize().padding(bottom=10.dp).then(gestureMod),horizontalAlignment=Alignment.CenterHorizontally){
+  Row(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=0.dp).padding(top=18.dp),
+   verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
+   Column(Modifier.fillMaxWidth()
+    .padding(horizontal=10.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally){
+    // Marquee: lebar seperlunya (judul pendek tetap di tengah oleh
+    // Column), teks rata kiri di dalam marquee biar salinan judul
+    // panjang tidak tumpang tindih kayak textAlign Center.
+    Text(if(settings.showFileName)File(s.path).name else s.title,fontWeight=FontWeight.ExtraBold,
+     style=MaterialTheme.typography.headlineLarge,lineHeight=30.sp,color=Color.White,maxLines=1,
+     overflow=TextOverflow.Clip,
+     modifier=Modifier.widthIn(max=440.dp).height(34.dp).padding(top=2.dp)
+      .basicMarquee(iterations=Int.MAX_VALUE,initialDelayMillis=900,repeatDelayMillis=1400))
+    Text(s.artist,color=Color.White.copy(alpha=.75f),style=MaterialTheme.typography.bodyMedium,lineHeight=18.sp,
+     fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis,
+     textAlign=androidx.compose.ui.text.style.TextAlign.Center,
+     modifier=Modifier.fillMaxWidth().clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null){sa.goArtist(s)})}}
+  Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal=24.dp)
+   .clipToBounds()
+   .offset{IntOffset(pageDrag.roundToInt(),0)},
+   contentAlignment=Alignment.Center){
+   when(page){
+    0->Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+     verticalArrangement=Arrangement.spacedBy(12.dp)){
+     Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+      InfoToggle(Icons.Outlined.LightMode,"Pertahankan Layar Tetap Aktif",settings.keepScreen,accent,
+       Modifier.weight(1f)){onSettings(settings.copy(keepScreen=it))}
+      InfoToggle(Icons.Outlined.Fullscreen,"Mode Imersi",settings.immersion,accent,
+       Modifier.weight(1f)){onSettings(settings.copy(immersion=it))}}
+     Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+      InfoToggle(Icons.Outlined.GraphicEq,"Original Sound",settings.bitPerfect,accent,
+       Modifier.weight(1f)){onSettings(settings.copy(bitPerfect=it))}
+      InfoToggle(Icons.Outlined.Lyrics,"Lirik",settings.lyricsOn,accent,
+       Modifier.weight(1f)){onSettings(settings.copy(lyricsOn=it))}}
+     InfoCard{
+      Text("Informasi Audio",fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium,color=Color.White,
+       modifier=Modifier.padding(top=10.dp))
+      Text("Direct Output Mode (beta)",style=MaterialTheme.typography.bodySmall,
+       color=Color.White.copy(alpha=.55f))
+      listOf("Format" to "${extOf(s).uppercase()} · ${qualityOf(s)}",
+       "Bitrate ±" to "${bitrateKbps(s)} kbps","Ukuran" to fmtSize(s.size),
+       "Durasi" to fmt(s.duration)).forEach{(k,v)->
+       Row(Modifier.padding(vertical=5.dp)){
+        Text(k,Modifier.width(90.dp),color=Color.White.copy(alpha=.55f),style=MaterialTheme.typography.bodyMedium)
+        Text(v,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.bodyMedium,color=Color.White)}}
+      Spacer(Modifier.height(8.dp))}
+     InfoCard{
+      Text("Dari Album",fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium,color=Color.White,
+       modifier=Modifier.padding(top=10.dp,bottom=6.dp))
+      Row(Modifier.fillMaxWidth().noRippleClick{sa.goAlbum(s)}.padding(bottom=12.dp),
+       verticalAlignment=Alignment.CenterVertically){
+       CoverSize(s,52.dp,12.dp,true);Spacer(Modifier.width(12.dp))
+       Column{Text(s.album,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis)
+        Text(s.artist,style=MaterialTheme.typography.bodySmall,color=Color.White.copy(alpha=.55f))}}}
+     InfoCard{
+      Text("Artis yang Berpartisipasi",fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium,color=Color.White,
+       modifier=Modifier.padding(top=10.dp,bottom=6.dp))
+      Row(Modifier.fillMaxWidth().clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null){sa.goArtist(s)}.padding(bottom=12.dp),
+       verticalAlignment=Alignment.CenterVertically){
+       Cover(s,Modifier.size(52.dp),26.dp,true);Spacer(Modifier.width(12.dp))
+       Column{Text(s.artist,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis)
+        Text("${allSongs.count{it.artist==s.artist}} Lagu",style=MaterialTheme.typography.bodySmall,
+         color=Color.White.copy(alpha=.55f))}}}}
+    2->if(settings.lyricsOn)LyricsPanel(s,pos,accent,actions)
+       else Text("Lirik belum tersedia untuk lagu ini.",color=Color(0xFF9AA1AD))
+    else->{
+     val gaya=when(prefs.getString("gayaPemutar","Bawaan")){"Lingkaran","Piringan"->"Lingkaran";else->"Bawaan"}
+     val round=gaya=="Lingkaran"
+     val spinOn=prefs.getBoolean("spin",true)
+     LaunchedEffect(playing,round,spinOn,pageDrag,sheetY){
+      while(playing&&round&&spinOn&&pageDrag==0f&&sheetY==0f){
+       coverAngle=(coverAngle+0.4f)%360f;delay(16)}}
+     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
+      val coverSize=minOf(368.dp,maxWidth*0.92f,maxHeight*0.94f)
+     Box(Modifier.size(coverSize)
+      .pointerInput(s.id){detectTapGestures(onDoubleTap={
+       if(prefs.getBoolean("gesturKetukDua",true))actions.toggle()})}){
+      Box(Modifier.fillMaxSize().clip(if(round)CircleShape else ShapeSheet).background(
+       Brush.radialGradient(listOf(Color.White.copy(alpha=.14f),Color.Transparent),radius=600f)))
+      if(round)Box(Modifier.fillMaxSize().padding(10.dp).rotate(coverAngle)){
+       Cover(s,Modifier.fillMaxSize().shadow(28.dp,DiscHoleShape).clip(DiscHoleShape),999.dp,true,1024)}
+      else Cover(s,Modifier.fillMaxSize().shadow(28.dp,ShapeSheet),28.dp,true,1024)
+      if(round)Image(painterResource(R.drawable.cd_overlay),null,Modifier.fillMaxSize())
+     }
+     }
+     }
+   }
+  }
+  Row(Modifier.padding(top=2.dp),horizontalArrangement=Arrangement.spacedBy(7.dp),
+   verticalAlignment=Alignment.CenterVertically){
+   (0..2).forEach{pg->
+    Box(Modifier.width(26.dp).height(22.dp).noRippleClick{page=pg},contentAlignment=Alignment.Center){
+     val dotW by animateDpAsState(if(page==pg)18.dp else 7.dp,tween(380,easing=FastOutSlowInEasing),label="dot")
+     Box(Modifier.width(dotW).height(7.dp).clip(ShapePill)
+      .background(if(page==pg)accent else Color.White.copy(alpha=.3f)))}}}
+  if(page!=2)Column(Modifier.padding(start=32.dp,end=32.dp,top=6.dp,bottom=2.dp),
+   horizontalAlignment=Alignment.CenterHorizontally){
+   MiniLyricLine(s,pos,accent)}
+  SeekBarSection(s,pos,dur,accent,settings,actions)
+  Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically,
+   horizontalArrangement=Arrangement.Center){
+   IconButton(onClick=actions.prev,modifier=Modifier.size(56.dp)){
+    Icon(Icons.Outlined.SkipPrevious,"Lagu sebelumnya",Modifier.size(30.dp),tint=Color.White)}
+   Spacer(Modifier.width(30.dp))
+   Box(Modifier.size(68.dp).clip(CircleShape).background(accent).noRippleClick(label=if(playing)"Jeda" else "Putar"){actions.toggle()},
+    contentAlignment=Alignment.Center){
+    Icon(if(playing)Icons.Outlined.Pause else Icons.Outlined.PlayArrow,null,
+     tint=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White,modifier=Modifier.size(42.dp))}
+   Spacer(Modifier.width(30.dp))
+   IconButton(onClick=actions.next,modifier=Modifier.size(56.dp)){
+    Icon(Icons.Outlined.SkipNext,"Lagu berikutnya",Modifier.size(30.dp),tint=Color.White)}}
+  Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=6.dp),
+   verticalAlignment=Alignment.CenterVertically){
+   IconButton(onClick={onSettings(settings.copy(repeat=when(settings.repeat){0->2;2->1;else->0}))},
+    modifier=Modifier.weight(1f).height(48.dp)){
+    Icon(if(settings.repeat==1)Icons.Outlined.RepeatOne else Icons.Outlined.Repeat,"Ulangi",
+     tint=if(settings.repeat>0)accent else Color.White)}
+   Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
+    IconButton(onClick={showSleep=true},modifier=Modifier.height(48.dp)){
+     Icon(Icons.Outlined.Timer,"Timer tidur",
+      tint=if(sleepEnd>0||sleepEndOfTrack)accent else Color.White)}
+    if(sleepEnd>0)Box(Modifier.align(Alignment.TopEnd).padding(end=18.dp,top=2.dp)
+     .clip(ShapePill).background(accent).padding(horizontal=6.dp,vertical=1.dp)){
+     Text("${((sleepEnd-System.currentTimeMillis())/60000).coerceAtLeast(1)}",
+      style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.ExtraBold,
+      color=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)}}
+   IconButton(onClick={onSettings(settings.copy(waveOn=!settings.waveOn))},
+    modifier=Modifier.weight(1f).height(48.dp)){
+    Icon(Icons.Outlined.GraphicEq,"Gelombang audio",tint=if(settings.waveOn)accent else Color.White)}
+   Box(Modifier.weight(1f),contentAlignment=Alignment.Center){PlayerMenu(s,sa,settings)}}
+  Spacer(Modifier.height(6.dp))
+ }
+ }
+ // Panel antrean asli naik dari bawah ngikut queueFrac: isi daftar lagu
+ // langsung kelihatan saat ditarik, bukan kotak kosong lalu dialog ngagetin.
+ if(queueFrac>0.001f){
+  Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=0.38f*queueFrac))
+   .noRippleClick{snapQueue(false)})
+  val qState=rememberLazyListState()
+  LaunchedEffect(queueFrac>0.9f,currentIndex){
+   if(queueFrac>0.9f&&currentIndex in queue.indices)qState.scrollToItem(currentIndex)}
+  val qHeaderDrag=Modifier.pointerInput(Unit){detectVerticalDragGestures(
+   onDragStart={snapJob?.cancel();dragVel=0f;lastDragT=0L},
+   onDragEnd={snapQueue(!(queueFrac<0.68f||dragVel>700f))},
+   onDragCancel={snapQueue(true)}){change,d->
+   change.consume()
+   val now=System.currentTimeMillis()
+   if(lastDragT>0L&&now>lastDragT)
+    dragVel=dragVel*0.7f+(d*1000f/(now-lastDragT))*0.3f
+   lastDragT=now
+   queueFrac=(queueFrac-d/queuePanelHpx).coerceIn(0f,1f)}}
+  Column(Modifier.align(Alignment.BottomCenter)
+   .offset{IntOffset(0,((1f-queueFrac)*queuePanelHpx).roundToInt())}
+   .padding(start=14.dp,end=14.dp,bottom=14.dp)
+   .widthIn(max=520.dp).fillMaxWidth().height(queuePanelHdp)
+   .shadow(24.dp,ShapeSheet)
+   .clip(ShapeSheet)
+   .glassBg(materialBlur,ShapeSheet)
+   .padding(horizontal=14.dp)){
+   Box(Modifier.align(Alignment.CenterHorizontally).then(qHeaderDrag)
+    .padding(top=10.dp,bottom=6.dp).width(42.dp).height(5.dp)
+    .clip(ShapePill)
+    .background(MaterialTheme.colorScheme.surfaceContainer))
+   Row(Modifier.fillMaxWidth().then(qHeaderDrag)
+    .padding(start=6.dp,end=2.dp,bottom=6.dp),
+    verticalAlignment=Alignment.CenterVertically){
+    Text("Antrean putar",fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium,
+     modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+    Text("${queue.size} lagu",style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,
+     color=MaterialTheme.colorScheme.onSurfaceVariant)}
+   if(queue.isEmpty())Text("Antrean kosong",Modifier.padding(vertical=16.dp),
+    color=MaterialTheme.colorScheme.onSurfaceVariant)
+   LazyColumn(state=qState,modifier=Modifier.weight(1f).fillMaxWidth(),
+    contentPadding=PaddingValues(bottom=10.dp)){
+    itemsIndexed(queue){i,song->
+     Row(Modifier.fillMaxWidth().clip(ShapeControl)
+      .background(Color.Transparent)
+      .noRippleClick{if(i==currentIndex)actions.toggle() else actions.queuePlay(i)}
+      .heightIn(min=68.dp).padding(horizontal=8.dp,vertical=9.dp),
+      verticalAlignment=Alignment.CenterVertically){
+      CoverSize(song,50.dp,12.dp,true);Spacer(Modifier.width(6.dp))
+      Column(Modifier.weight(1f)){
+       Text(song.title,color=if(i==currentIndex)accent else MaterialTheme.colorScheme.onSurface,
+        fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall,lineHeight=18.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+       Text("${song.artist} · ${song.album}",style=MaterialTheme.typography.bodySmall,lineHeight=17.5.sp,
+        color=MaterialTheme.colorScheme.onSurfaceVariant)}
+      Column(horizontalAlignment=Alignment.End){
+       Text(fmt(song.duration),style=MaterialTheme.typography.labelMedium,
+        color=MaterialTheme.colorScheme.onSurfaceVariant)}
+      SongMenu(song,sa.copy(removeFromPlaylist={actions.queueRemove(i)}),settings,
+       {onSettings(it)},{},removeLabel="Hapus dari Antrean")}}}
+   Spacer(Modifier.navigationBarsPadding().height(8.dp))}}
+}
+ if(showSleep)FloatSheet("Timer Tidur",{showSleep=false},showClose=false){
+  SleepChoices(sleepEnd,sleepEndOfTrack,actions){showSleep=false}}
+}
+@Composable fun InfoCard(content:@Composable ColumnScope.()->Unit){
+ Column(Modifier.fillMaxWidth().clip(ShapeCard)
+  .background(lerp(Color(0xFF18181B),MaterialTheme.colorScheme.primary,0.28f).copy(alpha=.58f))
+  
+  .padding(horizontal=16.dp,vertical=15.dp),content=content)}
+@Composable fun InfoToggle(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,
+ value:Boolean,accent:Color,modifier:Modifier,onChange:(Boolean)->Unit){
+ Row(modifier.heightIn(min=58.dp).clip(ShapeControl)
+  .background(if(value)accent else lerp(Color(0xFF18181B),accent,0.28f).copy(alpha=.72f))
+  
+  .noRippleClick{onChange(!value)}.padding(horizontal=14.dp,vertical=10.dp),
+  verticalAlignment=Alignment.CenterVertically){
+  Icon(icon,null,tint=if(value)(if(accent.luminance()>0.45f)Color(0xFF17181A) else Color.White) else Color.White,
+   modifier=Modifier.size(23.dp))
+  Spacer(Modifier.width(10.dp))
+  Text(label,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold,lineHeight=16.sp,
+   color=if(value)(if(accent.luminance()>0.45f)Color(0xFF17181A) else Color.White) else Color.White,
+   maxLines=2,overflow=TextOverflow.Ellipsis)}}
+fun decodeLyricBytes(bytes:ByteArray):String{
+ if(bytes.size>=2&&bytes[0]==0xFF.toByte()&&bytes[1]==0xFE.toByte())
+  return String(bytes,2,bytes.size-2,Charsets.UTF_16LE)
+ if(bytes.size>=2&&bytes[0]==0xFE.toByte()&&bytes[1]==0xFF.toByte())
+  return String(bytes,2,bytes.size-2,Charsets.UTF_16BE)
+ val off=if(bytes.size>=3&&bytes[0]==0xEF.toByte()&&bytes[1]==0xBB.toByte()&&
+  bytes[2]==0xBF.toByte())3 else 0
+ if(bytes.size>20){var nul=0;var n=0;var i=1
+  while(i<minOf(bytes.size,2000)){if(bytes[i]==0.toByte())nul++;n++;i+=2}
+  if(n>0&&nul>n*3/4)return String(bytes,Charsets.UTF_16LE)}
+ return try{Charsets.UTF_8.newDecoder()
+   .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+   .decode(java.nio.ByteBuffer.wrap(bytes,off,bytes.size-off)).toString()}
+  catch(e:Exception){try{String(bytes,off,bytes.size-off,
+    java.nio.charset.Charset.forName("GB18030"))}
+   catch(e2:Exception){String(bytes,off,bytes.size-off,Charsets.ISO_8859_1)}}}
+fun embeddedLyrics(ctx:Context,s:Song):String?{
+ // Baca tag utuh lewat library metadata dulu: atom moov M4A sering di ekor
+ // file (file 15MB, (c)lyr lewat dari 12MB pertama yang dibaca parser manual
+ // di bawah, makanya lirik lagu Amazon tidak kebaca). Parser manual tetap
+ // jadi cadangan buat SYLT dan format lain.
+ try{val f=File(s.path)
+  if(f.isFile){
+   val tag=when(extOf(s)){
+    "m4a","mp4"->org.jaudiotagger.audio.mp4.Mp4TagReader().read(f.toPath())
+    "mp3","flac"->org.jaudiotagger.audio.AudioFileIO.read(f).tag
+    else->null}
+   val txt=tag?.getFirst(org.jaudiotagger.tag.FieldKey.LYRICS)
+   if(!txt.isNullOrBlank())return txt}}catch(e:Exception){}
+ try{
+  val bytes=ctx.contentResolver.openInputStream(s.uri)?.use{val buf=ByteArray(12_000_000)
+   var n=0;while(n<buf.size){val r=it.read(buf,n,buf.size-n);if(r<0)break;n+=r}
+   buf.copyOf(n)}?:return null
+  fun cs(enc:Int)=when(enc){1->Charsets.UTF_16;2->Charsets.UTF_16BE
+   3->Charsets.UTF_8;else->Charsets.ISO_8859_1}
+  fun afterDesc(j0:Int,end:Int,enc:Int):Int{var j=j0
+   if(enc==1||enc==2){while(j+1<end&&!(bytes[j]==0.toByte()&&bytes[j+1]==0.toByte()))j+=2
+    return minOf(end,j+2)}
+   while(j<end&&bytes[j]!=0.toByte())j++;return minOf(end,j+1)}
+  // ID3v2.2/2.3/2.4 (MP3, WAV/AIFF chunk id3): USLT, SYLT, TXXX lirik
+  var id3=-1;var scan=0
+  while(scan+10<bytes.size&&scan<1_000_000){
+   if(bytes[scan]==0x49.toByte()&&bytes[scan+1]==0x44.toByte()&&
+    bytes[scan+2]==0x33.toByte()&&bytes[scan+3].toInt() in 2..4){id3=scan;break}
+   scan++}
+  if(id3>=0){
+   val ver=bytes[id3+3].toInt();val flags=bytes[id3+5].toInt() and 0xff
+   val tagSize=((bytes[id3+6].toInt()and 0x7f)shl 21)or((bytes[id3+7].toInt()and 0x7f)shl 14)or
+    ((bytes[id3+8].toInt()and 0x7f)shl 7)or(bytes[id3+9].toInt()and 0x7f)
+   val end=minOf(bytes.size,id3+10+tagSize);var i=id3+10
+   if(flags and 0x40!=0&&ver>=3&&i+4<=end){
+    val eh=if(ver==4)((bytes[i].toInt()and 0x7f)shl 21)or((bytes[i+1].toInt()and 0x7f)shl 14)or
+      ((bytes[i+2].toInt()and 0x7f)shl 7)or(bytes[i+3].toInt()and 0x7f)
+     else 4+(((bytes[i].toInt()and 0xff)shl 24)or((bytes[i+1].toInt()and 0xff)shl 16)or
+      ((bytes[i+2].toInt()and 0xff)shl 8)or(bytes[i+3].toInt()and 0xff))
+    i+=eh}
+   val hdr=if(ver==2)6 else 10
+   var sylt:String?=null
+   while(i+hdr<=end){
+    val id=if(ver==2)String(bytes,i,3,Charsets.ISO_8859_1)
+     else String(bytes,i,4,Charsets.ISO_8859_1)
+    if(id[0].code==0||id.any{it.code<32})break
+    val sz=when(ver){2->((bytes[i+3].toInt()and 0xff)shl 16)or
+       ((bytes[i+4].toInt()and 0xff)shl 8)or(bytes[i+5].toInt()and 0xff)
+     4->((bytes[i+4].toInt()and 0x7f)shl 21)or((bytes[i+5].toInt()and 0x7f)shl 14)or
+       ((bytes[i+6].toInt()and 0x7f)shl 7)or(bytes[i+7].toInt()and 0x7f)
+     else->((bytes[i+4].toInt()and 0xff)shl 24)or((bytes[i+5].toInt()and 0xff)shl 16)or
+       ((bytes[i+6].toInt()and 0xff)shl 8)or(bytes[i+7].toInt()and 0xff)}
+    if(sz<=0||i+hdr+sz>end)break
+    val f=i+hdr;val fe=f+sz
+    if((id=="USLT"||id=="ULT")&&sz>4){
+     val enc=bytes[f].toInt();val j=afterDesc(f+4,fe,enc)
+     if(j<fe){val txt=String(bytes,j,fe-j,cs(enc)).trim{it.code==0||it==' '||it=='\n'||it=='\r'}
+      if(txt.isNotBlank())return txt}}
+    if((id=="SYLT"||id=="SLT")&&sz>6){
+     val enc=bytes[f].toInt();val fmt=bytes[f+4].toInt()
+     var j=afterDesc(f+6,fe,enc);val sb=StringBuilder()
+     while(j<fe){val e=afterDesc(j,fe,enc)
+      val txt=String(bytes,j,maxOf(0,e-j-if(enc==1||enc==2)2 else 1),cs(enc)).trim()
+      if(e+4>fe)break
+      val ts=((bytes[e].toInt()and 0xff)shl 24)or((bytes[e+1].toInt()and 0xff)shl 16)or
+       ((bytes[e+2].toInt()and 0xff)shl 8)or(bytes[e+3].toInt()and 0xff)
+      if(txt.isNotBlank()){val ms=if(fmt==2)ts.toLong() else ts.toLong()*10
+       sb.append("[%02d:%02d.%02d]".format(ms/60000,ms%60000/1000,ms%1000/10))
+        .append(txt).append('\n')}
+      j=e+4}
+     if(sb.isNotBlank())sylt=sb.toString()}
+    if(id=="TXXX"&&sz>1){
+     val enc=bytes[f].toInt();val j=afterDesc(f+1,fe,enc)
+     val desc=String(bytes,f+1,maxOf(0,j-f-1-if(enc==1||enc==2)2 else 1),cs(enc))
+     if(desc.contains("lyric",true)&&j<fe){
+      val txt=String(bytes,j,fe-j,cs(enc)).trim{it.code==0||it==' '||it=='\n'||it=='\r'}
+      if(txt.isNotBlank())return txt}}
+    i+=hdr+sz}
+   if(sylt!=null)return sylt}
+  // MP4/M4A atom (c)lyr -> data
+  var m=0
+  while(m+16<bytes.size){
+   if(bytes[m]==0xA9.toByte()&&bytes[m+1]=='l'.code.toByte()&&
+    bytes[m+2]=='y'.code.toByte()&&bytes[m+3]=='r'.code.toByte()){
+    var d=m+4;val limit=minOf(bytes.size,m+64)
+    while(d+16<limit){if(String(bytes,d,4,Charsets.ISO_8859_1)=="data"){
+      val sz=((bytes[d-4].toInt()and 0xff)shl 24)or((bytes[d-3].toInt()and 0xff)shl 16)or
+       ((bytes[d-2].toInt()and 0xff)shl 8)or(bytes[d-1].toInt()and 0xff)
+      val type=((bytes[d+4].toInt()and 0xff)shl 24)or((bytes[d+5].toInt()and 0xff)shl 16)or
+       ((bytes[d+6].toInt()and 0xff)shl 8)or(bytes[d+7].toInt()and 0xff)
+      val from=d+16;val to=if(sz>16)minOf(bytes.size,d-4+sz) else bytes.size
+      if(from<to){val txt=if(type==2)String(bytes,from,to-from,Charsets.UTF_16)
+        else decodeLyricBytes(bytes.copyOfRange(from,to))
+       if(txt.isNotBlank())return txt.trim{it.code==0||it==' '||it=='\n'||it=='\r'}};break}
+     d++}
+    break}
+   m++}
+  // Vorbis comment FLAC/OGG/Opus: entri length-prefixed, nilai UTF-8 asli
+  val head=String(bytes,0,minOf(bytes.size,4_000_000),Charsets.ISO_8859_1)
+  for(key in listOf("LYRICS=","UNSYNCEDLYRICS=","SYNCEDLYRICS=","LYRIC=")){
+   var from=0
+   while(true){val idx=head.indexOf(key,from,true);if(idx<0)break
+    if(idx>=4){val len=(bytes[idx-4].toInt()and 0xff)or
+       ((bytes[idx-3].toInt()and 0xff)shl 8)or((bytes[idx-2].toInt()and 0xff)shl 16)or
+       ((bytes[idx-1].toInt()and 0xff)shl 24)
+     val vlen=len-key.length
+     if(vlen>0&&idx+key.length+vlen<=bytes.size){
+      val txt=decodeLyricBytes(bytes.copyOfRange(idx+key.length,idx+key.length+vlen))
+      if(txt.isNotBlank())return txt.trim{it.code==0||it==' '||it=='\n'||it=='\r'}}}
+    from=idx+key.length}}
+  val lm=Regex("(?i)(?:UNSYNCED)?LYRICS=").find(head)
+  if(lm!=null){var tx=head.substring(lm.range.last+1)
+   val cut=tx.indexOfFirst{it.code==0};if(cut>0)tx=tx.substring(0,cut)
+   if(tx.isNotBlank()&&tx.any{it=='\n'})return tx.trim()}
+ }catch(e:Exception){}
+ return null
+}
+object LyricCache{
+ private val map=object:LinkedHashMap<Long,LyricDoc>(32,0.75f,true){
+  override fun removeEldestEntry(e:MutableMap.MutableEntry<Long,LyricDoc>?)=size>24}
+ @Synchronized fun get(id:Long):LyricDoc?=map[id]
+ @Synchronized fun put(id:Long,doc:LyricDoc){map[id]=doc}
+ @Synchronized fun remove(id:Long){map.remove(id)}
+}
+// Spinner lirik kosong dibuang (arahan Bos): tidak ada lagi scan folder fuzzy
+// + query MediaStore per ekstensi yang bikin lagu tanpa lirik muter 1-2 detik.
+// Jalur lirik sekarang cuma file nama persis di samping lagu + embedded, dan
+// hasilnya (termasuk kosong) dicatat permanen per lagu, jadi buka berikutnya
+// dan habis restart langsung tampil tanpa muter. Kunci cache ikut ukuran +
+// waktu ubah file, habis Edit Metadata otomatis kehitung ulang. File lirik
+// nama persis yang baru ditambah tetap ketemu walau cache kosong tercatat.
+fun exactLyricFiles(s:Song):List<Pair<File,String>>{
+ val dir=File(s.path).parentFile;val base=File(s.path).nameWithoutExtension
+ val dirs=listOfNotNull(dir,dir?.let{File(it,"Lyrics")},dir?.let{File(it,"lyrics")},
+  dir?.parentFile?.let{File(it,"Lyrics")})
+ val wanted=listOf(base,s.title,"${s.artist} - ${s.title}","${s.title} - ${s.artist}",
+  "${s.artist}-${s.title}")
+ val out=mutableListOf<Pair<File,String>>()
+ for(ext in listOf("spl","lrc","ttml","ass","ssa","srt","vtt","xml","txt","lyr"))
+  for(d in dirs)for(name in wanted){
+   val f=File(d,"$name.$ext");if(f.isFile)out+=f to ext}
+ return out}
+fun lyricCacheKey(s:Song):String=
+ "${s.id}_${s.size}_${File(s.path).lastModified()}_${s.path.hashCode()}"
+fun loadLyricDocCached(ctx:Context,s:Song):LyricDoc{
+ LyricCache.get(s.id)?.let{return it}
+ val prefs=ctx.getSharedPreferences("lyric_cache",Context.MODE_PRIVATE)
+ val key=lyricCacheKey(s)
+ prefs.getString(key,null)?.let{raw->
+  try{val o=org.json.JSONObject(raw);val arr=o.getJSONArray("lines")
+   val lines=(0 until arr.length()).map{i->val a=arr.getJSONArray(i)
+    val wa=a.getJSONArray(2)
+    LyricLine(a.getLong(0),a.getString(1),(0 until wa.length()).map{j->
+     val w=wa.getJSONArray(j);LyricWord(w.getLong(0),w.getString(1),w.getBoolean(2))})}
+   val doc=LyricDoc(lines,o.optString("src"))
+   if(doc.lines.isNotEmpty()||exactLyricFiles(s).isEmpty()){
+    LyricCache.put(s.id,doc);return doc}
+  }catch(e:Exception){}}
+ val doc=loadLyricDoc(ctx,s);LyricCache.put(s.id,doc)
+ try{val arr=org.json.JSONArray()
+  doc.lines.forEach{line->val wa=org.json.JSONArray()
+   line.words.forEach{w->wa.put(org.json.JSONArray().put(w.time).put(w.text).put(w.spaceAfter))}
+   arr.put(org.json.JSONArray().put(line.time).put(line.text).put(wa))}
+  val ed=prefs.edit()
+  prefs.all.keys.filter{it.startsWith("${s.id}_")&&it!=key}.forEach{ed.remove(it)}
+  ed.putString(key,org.json.JSONObject().put("src",doc.source).put("lines",arr).toString())
+   .apply()}catch(e:Exception){}
+ return doc}
+fun loadLyricDoc(ctx:Context,s:Song):LyricDoc{
+ for((f,ext) in exactLyricFiles(s))
+  try{val r=parseLyrics(decodeLyricBytes(f.readBytes()))
+   if(r.isNotEmpty())return LyricDoc(r,ext.uppercase())}catch(e:Exception){}
+ embeddedLyrics(ctx,s)?.let{val r=parseLyrics(it)
+  if(r.isNotEmpty())return LyricDoc(r,"EMBEDDED")}
+ return LyricDoc(emptyList(),"")
+}
+fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
+ loadLyricDocCached(ctx,s).lines.map{it.time to it.text}
+@Composable fun MiniLyricLine(s:Song,posState:State<Long>,accent:Color){
+ val ctx=LocalContext.current
+ val prefs=remember{ctx.getSharedPreferences("mplayer",0)}
+ if(!prefs.getBoolean("lirikMini",true))return
+ var lines by remember(s.id){mutableStateOf<List<Pair<Long,String>>>(
+  LyricCache.get(s.id)?.lines?.map{it.time to it.text}?:emptyList())}
+ LaunchedEffect(s.id){if(lines.isEmpty())lines=withContext(Dispatchers.IO){loadLyricLines(ctx,s)}}
+ val pos=posState.value
+ val line=lines.lastOrNull{it.first in 0..pos}?.second?:""
+ if(line.isNotBlank())Text(line,color=accent,fontWeight=FontWeight.SemiBold,
+  lineHeight=18.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,
+  style=MaterialTheme.typography.bodyMedium.copy(shadow=when{
+   prefs.getBoolean("lyricGlow",false)->androidx.compose.ui.graphics.Shadow(accent,
+    androidx.compose.ui.geometry.Offset(0f,0f),18f)
+   else->null}))}
+@Composable fun LyricsPanel(s:Song,posState:State<Long>,accent:Color,actions:Actions){
+ val ctx=LocalContext.current
+ val prefs=remember{ctx.getSharedPreferences("mplayer",0)}
+ var doc by remember(s.id){mutableStateOf<LyricDoc?>(LyricCache.get(s.id))}
+ var showLyricSettings by remember{mutableStateOf(false)}
+ LaunchedEffect(s.id){if(doc==null)doc=withContext(Dispatchers.IO){loadLyricDocCached(ctx,s)}}
+ val list=doc?.lines
+ when{
+  list==null->CircularProgressIndicator(color=accent)
+  list.isEmpty()->Column(horizontalAlignment=Alignment.CenterHorizontally){
+   Text("Lirik belum tersedia untuk lagu ini.",color=Color(0xFF9AA1AD))}
+  else->{
+   val timed=list.any{it.time>=0}
+   val pos=posState.value
+   val curIdx=if(timed)list.indexOfLast{it.time in 0..pos} else -1
+   val state=rememberLazyListState()
+   // Manual hanya dari tarikan jari user. Scroll program (animateScrollToItem)
+   // dulu ikut menandai manual 4 detik, baris berikutnya ke-skip lalu loncat.
+   val dragged by state.interactionSource.collectIsDraggedAsState()
+   var manualUntil by remember(s.id){mutableLongStateOf(0L)}
+   LaunchedEffect(dragged){if(dragged)manualUntil=System.currentTimeMillis()+4000}
+   val center=prefs.getBoolean("lirikTengah",true)
+   val base=prefs.getFloat("lirikUkuranPx",
+    when(prefs.getString("lirikUkuran","Sedang")){"Kecil"->14f;"Besar"->19f;else->17f}).sp
+   val density=androidx.compose.ui.platform.LocalDensity.current
+   var synced by remember(s.id){mutableStateOf(false)}
+   BoxWithConstraints(Modifier.fillMaxSize().padding(top=10.dp)){
+    // Box di dalam menutupi receiver BoxWithConstraints, jadi tinggi
+    // viewport ditangkap dulu sebelum masuk Box.
+    val lyricViewportHeight=maxHeight
+    // Tengah presisi dari ukuran baris aktif yang terukur, bukan offset
+    // tebakan: geser selisih pusat baris ke pusat viewport.
+    LaunchedEffect(curIdx,center,lyricViewportHeight){
+     if(curIdx>=0&&prefs.getBoolean("lirikSinkron",true)&&
+      System.currentTimeMillis()>manualUntil)
+      try{
+       if(!center){state.animateScrollToItem(curIdx,-40);return@LaunchedEffect}
+       if(!synced){state.scrollToItem(curIdx);synced=true;delay(50)}
+       val info=state.layoutInfo
+       val item=info.visibleItemsInfo.firstOrNull{it.index==curIdx}
+       if(item==null)state.animateScrollToItem(curIdx)
+       else{
+        val viewportCenter=(info.viewportStartOffset+info.viewportEndOffset)/2f
+        val delta=(item.offset+item.size/2f)-viewportCenter
+        if(abs(delta)>1f)state.animateScrollBy(delta,tween(680,easing=FastOutSlowInEasing))}}
+      catch(e:Exception){}}
+    val weight=when(prefs.getString("lirikKetebalan","Tebal")){
+     "Biasa"->FontWeight.Medium;"Sangat Tebal"->FontWeight.ExtraBold;else->FontWeight.Bold}
+    val blurOn=prefs.getBoolean("lirikBlur",true)
+    val karaoke=prefs.getBoolean("lirikKaraoke",true)
+    Box(Modifier.fillMaxSize()){
+    LazyColumn(state=state,modifier=Modifier.fillMaxSize()
+     .graphicsLayer{alpha=0.99f}
+     .drawWithContent{drawContent()
+      drawRect(brush=Brush.verticalGradient(
+       0f to Color.Transparent,0.16f to Color.Black,
+       0.84f to Color.Black,1f to Color.Transparent),
+       blendMode=BlendMode.DstIn)},
+     contentPadding=PaddingValues(vertical=if(center)lyricViewportHeight/2 else 16.dp)){
+     itemsIndexed(list,key={i,line->"$i-${line.time}"}){i,line->
+      val dist=if(curIdx<0)0 else abs(i-curIdx)
+      val active=i==curIdx
+      // Ukuran/alpha/blur/geser beranimasi, tidak loncat saat baris berganti.
+      val scale by animateFloatAsState(if(active)1.03f else 1f,
+       tween(480,easing=FastOutSlowInEasing),label="lyricScale")
+      val alpha by animateFloatAsState(
+       when{active->1f;dist==1->.78f;dist==2->.58f;else->.44f},
+       tween(480,easing=FastOutSlowInEasing),label="lyricAlpha")
+      val blurDp by animateDpAsState(
+       if(blurOn&&!active&&dist>=1&&Build.VERSION.SDK_INT>=31)(minOf(dist,3)*2).dp else 0.dp,
+       tween(480,easing=FastOutSlowInEasing),label="lyricBlur")
+      // Warna karaoke sebaris putih: di baris aktif, kata yang sudah
+      // lewat putih tebal, kata yang sedang jalan menyapu putih
+      // kiri-ke-kanan, kata sesudahnya coklat dynamic tipis. Putih
+      // hanya sebaris aktif; pindah baris, baris lama balik coklat.
+      val shown=if(karaoke&&active&&line.words.isNotEmpty())
+       buildAnnotatedString{
+        line.words.forEachIndexed{wi,w->
+         val next=line.words.getOrNull(wi+1)?.time?:(w.time+600)
+         when{
+          pos>=next->withStyle(SpanStyle(color=Color.White,
+           fontWeight=FontWeight.ExtraBold)){append(w.text)}
+          pos in w.time until next->{
+           val prog=((pos-w.time).toFloat()/(next-w.time).coerceAtLeast(1))
+            .coerceIn(0f,1f)
+           val cut=(prog*w.text.length).toInt().coerceIn(0,w.text.length)
+           withStyle(SpanStyle(color=Color.White,
+            fontWeight=FontWeight.ExtraBold)){append(w.text.take(cut))}
+           withStyle(SpanStyle(color=accent,
+            fontWeight=FontWeight.Light)){append(w.text.drop(cut))}}
+          else->withStyle(SpanStyle(color=accent,
+           fontWeight=FontWeight.Light)){append(w.text)}}
+         if(w.spaceAfter&&wi<line.words.size-1)append(" ")}}
+       else buildAnnotatedString{append(line.text.ifBlank{"♪"})}
+      Text(shown,
+       color=if(active)Color.White else Color.White.copy(alpha=alpha),
+       fontWeight=if(active)FontWeight.ExtraBold else FontWeight.Medium,
+       fontSize=base,lineHeight=base*1.55f,
+       textAlign=when(prefs.getString("lirikRata","Tengah")){
+        "Kiri"->androidx.compose.ui.text.style.TextAlign.Start
+        "Kanan"->androidx.compose.ui.text.style.TextAlign.End
+        else->androidx.compose.ui.text.style.TextAlign.Center},
+       modifier=Modifier.fillMaxWidth().background(Color.Transparent)
+        .graphicsLayer{scaleX=scale;scaleY=scale}
+        .blur(blurDp)
+        .clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null,enabled=line.time>=0){actions.seek(line.time)}
+        .padding(horizontal=8.dp,vertical=13.dp))}}
+    // EM pojok bawah: diklik keluar panel setting lirik.
+    if(doc!!.source.isNotBlank())Text(
+     if(doc!!.source=="EMBEDDED")"EM" else doc!!.source,style=MaterialTheme.typography.labelSmall,lineHeight=11.sp,
+     fontWeight=FontWeight.ExtraBold,color=Color.White,
+     modifier=Modifier.align(Alignment.BottomEnd).padding(end=2.dp,bottom=2.dp)
+      .clip(ShapeTiny)
+      .background(Color.Black.copy(alpha=.28f))
+      .noRippleClick{showLyricSettings=true}
+      .padding(horizontal=5.dp,vertical=2.dp))}}
+  }
+ }
+ // Tanpa X: tutup lewat tarik turun, ketuk luar, atau tombol kembali.
+ // Padding isi +8dp menyelaraskan label/toggle/slider dengan judul di 20dp
+ // dari tepi sheet (sebelumnya judul 20dp, isi 12dp, selisih 8dp).
+ if(showLyricSettings)FloatSheet("Pengaturan",{showLyricSettings=false},maxH=430,showClose=false){
+  Column(Modifier.padding(horizontal=8.dp)){
+  PrefSlider(prefs,"lirikUkuranPx","Ukuran teks",17f,13f..26f,accent){
+   "${it.toInt()} sp"}
+  PrefSwitch(prefs,"lirikTengah","Baris aktif di tengah",true)
+  ValueChips(prefs,"lirikKetebalan",listOf("Biasa","Tebal","Sangat Tebal"),"Tebal",
+   label="Ketebalan font",rowMinHeight=58.dp)
+  PrefSwitch(prefs,"lirikBlur","Efek kabur",true)
+  PrefSwitch(prefs,"lirikKaraoke","Karaoke kata demi kata",true)
+  PrefSwitch(prefs,"lirikMini","Mini di pemutar",true)
+  ValueChips(prefs,"lirikRata",listOf("Kiri","Tengah","Kanan"),"Tengah",label="Perataan",rowMinHeight=58.dp)
+  PrefSwitch(prefs,"lirikSinkron","Sinkronisasi",true)
+  PrefSwitch(prefs,"lyricGlow","Efek cahaya",false)
+  }
+}
+}
+// ---------- Pengaturan: grup sim, tanpa judul seksi, nilai kanan ----------
+@OptIn(ExperimentalLayoutApi::class)
+@Composable fun ValueChips(prefs:SharedPreferences,key:String,options:List<String>,def:String,label:String="",rowMinHeight:Dp=0.dp){
+ var v by remember(key){mutableStateOf(prefs.getString(key,def)!!.let{
+  if(it in options)it else if(key=="gayaPemutar"&&it=="Piringan")"Lingkaran" else def})}
+ var open by remember{mutableStateOf(false)}
+ Row(Modifier.fillMaxWidth().heightIn(min=rowMinHeight).clip(ShapeControl).noRippleClick{open=true}
+  .padding(vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
+  Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
+  Box{
+   Row(verticalAlignment=Alignment.CenterVertically){
+    Text(v,style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold,
+     color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Icon(Icons.Outlined.KeyboardArrowDown,null,Modifier.size(17.dp),
+     tint=MaterialTheme.colorScheme.onSurfaceVariant)}
+   DropdownMenu(expanded=open,onDismissRequest={open=false},
+    modifier=Modifier.widthIn(min=190.dp)
+     .glassBg(prefs.getBoolean("materialPemburaman",true),ShapeControl,useHaze=false)){
+    options.forEach{opt->DropdownMenuItem(
+     text={Row(verticalAlignment=Alignment.CenterVertically){
+      Text(opt,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,
+       fontWeight=if(v==opt)FontWeight.SemiBold else FontWeight.Normal)
+      if(v==opt)Icon(Icons.Outlined.Check,null,Modifier.size(16.dp))}},
+     onClick={v=opt;prefs.edit().putString(key,opt).apply();open=false})}}}}}
+@Composable fun PrefSlider(prefs:SharedPreferences,key:String,label:String,def:Float,
+ range:ClosedFloatingPointRange<Float>,accent:Color,format:(Float)->String){
+ var v by remember(key){mutableFloatStateOf(prefs.getFloat(key,def))}
+ Row(Modifier.padding(top=10.dp)){Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
+  Text(format(v),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)}
+ Slider(v,{v=it;prefs.edit().putFloat(key,it).apply()},valueRange=range,
+  colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent))}
+@OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
+@Composable fun SettingsScreen(ctx:Context,prefs:SharedPreferences,settings:Settings,
+ onSettings:(Settings)->Unit,player:ExoPlayer,accent:Color,current:Song?,queue:List<Song>,
+ currentIndex:Int,actions:Actions,sleepEnd:Long,sleepEndOfTrack:Boolean,
+ section:String,onSection:(String)->Unit,onImported:()->Unit){
+ val snackbar=remember{SnackbarHostState()}
+ var sub by remember(section){mutableStateOf("")}
+ BackHandler(enabled=sub.isNotBlank()){sub=""}
+ Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.TopCenter){
+ LazyColumn(Modifier.widthIn(max=520.dp).fillMaxWidth().padding(horizontal=24.dp),
+  contentPadding=PaddingValues(top=0.dp,bottom=118.dp)){
+  item{
+   when{
+    section=="home"->{
+     val rows=listOf(
+      Triple("display",Icons.Outlined.Palette,when(settings.themeMode){"light"->"Terang";"system"->"Sistem";else->"Gelap"}),
+      Triple("lirik",Icons.Outlined.Lyrics,if(settings.lyricsOn)"Aktif" else "Mati"),
+      Triple("playback",Icons.Outlined.PlayCircle,""),
+      Triple("backup",Icons.Outlined.Backup,""))
+     val titles=mapOf(
+      "display" to "Tampilan","lirik" to "Lirik",
+      "playback" to "Pemutaran","backup" to "Backup & Pulihkan")
+     GroupCard{
+      rows.forEach{t->
+       Row(Modifier.fillMaxWidth().clip(ShapeControl).noRippleClick{onSection(t.first)}
+        .padding(horizontal=4.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically){
+        Icon(t.second,null,tint=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(24.dp))
+        Spacer(Modifier.width(16.dp))
+        Text(titles[t.first]?:t.first,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,
+         fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+        if(t.third.isNotBlank())Text(t.third,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold,
+         color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Outlined.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant,
+         modifier=Modifier.size(20.dp))}}}
+    }
+    section=="display"->{
+     Spacer(Modifier.height(4.dp))
+     GroupCard{
+      Spacer(Modifier.height(8.dp))
+      Row(Modifier.fillMaxWidth().clip(ShapePill)
+       .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
+       horizontalArrangement=Arrangement.spacedBy(4.dp)){
+       listOf("Sampul" to "cover","Sistem" to "system","Manual" to "manual").forEach{(label,id)->
+        val active=settings.accentSource==id
+        Box(Modifier.weight(1f).height(36.dp).clip(ShapePill)
+         .background(if(active)accent else Color.Transparent)
+         .noRippleClick{onSettings(settings.copy(accentSource=id,dynAccent=id=="cover"))},
+         contentAlignment=Alignment.Center){
+         Text(label,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold,
+          color=if(active)(if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)
+           else MaterialTheme.colorScheme.onSurfaceVariant)}}}
+      // Manual: color picker Material You, hasilnya seed skema dinamis.
+      // AnimatedVisibility expand/shrink: tinggi kartu bergerak bareng picker,
+      // picker ter-clip saat nutup, tidak nabrak Wallpaper di bawahnya.
+      AnimatedVisibility(visible=settings.accentSource=="manual",
+       enter=expandVertically(tween(180))+fadeIn(tween(150)),
+       exit=shrinkVertically(tween(180))+fadeOut(tween(120))){
+       MaterialYouPicker(settings.accentSeed){onSettings(settings.copy(accentSeed=it))}}
+      ValueChips(prefs,"wallpaperPemutar",listOf("Sampul","Dinamis","Polos"),"Sampul",label="Wallpaper")
+      SettingSwitch("Material Pemburaman",settings.materialBlur){onSettings(settings.copy(materialBlur=it))}
+      Row(Modifier.padding(top=10.dp)){
+       Text("Ukuran tampilan",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
+       Text("${"%.1f".format(settings.fontScale).replace('.',',')}×",
+        style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}
+      Slider(settings.fontScale,{onSettings(settings.copy(fontScale=it))},
+       valueRange=0.8f..1.4f,steps=5,
+       colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent))}
+     Spacer(Modifier.height(16.dp))
+     BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+      listOf("Sistem" to "system","Terang" to "light","Gelap" to "dark").forEach{(label,id)->
+       val active=settings.themeMode==id
+       Column(Modifier.weight(1f).clip(ShapeControl)
+        .background(MaterialTheme.colorScheme.surface)
+        .border(if(active)2.dp else 1.dp,if(active)accent else MaterialTheme.colorScheme.outline,ShapeControl)
+        .noRippleClick{onSettings(settings.copy(themeMode=id))}.padding(8.dp),
+        horizontalAlignment=Alignment.CenterHorizontally){
+        Row(Modifier.fillMaxWidth().height(32.dp).clip(ShapeSmall)){
+         Box(Modifier.weight(1f).fillMaxHeight().background(if(id=="dark")Color(0xFF171A21) else Color(0xFFF4F5F7)))
+         Box(Modifier.weight(1f).fillMaxHeight().background(when(id){"light"->Color(0xFFE9EBF0);"system"->Color(0xFF171A21);else->Color(0xFF262B37)}))}}}}}
+     SetSection("Pemutar");GroupCard{
+      ValueChips(prefs,"gayaPemutar",listOf("Bawaan","Lingkaran"),"Bawaan",label="Gaya Pemutar")
+      PrefSwitch(prefs,"spin","Sampul berputar saat memutar",true)
+      SettingSwitch("Pertahankan Layar Tetap Aktif",settings.keepScreen){
+       onSettings(settings.copy(keepScreen=it))}
+      Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+       Text("Pemutar Mini",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
+       Text(if(settings.miniClassic)"Klasik" else "Kapsul",style=MaterialTheme.typography.bodyMedium,
+        color=MaterialTheme.colorScheme.onSurfaceVariant)}
+      SegmentedRow(listOf("Kapsul","Klasik"),if(settings.miniClassic)"Klasik" else "Kapsul"){
+       onSettings(settings.copy(miniClassic=it=="Klasik"))}
+      SettingSwitch("Mode Imersi",settings.immersion){onSettings(settings.copy(immersion=it))}
+      SettingSwitch("Gestur",settings.gestures){onSettings(settings.copy(gestures=it))}
+      PrefSwitch(prefs,"gesturGeserHalaman","Geser samping",true)
+      PrefSwitch(prefs,"gesturNaikAntrean","Geser naik: antrean",true)
+      PrefSwitch(prefs,"gesturKetukDua","Ketuk dua kali: putar/jeda",true)
+      ValueChips(prefs,"gesturSensitivitas",listOf("Rendah","Sedang","Tinggi"),"Sedang",label="Sensitivitas gestur")}}
+    section=="lirik"->{
+     Spacer(Modifier.height(4.dp));GroupCard{
+      SettingSwitch("Aktif",settings.lyricsOn){onSettings(settings.copy(lyricsOn=it))}
+      PrefSlider(prefs,"lirikUkuranPx","Ukuran teks",17f,13f..26f,accent){
+       "${it.toInt()} sp"}
+      PrefSwitch(prefs,"lirikTengah","Baris aktif di tengah",true)
+      ValueChips(prefs,"lirikKetebalan",listOf("Biasa","Tebal","Sangat Tebal"),"Tebal",
+       label="Ketebalan font")
+      PrefSwitch(prefs,"lirikBlur","Efek kabur",true)
+      PrefSwitch(prefs,"lirikKaraoke","Karaoke kata demi kata",true)
+      PrefSwitch(prefs,"lirikMini","Mini di pemutar",true)
+      ValueChips(prefs,"lirikRata",listOf("Kiri","Tengah","Kanan"),"Tengah",label="Perataan")
+      PrefSwitch(prefs,"lirikSinkron","Sinkronisasi",true)
+      PrefSwitch(prefs,"lyricGlow","Efek cahaya",false)
+      }
+     SetSection("Mengambang");GroupCard{
+      SettingSwitch("Desktop",settings.lyricDesktop){
+       onSettings(settings.copy(lyricDesktop=it))
+       if(it){if(Build.VERSION.SDK_INT>=23&&!android.provider.Settings.canDrawOverlays(ctx))
+         try{ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+          Uri.parse("package:"+ctx.packageName)))}catch(e:Exception){}
+        try{ctx.startService(Intent(ctx,PlaybackService::class.java))}catch(e:Exception){}}}
+      PrefSwitch(prefs,"lyricNotif","Panel notifikasi",true)
+      var statusOn by remember{mutableStateOf(prefs.getBoolean("lyricStatus",false))}
+      SettingSwitch("Status bar",statusOn){
+       statusOn=it;prefs.edit().putBoolean("lyricStatus",it).apply()
+       if(it){if(Build.VERSION.SDK_INT>=23&&!android.provider.Settings.canDrawOverlays(ctx))
+         try{ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+          Uri.parse("package:"+ctx.packageName)))}catch(e:Exception){}
+        try{ctx.startService(Intent(ctx,PlaybackService::class.java))}catch(e:Exception){}}}}}
+    section=="playback"->{
+     Spacer(Modifier.height(4.dp));GroupCard{
+     SettingSwitch("Pemutaran Otomatis",settings.autoplay){onSettings(settings.copy(autoplay=it))}
+     PrefSwitch(prefs,"bukaPemutarMulai","Buka layar putar saat mulai",false)
+     Row(Modifier.fillMaxWidth().padding(vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
+      Text("Mode Ulang",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
+      listOf(0 to "Mati",2 to "Semua",1 to "Satu").forEach{(id,label)->
+       Text(label,Modifier.clip(ShapePill)
+        .background(if(settings.repeat==id)accent else MaterialTheme.colorScheme.surfaceContainer)
+        .noRippleClick{onSettings(settings.copy(repeat=id))}
+        .padding(horizontal=12.dp,vertical=7.dp),style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold,
+        color=if(settings.repeat==id)Color(0xFF171310) else MaterialTheme.colorScheme.onSurfaceVariant)
+       Spacer(Modifier.width(6.dp))}}
+     SettingSwitch("Acak",settings.shuffle){onSettings(settings.copy(shuffle=it))}}
+     SetSection("Timer Tidur");GroupCard{
+     ValueChips(prefs,"timerBawaan",
+      listOf("Mati","15 menit","30 menit","45 menit","60 menit","90 menit"),"Mati",label="Bawaan")
+     MenuRow(Icons.Outlined.PlayArrow,"Mulai sekarang",accent){
+      val m=(prefs.getString("timerBawaan","Mati")!!).filter{it.isDigit()}.toIntOrNull()?:0
+      actions.setSleep(if(m>0&&prefs.getBoolean("timerTungguLagu",false))-1 else m)}
+     PrefSwitch(prefs,"timerTungguLagu","Tunggu lagu selesai",false)}
+     SetSection("Notifikasi");GroupCard{
+     Row(Modifier.padding(vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
+      Column(Modifier.weight(1f)){
+       Text("Notifikasi pemutaran",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
+       Text("Notifikasi & layar kunci",style=MaterialTheme.typography.bodyMedium,
+        color=MaterialTheme.colorScheme.onSurfaceVariant)}
+      if(Build.VERSION.SDK_INT>=33){
+       val notifPerm=rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()){}
+       Text("Izinkan",Modifier.clip(ShapePill)
+        .background(accent).noRippleClick{notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)}
+        .padding(horizontal=16.dp,vertical=9.dp),fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.bodyMedium,
+        color=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)}}
+     PrefSwitch(prefs,"notifLyricBtn","Tombol lirik di notifikasi",true)
+     PrefSwitch(prefs,"notifCloseBtn","Tombol tutup (X) di notifikasi",true)}}
+    section=="backup"->{
+     Spacer(Modifier.height(4.dp))
+     BackupSection(ctx,prefs,settings,onSettings,onImported,snackbar)
+     SetSection("Cache Sampul")
+     CacheSection(prefs,snackbar,actions)}
+    else->GroupCard{Text("—")}
+   }
+   Spacer(Modifier.height(24.dp))
+  }
+ }
+ SnackbarHost(snackbar,Modifier.align(Alignment.BottomCenter).padding(bottom=96.dp)){data->
+   Snackbar(data,containerColor=MaterialTheme.colorScheme.surfaceContainer,contentColor=MaterialTheme.colorScheme.onSurface,shape=ShapeControl)}
+ }
+}
+
+// ---------- Backup v2: lengkap, portabel, atomik (temuan 7) ----------
+// Identitas lagu portabel: path + judul/artis/durasi, bukan ID MediaStore
+// yang berubah saat pindah HP/rescan. Impor format lama (ids) tetap dibaca.
+fun songRefJson(sg:Song)=JSONObject().put("path",sg.path).put("title",sg.title)
+ .put("artist",sg.artist).put("album",sg.album).put("duration",sg.duration)
+fun matchSongRef(o:JSONObject,songs:List<Song>):Song?{
+ val path=o.optString("path");val title=o.optString("title")
+ val artist=o.optString("artist");val dur=o.optLong("duration",-1)
+ if(path.isNotBlank())songs.firstOrNull{it.path==path}?.let{return it}
+ val byName=songs.filter{it.title.equals(title,true)&&it.artist.equals(artist,true)}
+ if(byName.size==1)return byName[0]
+ if(dur>0)byName.firstOrNull{kotlin.math.abs(it.duration-dur)<2000}?.let{return it}
+ val fileName=path.substringAfterLast('/')
+ if(fileName.isNotBlank())songs.filter{File(it.path).name.equals(fileName,true)}
+  .let{if(it.size==1)return it[0]
+   if(dur>0)it.firstOrNull{sg->kotlin.math.abs(sg.duration-dur)<2000}?.let{sg->return sg}}
+ return byName.firstOrNull()}
+fun settingsToJson(s:Settings):JSONObject{
+ val o=JSONObject()
+ o.put("themeMode",s.themeMode).put("dynAccent",s.dynAccent).put("accentSource",s.accentSource)
+  .put("accentName",s.accentName).put("accentSeed",s.accentSeed).put("materialBlur",s.materialBlur)
+  .put("showCover",s.showCover).put("showFileName",s.showFileName)
+  .put("showNext",s.showNext).put("gestures",s.gestures).put("gridCols",s.gridCols)
+  .put("sort",s.sort).put("minDurSec",s.minDurSec).put("lang",s.lang)
+  .put("eqOn",s.eqOn).put("autoEqOn",s.autoEqOn).put("eqBands",s.eqBands).put("eqGains",JSONArray(s.eqGains.map{it.toDouble()}))
+  .put("presetName",s.presetName).put("preamp",s.preamp.toDouble()).put("bass",s.bass.toDouble())
+  .put("virt",s.virt.toDouble()).put("reverbPreset",s.reverbPreset)
+  .put("loudnessDb",s.loudnessDb.toDouble()).put("limiter",s.limiter).put("bitPerfect",s.bitPerfect)
+  .put("automix",s.automix).put("crossfadeSec",s.crossfadeSec.toDouble()).put("gapless",s.gapless)
+  .put("fade",s.fade).put("autoplay",s.autoplay).put("repeat",s.repeat).put("shuffle",s.shuffle)
+  .put("fontScale",s.fontScale.toDouble()).put("lyricsOn",s.lyricsOn).put("keepScreen",s.keepScreen)
+  .put("albumSort",s.albumSort).put("artistSort",s.artistSort).put("miniClassic",s.miniClassic)
+  .put("convMix",s.convMix.toDouble()).put("convName",s.convName).put("replayGain",s.replayGain)
+  .put("rgMode",s.rgMode).put("immersion",s.immersion).put("dlna",s.dlna)
+  .put("lyricDesktop",s.lyricDesktop).put("auroraQuality",s.auroraQuality)
+  .put("compressor",s.compressor).put("reverbV3",s.reverbV3).put("eqSystem",s.eqSystem)
+  .put("dspSpeed",s.dspSpeed.toDouble()).put("usbExclusive",s.usbExclusive)
+  .put("dacControl",s.dacControl).put("revSize",s.revSize.toDouble()).put("revTime",s.revTime.toDouble())
+  .put("scanMedia",s.scanMedia).put("waveOn",s.waveOn).put("rustDsp",s.rustDsp).put("garamEngine",s.garamEngine)
+ return o}
+fun settingsFromJson(so:JSONObject,base:Settings):Settings{
+ val bands=so.optInt("eqBands",base.eqBands).let{if(it in listOf(10,15,31))it else 10}
+ val gainsArr=so.optJSONArray("eqGains")
+ val gains=if(gainsArr!=null)(0 until gainsArr.length()).map{gainsArr.optDouble(it,0.0).toFloat()}
+  else base.eqGains
+ fun d(k:String,v:Float)=so.optDouble(k,v.toDouble()).toFloat()
+ // Backup lama tanpa autoEqOn: preset perangkat = AutoEQ hidup.
+ val autoImported=if(so.has("autoEqOn"))so.optBoolean("autoEqOn",base.autoEqOn)
+  else so.optString("presetName",base.presetName) in devicePresetNames
+ return base.copy(
+  themeMode=so.optString("themeMode",base.themeMode),dynAccent=so.optBoolean("dynAccent",base.dynAccent),
+  accentSource=so.optString("accentSource","").takeIf{it=="cover"||it=="system"||it=="manual"}
+   ?:if(so.has("dynAccent"))(if(so.optBoolean("dynAccent",true))"cover" else "manual") else base.accentSource,
+  accentName=so.optString("accentName",base.accentName),
+  accentSeed=so.optInt("accentSeed",
+   (accentChoices.firstOrNull{it.first==so.optString("accentName",base.accentName)}?.second
+    ?:Color(base.accentSeed)).toArgb()),
+  materialBlur=so.optBoolean("materialBlur",base.materialBlur),showCover=so.optBoolean("showCover",base.showCover),
+  showFileName=so.optBoolean("showFileName",base.showFileName),showNext=so.optBoolean("showNext",base.showNext),
+  gestures=so.optBoolean("gestures",base.gestures),gridCols=so.optInt("gridCols",base.gridCols).coerceIn(2,4),
+  sort=so.optString("sort",base.sort),minDurSec=so.optInt("minDurSec",base.minDurSec),
+  lang=so.optString("lang",base.lang),eqOn=if(autoImported)false else so.optBoolean("eqOn",base.eqOn),autoEqOn=autoImported,eqBands=bands,
+  eqGains=resample(gains,bands),presetName=so.optString("presetName",base.presetName),
+  preamp=d("preamp",base.preamp),bass=d("bass",base.bass),virt=d("virt",base.virt),
+  reverbPreset=so.optInt("reverbPreset",base.reverbPreset),loudnessDb=d("loudnessDb",base.loudnessDb),
+  limiter=so.optBoolean("limiter",base.limiter),bitPerfect=so.optBoolean("bitPerfect",base.bitPerfect),
+  automix=so.optBoolean("automix",base.automix),
+  crossfadeSec=d("crossfadeSec",base.crossfadeSec).coerceIn(2f,12f),
+  gapless=so.optBoolean("gapless",base.gapless),fade=so.optBoolean("fade",base.fade),
+  autoplay=so.optBoolean("autoplay",base.autoplay),
+  repeat=so.optInt("repeat",base.repeat).takeIf{it in listOf(0,1,2)}?:0,
+  shuffle=so.optBoolean("shuffle",base.shuffle),fontScale=d("fontScale",base.fontScale).coerceIn(0.7f,1.6f),
+  lyricsOn=so.optBoolean("lyricsOn",base.lyricsOn),keepScreen=so.optBoolean("keepScreen",base.keepScreen),
+  albumSort=so.optString("albumSort",base.albumSort),artistSort=so.optString("artistSort",base.artistSort),
+  miniClassic=so.optBoolean("miniClassic",base.miniClassic),convMix=d("convMix",base.convMix),
+  convName=so.optString("convName",base.convName),replayGain=so.optBoolean("replayGain",base.replayGain),
+  rgMode=so.optString("rgMode",base.rgMode).let{if(it=="album")it else "track"},
+  immersion=so.optBoolean("immersion",base.immersion),dlna=so.optBoolean("dlna",base.dlna),
+  lyricDesktop=so.optBoolean("lyricDesktop",base.lyricDesktop),
+  auroraQuality=so.optString("auroraQuality",base.auroraQuality),
+  compressor=so.optBoolean("compressor",base.compressor),reverbV3=so.optBoolean("reverbV3",base.reverbV3),
+  eqSystem=so.optBoolean("eqSystem",base.eqSystem),dspSpeed=d("dspSpeed",base.dspSpeed),
+  usbExclusive=so.optBoolean("usbExclusive",base.usbExclusive),dacControl=so.optBoolean("dacControl",base.dacControl),
+  revSize=d("revSize",base.revSize),revTime=d("revTime",base.revTime),
+  scanMedia=so.optBoolean("scanMedia",base.scanMedia),waveOn=so.optBoolean("waveOn",base.waveOn),
+  rustDsp=so.optBoolean("rustDsp",base.rustDsp)&&!so.optBoolean("garamEngine",base.garamEngine),garamEngine=so.optBoolean("garamEngine",base.garamEngine))}
+@Composable fun BackupSection(ctx:Context,prefs:SharedPreferences,settings:Settings,
+ onSettings:(Settings)->Unit,onImported:()->Unit,snackbar:SnackbarHostState){
+ val scope=rememberCoroutineScope()
+ var last by remember{mutableStateOf(prefs.getString("backupTerakhir","Belum pernah")!!)}
+ val exportLauncher=rememberLauncherForActivityResult(
+  ActivityResultContracts.CreateDocument("application/json")){uri->
+  if(uri!=null)scope.launch{
+   val ok=withContext(Dispatchers.IO){try{
+    val songs=loadSongs(ctx);val byId=songs.associateBy{it.id.toString()}
+    val root=JSONObject();root.put("app","mplayer").put("version",2)
+    root.put("settings",settingsToJson(settings))
+    run{
+     val pa=JSONArray();loadPlaylists(prefs).forEach{pl->
+      val ids=JSONArray();val refs=JSONArray()
+      pl.ids.forEach{id->ids.put(id);byId[id]?.let{refs.put(songRefJson(it))}}
+      pa.put(JSONObject().put("name",pl.name).put("ids",ids).put("songs",refs))}
+     root.put("playlists",pa)}
+    val hiddenIds=prefs.getStringSet("hidden",emptySet())!!.toList()
+    root.put("hidden",JSONArray(hiddenIds))
+    root.put("hiddenSongs",JSONArray().apply{hiddenIds.forEach{id->byId[id]?.let{put(songRefJson(it))}}})
+    root.put("customFolders",JSONArray(prefs.getStringSet("customFolders",emptySet())!!.toList()))
+    root.put("blockedFolders",JSONArray(prefs.getStringSet("blockedFolders",emptySet())!!.toList()))
+    // Play count & override tag ikut, dengan identitas portabel.
+    val pc=try{JSONObject(prefs.getString("playCounts","{}"))}catch(e:Exception){JSONObject()}
+    root.put("playCounts",JSONArray().apply{pc.keys().forEach{id->
+     byId[id]?.let{put(songRefJson(it).put("count",pc.optInt(id,0)))}}})
+    val ov=try{JSONObject(prefs.getString("tagOverrides","{}"))}catch(e:Exception){JSONObject()}
+    root.put("tagOverrides",JSONArray().apply{ov.keys().forEach{id->
+     val sg=byId[id];val o=ov.optJSONObject(id)
+     if(sg!=null&&o!=null)put(songRefJson(sg).put("override",o))}})
+    ctx.contentResolver.openOutputStream(uri)?.use{it.write(root.toString(2).toByteArray())}!=null
+   }catch(e:Exception){false}}
+   if(ok){last=java.text.SimpleDateFormat("dd MMM yyyy HH:mm",java.util.Locale("id"))
+     .format(java.util.Date());prefs.edit().putString("backupTerakhir",last).apply()}
+   snackbar.showSnackbar(if(ok)"Backup diekspor" else "Ekspor gagal")}}
+ val importLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+  if(uri!=null)scope.launch{
+   var imported:Settings?=null
+   val ok=withContext(Dispatchers.IO){try{
+    val text=ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
+     ?:return@withContext false
+    // Atomik: parse & validasi SEMUA dulu, baru terapkan sekali.
+    // Gagal di tengah = tidak ada yang berubah.
+    val root=JSONObject(text)
+    if(root.optString("app")!="mplayer")return@withContext false
+    val version=root.optInt("version",0)
+    if(version<1||version>2)return@withContext false
+    val songs=loadSongs(ctx);val validIds=songs.map{it.id.toString()}.toSet()
+    val newSettings=root.optJSONObject("settings")?.let{settingsFromJson(it,settings)}
+    var newPlaylists:List<Playlist>?=null
+    root.optJSONArray("playlists")?.let{pa->
+     newPlaylists=(0 until pa.length()).map{i->val o=pa.getJSONObject(i)
+      val refs=o.optJSONArray("songs");val ids=o.optJSONArray("ids")
+      val resolved=mutableListOf<String>()
+      if(refs!=null&&refs.length()>0){
+       for(j in 0 until refs.length())
+        matchSongRef(refs.getJSONObject(j),songs)?.let{resolved+=it.id.toString()}
+      }else if(ids!=null){
+       // Format lama: ID mentah, hanya yang masih ada di pustaka ini.
+       for(j in 0 until ids.length())ids.optString(j).takeIf{it in validIds}?.let{resolved+=it}}
+      Playlist(o.getString("name"),resolved.distinct())}}
+    var newHidden:Set<String>?=null
+    val hiddenRefs=root.optJSONArray("hiddenSongs")
+    if(hiddenRefs!=null&&hiddenRefs.length()>0){
+     newHidden=(0 until hiddenRefs.length()).mapNotNull{
+      matchSongRef(hiddenRefs.getJSONObject(it),songs)?.id?.toString()}.toSet()
+    }else root.optJSONArray("hidden")?.let{ha->
+     newHidden=(0 until ha.length()).map{ha.getString(it)}.filter{it in validIds}.toSet()}
+    fun strSet(key:String):Set<String>?=root.optJSONArray(key)?.let{a->
+     (0 until a.length()).map{a.getString(it)}.toSet()}
+    val newCustom=strSet("customFolders");val newBlocked=strSet("blockedFolders")
+    var newPlayCounts:String?=null
+    root.optJSONArray("playCounts")?.let{arr->
+     val pc=JSONObject()
+     for(i in 0 until arr.length()){val o=arr.getJSONObject(i)
+      matchSongRef(o,songs)?.let{pc.put(it.id.toString(),o.optInt("count",0))}}
+     newPlayCounts=pc.toString()}
+    var newOverrides:String?=null
+    root.optJSONArray("tagOverrides")?.let{arr->
+     val ov=JSONObject()
+     for(i in 0 until arr.length()){val o=arr.getJSONObject(i)
+      val sg=matchSongRef(o,songs);val ovr=o.optJSONObject("override")
+      if(sg!=null&&ovr!=null)ov.put(sg.id.toString(),ovr)}
+     newOverrides=ov.toString()}
+    // Semua lolos parse: terapkan.
+    val ed=prefs.edit()
+    newHidden?.let{ed.putStringSet("hidden",it)}
+    newCustom?.let{ed.putStringSet("customFolders",it)}
+    newBlocked?.let{ed.putStringSet("blockedFolders",it)}
+    newPlayCounts?.let{ed.putString("playCounts",it)}
+    newOverrides?.let{ed.putString("tagOverrides",it)}
+    ed.apply()
+    newPlaylists?.let{storePlaylists(prefs,it)}
+    imported=newSettings
+    true}catch(e:Exception){false}}
+   if(ok){imported?.let{onSettings(it)};onImported()
+    snackbar.showSnackbar("Backup diimpor")}
+   else snackbar.showSnackbar("Impor gagal: berkas bukan backup Mplayer")}}
+ GroupCard{
+  MenuRow(Icons.Outlined.Backup,"Cadangkan"){exportLauncher.launch("mplayer-backup.json")}
+  MenuRow(Icons.Outlined.Restore,"Pulihkan"){
+   importLauncher.launch(arrayOf("application/json","*/*"))}
+  Row(Modifier.padding(vertical=10.dp)){
+   Text("Terakhir",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+   Text(last,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+}
+@Composable fun CacheSection(prefs:SharedPreferences,snackbar:SnackbarHostState,actions:Actions){
+ val scope=rememberCoroutineScope()
+ var tick by remember{mutableIntStateOf(0)}
+ GroupCard{
+  Row(Modifier.padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
+   Icon(Icons.Outlined.Storage,null,tint=Color(0xFF2FBF9B));Spacer(Modifier.width(14.dp))
+   Text("Ukuran",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+   key(tick){Text("${CoverCache.map.size} sampul",
+    color=MaterialTheme.colorScheme.onSurfaceVariant,fontWeight=FontWeight.SemiBold)}}
+  MenuRow(Icons.Outlined.DeleteSweep,"Bersihkan"){
+   CoverCache.clear();tick++;scope.launch{snackbar.showSnackbar("Cache sampul dibersihkan")}}
+  MenuRow(Icons.Outlined.Refresh,"Bangun ulang"){
+   CoverCache.clear();tick++;actions.rescan()}}
+}
+// ---------- Mesin Aurora: Transisi, Efek, engine, Paket Audiofil ----------
+@Composable fun FoldCard(title:String,summary:String,open:Boolean,enabled:Boolean=true,
+ onToggle:()->Unit,content:@Composable ColumnScope.()->Unit){
+ Column{
+  HorizontalDivider(color=MaterialTheme.colorScheme.outline.copy(alpha=.5f))
+  Row(Modifier.fillMaxWidth().noRippleClick(enabled=enabled){onToggle()}.padding(vertical=11.dp),
+   verticalAlignment=Alignment.CenterVertically){
+   Text(title,Modifier.weight(1f),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium,
+    color=if(enabled)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+   Text(summary,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,
+    color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+   }
+  if(open){content();Spacer(Modifier.height(10.dp))}}}
+@OptIn(ExperimentalLayoutApi::class)
+@Composable fun Aurora(ctx:Context,prefs:SharedPreferences,settings:Settings,
+ onSettings:(Settings)->Unit,player:ExoPlayer,accent:Color,current:Song?,
+ queue:List<Song>,currentIndex:Int){
+ val locked=settings.bitPerfect
+ val dspOn=!locked
+ var openFlow by remember{mutableStateOf(false)}
+ var openEq by remember{mutableStateOf(false)}
+ var openMix by remember{mutableStateOf(false)}
+ var openBand by remember{mutableStateOf(false)}
+ var openDevice by remember{mutableStateOf(false)}
+ var openConv by remember{mutableStateOf(false)}
+ var openReverb by remember{mutableStateOf(false)}
+ var openRack by remember{mutableStateOf(false)}
+ var devQuery by remember{mutableStateOf("")}
+ val stages=listOf(settings.replayGain,settings.eqOn||settings.autoEqOn,settings.convName.isNotBlank(),
+  settings.reverbPreset>=0,settings.limiter)
+ var openRg by remember{mutableStateOf(false)}
+ var signalTick by remember{mutableIntStateOf(0)}
+ LaunchedEffect(openFlow,current?.id){
+  while(openFlow){signalTick++;delay(1000)}
+ }
+ val fmt=remember(signalTick,current?.id){audioFormatOf(player)}
+ val srcRate=fmt?.sampleRate?.takeIf{it>0}
+ val srcRateText=if(srcRate==null)"—" else "%,d Hz".format(srcRate).replace(',', '.')
+ val codecText=(fmt?.codecs?.substringBefore('.')?.uppercase()
+  ?:fmt?.sampleMimeType?.substringAfter('/')?.uppercase()
+  ?:current?.let{extOf(it).uppercase()}?:"—")
+ val chanText=when(fmt?.channelCount){1->"Mono";2->"Stereo";null->"—";else->"${fmt.channelCount} kanal"}
+ val brText=when{
+  fmt!=null&&fmt.bitrate>0->"${fmt.bitrate/1000} kbps"
+  current!=null&&bitrateKbps(current)>0->"±${bitrateKbps(current)} kbps"
+  else->"—"}
+ val rgDb=ReplayGainState.chosenDb(settings.rgMode)
+ val rgFactor=ReplayGainState.factor(settings.replayGain,locked,settings.rgMode)
+ val dspAktif=if(Garam.active)listOfNotNull(
+  if(settings.replayGain&&rgDb!=null)"ReplayGain" else null,
+  if(settings.autoEqOn)"AutoEQ ${settings.presetName}" else if(settings.eqOn)"EQ manual" else null,
+  if(settings.bass>0f)"Bass trim" else null,
+  if(settings.virt>0f)"Stereo width" else null,
+  if(settings.loudnessDb>0f)"Keras suara (makeup)" else null,
+  if(settings.reverbPreset>=0)"Hall convolver IR" else null,
+  if(settings.compressor)"Compressor" else null,
+  if(settings.limiter)"Limiter" else null)
+ else listOfNotNull(
+  if(settings.replayGain&&rgDb!=null)"ReplayGain" else null,
+  if(settings.autoEqOn)"AutoEQ ${settings.presetName}" else if(settings.eqOn)"EQ manual" else null,
+  if(settings.rustDsp&&(settings.eqOn||settings.autoEqOn))"DSP Rust sisipan" else null,
+  if(settings.bass>0f)"Bass" else null,
+  if(settings.virt>0f)"Virtualizer" else null,
+  if(settings.loudnessDb>0f)"Keras suara" else null,
+  if(settings.convName.isNotBlank())"Preset ruang" else null,
+  if(settings.reverbPreset>=0)"Reverb" else null,
+  if(settings.limiter)"Pembatas puncak" else null,
+  if(settings.automix)"Automix" else null)
+ GroupCard{
+   Text("Efek",Modifier.padding(top=10.dp,bottom=2.dp),style=MaterialTheme.typography.titleSmall,
+    fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   SettingSwitch("Equalizer manual",settings.eqOn,dspOn){
+    onSettings(settings.copy(eqOn=it,autoEqOn=if(it)false else settings.autoEqOn))}
+   SettingSwitch("AutoEQ (preset perangkat)",settings.autoEqOn,dspOn){
+    onSettings(settings.copy(autoEqOn=it,eqOn=if(it)false else settings.eqOn))}
+   Text(when{
+     locked->"Bit-perfect: EQ dilewati."
+     settings.autoEqOn->"AutoEQ hidup: ${settings.presetName}."
+     settings.eqOn->"EQ manual hidup."
+     else->"Saling eksklusif otomatis."},
+    style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   SettingSwitch("Mesin DSP Rust (EQ parametrik)",settings.rustDsp,dspOn&&RustDsp.available){
+    onSettings(settings.copy(rustDsp=it,garamEngine=if(it)false else settings.garamEngine))}
+   Text(if(RustDsp.available)
+    "EQ parametrik Rust di ExoPlayer."
+    else "Tidak tersedia di perangkat ini.",
+    style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   SettingSwitch("Engine Garam (Rust)",settings.garamEngine,Garam.available){
+    onSettings(settings.copy(garamEngine=it,rustDsp=if(it)false else settings.rustDsp))}
+   Text(when{
+     !Garam.available->"Tidak tersedia di perangkat ini."
+     Garam.active&&locked->"Aktif bit-perfect: ${Garam.streamInfo}."
+     Garam.active->"Aktif: ${Garam.streamInfo}."
+     settings.garamEngine&&Garam.lastError.isNotBlank()->"Gagal: ${Garam.lastError}."
+     else->"Decode + DSP Rust mandiri (AAudio)."},
+    style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   if(Garam.active&&Garam.gainInfo.isNotBlank())Text("Gain: ${Garam.gainInfo}",
+    style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   Row(verticalAlignment=Alignment.CenterVertically){Text("Bass",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("${settings.bass.toInt()}",fontWeight=FontWeight.Bold,color=accent)}
+   Slider(settings.bass,{onSettings(settings.copy(bass=it))},valueRange=0f..100f,enabled=dspOn,colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent))
+   Row(verticalAlignment=Alignment.CenterVertically){Text("Virtualizer",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("${settings.virt.toInt()}",fontWeight=FontWeight.Bold,color=accent)}
+   Slider(settings.virt,{onSettings(settings.copy(virt=it))},valueRange=0f..100f,enabled=dspOn,colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent))
+   Row(verticalAlignment=Alignment.CenterVertically){Text("Keras suara",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("${signedDb(settings.loudnessDb)} dB",fontWeight=FontWeight.Bold,color=accent)}
+   Slider(settings.loudnessDb,{onSettings(settings.copy(loudnessDb=it))},valueRange=0f..10f,steps=19,enabled=dspOn,colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent))
+   if(settings.garamEngine)Text("Bass trim · Virtualizer lebar · Hall convolver",
+    style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   Text("Suasana Hall",fontWeight=FontWeight.SemiBold)
+   val hall=when(settings.reverbPreset){
+    PresetReverb.PRESET_SMALLROOM.toInt()->"Kecil"
+    PresetReverb.PRESET_MEDIUMHALL.toInt()->"Sedang"
+    PresetReverb.PRESET_LARGEHALL.toInt()->"Besar";else->"Mati"}
+   SegmentedRow(listOf("Mati","Kecil","Sedang","Besar"),hall,dspOn){
+    onSettings(settings.copy(reverbPreset=when(it){
+     "Kecil"->PresetReverb.PRESET_SMALLROOM.toInt()
+     "Sedang"->PresetReverb.PRESET_MEDIUMHALL.toInt()
+     "Besar"->PresetReverb.PRESET_LARGEHALL.toInt();else->-1}))}
+   Row(Modifier.fillMaxWidth().padding(vertical=8.dp),
+    horizontalArrangement=Arrangement.spacedBy(6.dp)){
+    SimChip(selected=settings.compressor,enabled=dspOn,modifier=Modifier.weight(1f),
+     onClick={val v=!settings.compressor
+      onSettings(settings.copy(compressor=v,limiter=v))},
+     label={Text("Pembatas puncak",style=MaterialTheme.typography.labelMedium,maxLines=1)})
+    SimChip(selected=settings.reverbV3,enabled=dspOn,modifier=Modifier.weight(1f),
+     onClick={val v=!settings.reverbV3
+      onSettings(settings.copy(reverbV3=v,
+       reverbPreset=if(v)PresetReverb.PRESET_MEDIUMROOM.toInt() else -1))},
+     label={Text("Ruang Sedang",style=MaterialTheme.typography.labelMedium,maxLines=1)})
+    SimChip(selected=settings.eqSystem,enabled=dspOn,modifier=Modifier.weight(1f),
+     onClick={val v=!settings.eqSystem
+      onSettings(settings.copy(eqSystem=v))
+      if(v)try{ctx.startActivity(Intent(android.media.audiofx.AudioEffect
+       .ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
+       .putExtra(android.media.audiofx.AudioEffect.EXTRA_AUDIO_SESSION,player.audioSessionId)
+       .putExtra(android.media.audiofx.AudioEffect.EXTRA_PACKAGE_NAME,ctx.packageName))}
+       catch(e:Exception){}},
+     label={Text("EQ Sistem",style=MaterialTheme.typography.labelMedium,maxLines=1)})}
+   Text("Kecepatan putar ${"%.2f".format(settings.dspSpeed).replace('.',',')}×",
+    fontWeight=FontWeight.SemiBold)
+   Slider(settings.dspSpeed,{onSettings(settings.copy(dspSpeed=it))},
+    valueRange=0.25f..4f,steps=74,enabled=dspOn,
+    colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent))
+  Spacer(Modifier.height(8.dp))
+  // Alur sinyal (terlipat)
+  FoldCard("Jalur Sinyal",if(locked)"DSP dilewati" else "$codecText · $srcRateText",openFlow,true,{openFlow=!openFlow}){
+   Row(Modifier.fillMaxWidth().padding(bottom=12.dp),verticalAlignment=Alignment.CenterVertically){
+    listOf(Triple("Sumber",srcRateText,true),
+     Triple("Automix",if(Garam.active)"tidak di Garam" else if(locked)"dilewati" else if(settings.automix)"aktif" else "mati",!locked&&!Garam.active),
+     Triple("Efek",if(locked)"dilewati" else "aktif",!locked),
+     Triple("Keluaran","perangkat",true))
+     .forEachIndexed{i,(name,sub,on)->
+      if(i>0)Text("→",Modifier.padding(horizontal=3.dp),
+       color=MaterialTheme.colorScheme.onSurfaceVariant,fontWeight=FontWeight.Bold)
+      Column(Modifier.weight(1f).clip(ShapeControl)
+       .background(if(on)accent.copy(alpha=.16f) else MaterialTheme.colorScheme.surfaceVariant)
+       .padding(vertical=9.dp),horizontalAlignment=Alignment.CenterHorizontally){
+       Text(name,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.ExtraBold,
+        color=if(on)accent else MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
+       Text(sub,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)}}}
+   Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+    Column(Modifier.weight(1f)){
+     Text("Bit-perfect",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+     Text("Lewati semua DSP.",style=MaterialTheme.typography.bodySmall,
+      color=MaterialTheme.colorScheme.onSurfaceVariant)}
+    SimSwitch(settings.bitPerfect,{onSettings(settings.copy(bitPerfect=it))})}
+   if(locked)Text("Bit-perfect aktif, DSP terkunci.",
+    Modifier.padding(bottom=12.dp),style=MaterialTheme.typography.bodySmall,color=accent)
+   // Detail jalur: semua dari format trek aktif + AudioManager, bukan karangan.
+   listOf(
+    "Lagu" to (current?.title?:"tidak ada lagu aktif"),
+    "Codec sumber" to codecText,
+    "Sample rate sumber" to srcRateText,
+    "Kanal" to chanText,
+    "Bitrate" to brText,
+    "Decoder" to if(Garam.active)"Engine Garam · Symphonia (ExoPlayer cermin bisu)" else "Media3 ExoPlayer",
+    "ReplayGain" to when{
+     locked->"dilewati (bit-perfect)"
+     !settings.replayGain->"mati"
+     rgDb==null->"tag tidak ada di lagu ini, gain 0,0 dB"
+     else->"${if(settings.rgMode=="album")"Album" else "Track"} ${signedDb(rgDb)} dB dari tag"+
+      if(rgDb>0)" (dibatasi volume maks)" else ""},
+    "DSP aktif" to if(locked)"tidak ada, semua dilewati"
+     else if(dspAktif.isEmpty())"tidak ada" else dspAktif.joinToString(", "),
+    "Volume player" to if(Garam.active)"Garam 100% · cermin Exo 0%" else "${(player.volume*100).roundToInt()}%",
+    "Keluaran" to outputDeviceName(ctx),
+    "Sample rate keluaran" to if(Garam.active)Garam.streamInfo.substringAfter("stream ","AAudio") else outputSampleRate(ctx),
+    "Bit-perfect" to if(locked)"aktif, DSP dilewati"+if(Garam.active)" (AAudio shared, bisa resample mixer)" else " (bukan USB exclusive)"
+     else "mati"
+   ).forEach{(label,value)->
+    Row(Modifier.fillMaxWidth().padding(vertical=5.dp),
+     verticalAlignment=Alignment.CenterVertically){
+     Text(label,Modifier.width(138.dp),style=MaterialTheme.typography.bodySmall,
+      color=MaterialTheme.colorScheme.onSurfaceVariant)
+     Text(value,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,
+      maxLines=2,overflow=TextOverflow.Ellipsis)}}
+   Spacer(Modifier.height(6.dp))}
+  // EQ dan efek Aurora (terlipat)
+  FoldCard("EQ dan efek Aurora",when{settings.autoEqOn->"AutoEQ: ${settings.presetName}";settings.eqOn->"Manual: ${settings.presetName}";else->"EQ mati"},openEq,dspOn,{openEq=!openEq}){
+   FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+    eqPresets.forEach{(name,anchors)->
+     SimChip(selected=settings.eqOn&&settings.presetName==name,enabled=dspOn,
+      onClick={onSettings(settings.copy(presetName=name,
+       eqGains=resample(anchors,settings.eqBands),eqOn=true,autoEqOn=false))},label={Text(name)})}}
+   Spacer(Modifier.height(10.dp))
+   androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(92.dp)
+    .clip(ShapeControl).background(MaterialTheme.colorScheme.surfaceVariant)){
+    val gains=resample(settings.eqGains,48)
+    val path=androidx.compose.ui.graphics.Path()
+    gains.forEachIndexed{i,g->
+     val x=size.width*i/(gains.size-1);val y=size.height/2-(g/12f)*(size.height/2-10.dp.toPx())
+     if(i==0)path.moveTo(x,y) else path.lineTo(x,y)}
+    drawLine(Color.White.copy(alpha=.22f),androidx.compose.ui.geometry.Offset(0f,size.height/2),
+     androidx.compose.ui.geometry.Offset(size.width,size.height/2),1.5f)
+    drawPath(path,accent,style=androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))}
+   Spacer(Modifier.height(8.dp))
+   Row(verticalAlignment=Alignment.CenterVertically){
+    Text("Preamp",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+    Text("${signedDb(settings.preamp)} dB",fontWeight=FontWeight.Bold,color=accent)}
+   Slider(settings.preamp,{onSettings(settings.copy(preamp=it,eqOn=true,autoEqOn=false))},
+    valueRange=-12f..12f,steps=47,enabled=dspOn,
+    colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent))
+   Text("Titik kurva EQ",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   Spacer(Modifier.height(10.dp))
+   SegmentedRow(listOf("10 titik","15 titik","31 titik"),"${settings.eqBands} titik",dspOn){
+    val n=it.filter{c->c.isDigit()}.toInt()
+    onSettings(settings.copy(eqBands=n,eqGains=resample(settings.eqGains,n)))}
+   Spacer(Modifier.height(12.dp))}
+  FoldCard("Band EQ","${settings.eqBands} titik kurva",openBand,dspOn,{openBand=!openBand}){
+   val labels=eqFreqLabels[settings.eqBands]?:eqFreqLabels[10]!!
+   for(i in 0 until settings.eqBands){
+    val gain=settings.eqGains.getOrElse(i){0f}
+    Row(verticalAlignment=Alignment.CenterVertically){
+     Text(labels.getOrElse(i){""},Modifier.width(72.dp),style=MaterialTheme.typography.labelMedium,
+      color=MaterialTheme.colorScheme.onSurfaceVariant)
+     Slider(value=gain,onValueChange={v->
+       val g=settings.eqGains.toMutableList();while(g.size<settings.eqBands)g.add(0f);g[i]=v
+       onSettings(settings.copy(eqGains=g,presetName="Kustom",eqOn=true,autoEqOn=false))},
+      valueRange=-12f..12f,steps=47,enabled=dspOn,modifier=Modifier.weight(1f),
+      colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent))
+     Text("${signedDb(gain)} dB",Modifier.width(62.dp),style=MaterialTheme.typography.labelMedium)}}}
+  FoldCard("Preset perangkat (AutoEQ)",
+   if(settings.autoEqOn&&settings.presetName in devicePresetNames)settings.presetName else "AutoEQ mati",
+   openDevice,dspOn,{openDevice=!openDevice}){
+   OutlinedTextField(devQuery,{devQuery=it},Modifier.fillMaxWidth(),
+    label={Text("Cari perangkat…")},singleLine=true,enabled=dspOn)
+   Text("736 preset",Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.labelMedium,
+    color=MaterialTheme.colorScheme.onSurfaceVariant)
+   devicePresets.filter{(it.first+" "+it.second).contains(devQuery,true)}
+    .forEach{(name,type,preamp,anchors)->
+     RadioRow(name,settings.autoEqOn&&settings.presetName==name,"$type · AutoEQ · preamp ${signedDb(preamp)} dB"){
+      if(dspOn)onSettings(settings.copy(presetName=name,preamp=preamp,
+       eqGains=resample(anchors,settings.eqBands),eqOn=false,autoEqOn=true))}}}
+  FoldCard("Rak pemrosesan","${stages.count{it}} dari 5 aktif",openRack,dspOn,{openRack=!openRack}){
+   Text("Berurutan dari atas.",style=MaterialTheme.typography.labelMedium,
+    color=MaterialTheme.colorScheme.onSurfaceVariant)
+   val rows=listOf(
+    Triple("ReplayGain","samakan keras antarlagu",settings.replayGain),
+    Triple("EQ / AutoEQ",if(settings.autoEqOn)"AutoEQ ${settings.presetName}" else "kurva manual dan preamp",settings.eqOn||settings.autoEqOn),
+    Triple("Preset Ruang","preset reverb bawaan Android",settings.convName.isNotBlank()),
+    Triple("Reverb","gema ruang buatan",settings.reverbPreset>=0),
+    Triple("Pembatas Puncak","gain diturunkan otomatis",settings.limiter))
+   // Rak 3 baris: 2 tahap per baris
+   rows.chunked(2).forEachIndexed{ri,pair->
+    Row(Modifier.fillMaxWidth().padding(vertical=6.dp),
+     horizontalArrangement=Arrangement.spacedBy(10.dp)){
+     pair.forEachIndexed{ci,(name,desc,on)->
+      val i=ri*2+ci
+      Column(Modifier.weight(1f)){
+       Row(verticalAlignment=Alignment.CenterVertically){
+        Box(Modifier.size(24.dp).clip(CircleShape).background(accent.copy(alpha=.18f)),
+         contentAlignment=Alignment.Center){
+         Text("${i+1}",fontWeight=FontWeight.ExtraBold,color=accent,style=MaterialTheme.typography.labelMedium)}
+        Spacer(Modifier.width(8.dp))
+        Text(name,Modifier.weight(1f),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.bodyMedium,
+         maxLines=1,overflow=TextOverflow.Ellipsis)
+        SimSwitch(on,{v->onSettings(when(i){
+         0->settings.copy(replayGain=v)
+         1->if(v)settings.copy(eqOn=true,autoEqOn=false) else settings.copy(eqOn=false,autoEqOn=false)
+         2->if(v)settings.copy(convName="Ruang dengar",
+           reverbPreset=PresetReverb.PRESET_MEDIUMROOM.toInt())
+          else settings.copy(convName="")
+         3->settings.copy(reverbPreset=if(v)PresetReverb.PRESET_MEDIUMHALL.toInt() else -1)
+         else->settings.copy(limiter=v,compressor=v)})},dspOn)}
+       Text(desc,Modifier.padding(start=32.dp,top=2.dp),style=MaterialTheme.typography.labelSmall,
+        color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,
+        overflow=TextOverflow.Ellipsis)}}
+     if(pair.size==1)Spacer(Modifier.weight(1f))}}}
+  FoldCard("ReplayGain",
+   when{locked->"dilewati";!settings.replayGain->"mati"
+    rgDb==null->"tag tidak ada";else->"${signedDb(rgDb)} dB"},
+   openRg,dspOn,{openRg=!openRg}){
+   SettingSwitch("ReplayGain dari tag lagu",settings.replayGain,dspOn){
+    onSettings(settings.copy(replayGain=it))}
+   Text("Mode",fontWeight=FontWeight.SemiBold)
+   SegmentedRow(listOf("Track","Album"),
+    if(settings.rgMode=="album")"Album" else "Track",dspOn){
+    onSettings(settings.copy(rgMode=if(it=="Album")"album" else "track"))}
+   Text(when{
+     current==null->"Putar lagu dulu, tag ReplayGain-nya dibaca dari file."
+     ReplayGainState.tag==null->
+      "Lagu ini tidak punya tag REPLAYGAIN/R128, gain diterapkan 0,0 dB. "+
+      "Tidak ada loudness rata yang ditambahkan."
+     else->"Tag lagu ini: track ${ReplayGainState.tag?.trackDb?.let{signedDb(it)+" dB"}?:"—"}"+
+      ", album ${ReplayGainState.tag?.albumDb?.let{signedDb(it)+" dB"}?:"—"}."+
+      if(rgDb!=null&&rgDb>0)" Gain positif dibatasi volume player maksimum."
+      else ""},
+    Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.bodySmall,
+    color=MaterialTheme.colorScheme.onSurfaceVariant)
+   Text("Faktor volume: ${"%.2f".format(rgFactor).replace('.',',')}×",
+    style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,color=accent)}
+  FoldCard("Preset Ruang (Reverb)",if(settings.convName.isNotBlank())settings.convName else "mati",
+   openConv,dspOn,{openConv=!openConv}){
+   // Konvolusi 2 baris: 2 pilihan per baris
+   listOf(Triple("Ruang studio","preset ruangan kecil","kecil"),
+    Triple("Ruang dengar","preset ruangan sedang","sedang"),
+    Triple("Aula konser","preset aula besar","besar"),
+    Triple("Panggung live","preset aula sedang","sedang-besar")).chunked(2)
+    .forEach{pair->
+     Row(Modifier.fillMaxWidth().padding(vertical=4.dp),
+      horizontalArrangement=Arrangement.spacedBy(8.dp)){
+      pair.forEach{(name,desc,detik)->
+       val active=settings.convName==name
+       Column(Modifier.weight(1f).clip(ShapeControl)
+        .background(if(active)accent.copy(alpha=.18f)
+         else MaterialTheme.colorScheme.surfaceContainer)
+        .border(1.dp,if(active)accent else Color.Transparent,ShapeControl)
+        .noRippleClick(enabled=dspOn){onSettings(settings.copy(convName=name,
+         reverbPreset=when(name){
+          "Ruang studio"->PresetReverb.PRESET_SMALLROOM.toInt()
+          "Ruang dengar"->PresetReverb.PRESET_MEDIUMROOM.toInt()
+          "Aula konser"->PresetReverb.PRESET_LARGEHALL.toInt()
+          else->PresetReverb.PRESET_MEDIUMHALL.toInt()}))}
+        .padding(horizontal=10.dp,vertical=9.dp)){
+        Text(name,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.bodyMedium,maxLines=1,
+         overflow=TextOverflow.Ellipsis,
+         color=if(active)accent else MaterialTheme.colorScheme.onSurface)
+        Text("$desc · $detik",style=MaterialTheme.typography.labelSmall,maxLines=1,
+         overflow=TextOverflow.Ellipsis,
+         color=MaterialTheme.colorScheme.onSurfaceVariant)}}}}
+   Row(verticalAlignment=Alignment.CenterVertically){
+    Text("Campuran reverb",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+    Text("${settings.convMix.toInt()}%",fontWeight=FontWeight.Bold,color=accent)}
+   Slider(settings.convMix,{onSettings(settings.copy(convMix=it))},
+    valueRange=0f..100f,steps=19,enabled=dspOn&&settings.convName.isNotBlank(),
+    colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent))}
+  FoldCard("Reverb",
+   if(settings.reverbPreset>=0)"${"%.1f".format(settings.revTime).replace('.',',')} detik" else "mati",
+   openReverb,dspOn,{openReverb=!openReverb}){
+   Row(verticalAlignment=Alignment.CenterVertically){
+    Text("Ukuran ruang",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+    Text("${settings.revSize.toInt()}%",fontWeight=FontWeight.Bold,color=accent)}
+   Slider(settings.revSize,{v->onSettings(settings.copy(revSize=v,
+     reverbPreset=if(v<35)PresetReverb.PRESET_SMALLROOM.toInt()
+      else if(v<70)PresetReverb.PRESET_MEDIUMHALL.toInt()
+      else PresetReverb.PRESET_LARGEHALL.toInt()))},
+    valueRange=10f..100f,steps=17,enabled=dspOn,
+    colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent))
+   Row(verticalAlignment=Alignment.CenterVertically){
+    Text("Waktu dengung",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+    Text("${"%.1f".format(settings.revTime).replace('.',',')} detik",
+     fontWeight=FontWeight.Bold,color=accent)}
+   Slider(settings.revTime,{onSettings(settings.copy(revTime=it,
+     reverbPreset=when{it<1f->PresetReverb.PRESET_SMALLROOM.toInt()
+      it<2f->PresetReverb.PRESET_MEDIUMROOM.toInt()
+      it<3.5f->PresetReverb.PRESET_MEDIUMHALL.toInt()
+      else->PresetReverb.PRESET_LARGEHALL.toInt()}))},
+    valueRange=0.5f..5f,steps=44,enabled=dspOn,
+    colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent))}
+  // Automix Sora (terlipat)
+  FoldCard("Automix Sora","${settings.crossfadeSec.toInt()} detik",openMix,dspOn,{openMix=!openMix}){
+   val next=queue.getOrNull(currentIndex+1)
+   Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+    listOf("Sedang diputar" to current,"Berikutnya" to next).forEach{(label,song)->
+     Column(Modifier.weight(1f).clip(ShapeControl)
+      .background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp)){
+      Text(label,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold,
+       color=MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(song?.title?:"—",fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+      Text(song?.artist?:"",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
+       maxLines=1,overflow=TextOverflow.Ellipsis)}}}
+   Spacer(Modifier.height(10.dp))
+   Row(verticalAlignment=Alignment.CenterVertically){
+    Text("Durasi crossfade",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+    Text("${settings.crossfadeSec.toInt()} detik",fontWeight=FontWeight.Bold,color=accent)}
+   Slider(settings.crossfadeSec,{onSettings(settings.copy(crossfadeSec=it))},
+    valueRange=2f..12f,steps=9,enabled=dspOn&&settings.automix,
+    colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent))
+   Row(Modifier.fillMaxWidth().padding(bottom=12.dp)){
+    Text("Akhir lagu ini",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.weight(1f))
+    Text("Tumpang tindih ${settings.crossfadeSec.toInt()} detik",style=MaterialTheme.typography.labelMedium,
+     fontWeight=FontWeight.Bold,color=accent)
+    Spacer(Modifier.weight(1f))
+    Text("Awal lagu berikut",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+ }
+ Spacer(Modifier.height(16.dp))
+ GroupCard{
+   Text("Transisi",Modifier.padding(top=10.dp,bottom=2.dp),style=MaterialTheme.typography.titleSmall,
+    fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   SettingSwitch("Transisi cerdas",settings.automix,dspOn){onSettings(settings.copy(automix=it))}
+   SettingSwitch("Pemutaran Tanpa Jeda",settings.gapless,dspOn){onSettings(settings.copy(gapless=it))}
+   SettingSwitch("Fade",settings.fade,dspOn){onSettings(settings.copy(fade=it))}
+ }
+}
+val devicePresets=listOf(
+ listOf("Sony WH-1000XM5","headphone nirkabel",-5f,listOf(3f,2f,0f,1f,2f)),
+ listOf("Sennheiser HD 600","headphone terbuka",-3f,listOf(4f,1f,0f,2f,1f)),
+ listOf("Beyerdynamic DT 770 Pro","headphone tertutup",-4f,listOf(2f,0f,-2f,1f,-3f)),
+ listOf("Audio-Technica ATH-M50x","headphone tertutup",-4.5f,listOf(1f,0f,1f,0f,-2f)),
+ listOf("AKG K371","headphone tertutup",-3.5f,listOf(2f,1f,0f,2f,2f)),
+ listOf("Hifiman Sundara","planar terbuka",-5.5f,listOf(5f,2f,1f,0f,2f)),
+ listOf("Apple AirPods Pro 2","TWS",-3f,listOf(2f,1f,0f,2f,1f)),
+ listOf("Samsung Galaxy Buds2 Pro","TWS",-2.5f,listOf(1f,0f,1f,1f,0f)),
+ listOf("Moondrop Aria","IEM",-4f,listOf(3f,1f,0f,2f,3f)),
+ listOf("Truthear Zero","IEM",-3f,listOf(2f,1f,1f,1f,2f)),
+ listOf("Fiio FH3","IEM",-4.5f,listOf(4f,2f,0f,1f,1f)),
+ listOf("KZ ZSN Pro X","IEM",-5f,listOf(3f,0f,-1f,0f,-4f))
+).map{Quad(it[0] as String,it[1] as String,it[2] as Float,it[3] as List<Float>)}
+data class Quad(val first:String,val second:String,val third:Float,val fourth:List<Float>)
+val devicePresetNames=devicePresets.map{it.first}.toSet()
+fun signedDb(v:Float)="${if(v>0)"+" else ""}${"%.1f".format(v).replace('.',',')}"

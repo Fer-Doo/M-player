@@ -1,0 +1,280 @@
+package com.m.player
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.media.audiofx.PresetReverb
+import android.util.Log
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.exp
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import id.sky70.garamplayer.RustEngine
+
+/**
+ * Jalur putar alternatif Engine Garam (Rust: Symphonia decode -> DSP ->
+ * AAudio), dipasang dari libgaram_engine.so Garam Player 16.136.
+ *
+ * Pola Garam asli: engine mandiri, bukan sisipan ExoPlayer. ExoPlayer
+ * tetap memegang antrean/MediaSession/notifikasi/lirik sebagai cermin
+ * (volume 0) selama Garam aktif; transport UI diarahkan ke sini.
+ * Gagal open/error di tengah = failover ke ExoPlayer (lihat App).
+ * Toggle default OFF; OFF = perilaku persis 11.13.
+ */
+object Garam {
+    private const val TAG = "MplayerGaram"
+    private val engine = RustEngine()
+    private val main = Handler(Looper.getMainLooper())
+
+    val available: Boolean get() = RustEngine.isAvailable()
+    /** True bila lagu saat ini benar-benar diputar Garam. */
+    var active by mutableStateOf(false); private set
+    var playing by mutableStateOf(false); private set
+    var songId by mutableStateOf(-1L); private set
+    var durationMs by mutableStateOf(0L); private set
+    var streamInfo by mutableStateOf(""); private set
+    var lastError by mutableStateOf(""); private set
+    /** Rantai gain terakhir yang dikirim ke native, untuk status UI. */
+    var gainInfo by mutableStateOf(""); private set
+
+    /** Dipanggil di main thread saat lagu selesai / engine error. */
+    /** Guard seek cermin ExoPlayer agar tidak memantul ke Garam. */
+    @Volatile var syncing = false
+    var onCompletion: (() -> Unit)? = null
+    var onError: ((String) -> Unit)? = null
+
+    init {
+        engine.setListener(object : RustEngine.Listener {
+            override fun onCompletion() {
+                Log.w(TAG, "completion songId=$songId")
+                main.post { playing = false; onCompletion?.invoke() }
+            }
+            override fun onError(message: String) {
+                Log.w(TAG, "error: $message")
+                main.post { lastError = message; onError?.invoke(message) }
+            }
+        })
+    }
+
+    private val freqs = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
+
+    // Aset AutoEQ Garam: nama \t preamp \t 10 gain band (oratory1990).
+    private var autoEq: Map<String, Pair<Float, List<Float>>>? = null
+    /** Kurva AutoEQ (preamp + 10 gain) untuk preset, dipakai juga jalur Exo. */
+    fun autoEqCurve(ctx: Context, name: String): Pair<Float, List<Float>>? = autoEqOf(ctx, name)
+    private fun autoEqOf(ctx: Context, name: String): Pair<Float, List<Float>>? {
+        if (autoEq == null) {
+            autoEq = try {
+                ctx.assets.open("autoeq_index.txt").bufferedReader().useLines { lines ->
+                    lines.mapNotNull { line ->
+                        val p = line.split("\t")
+                        if (p.size < 3) null else {
+                            val pre = p[1].toFloatOrNull() ?: return@mapNotNull null
+                            val gains = p[2].split(",").mapNotNull { it.toFloatOrNull() }
+                            if (gains.size < 10) null else p[0] to (pre to gains.take(10))
+                        }
+                    }.toMap()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "aset AutoEQ gagal dibaca", e); emptyMap()
+            }
+            Log.w(TAG, "AutoEQ termuat ${autoEq?.size} preset")
+        }
+        return autoEq?.get(name)
+    }
+
+    // Hall -> convolver IR Garam: IR sintetis (noise meluruh eksponensial,
+    // deterministik) ditulis ke cache lalu dimuat native. Gagal muat =
+    // convolver mati, playback tetap jalan (fail-open).
+    private var irKey = ""
+    private fun hallIr(ctx: Context, preset: Int): String? {
+        val (name, secs, decay) = when (preset) {
+            PresetReverb.PRESET_SMALLROOM.toInt() -> Triple("kecil", 0.8f, 6f)
+            PresetReverb.PRESET_MEDIUMROOM.toInt() -> Triple("sedang", 1.4f, 4.5f)
+            PresetReverb.PRESET_MEDIUMHALL.toInt() -> Triple("aula", 2.2f, 3.5f)
+            PresetReverb.PRESET_LARGEHALL.toInt() -> Triple("besar", 3.2f, 2.8f)
+            else -> return null
+        }
+        val f = File(ctx.cacheDir, "garam-ir-$name.wav")
+        if (f.isFile && f.length() > 1000) return f.absolutePath
+        return try {
+            val sr = 44100; val frames = (sr * secs).toInt()
+            val data = ByteArray(frames * 4)
+            var seed = 0x2545F491
+            fun rnd(): Float { seed = seed * 1103515245 + 12345; return ((seed ushr 9) and 0xFFFF) / 32768f - 1f }
+            var lpL = 0f; var lpR = 0f
+            for (i in 0 until frames) {
+                val env = exp(-decay * i / frames.toFloat()) * (1f - exp(-i / 220f))
+                lpL += 0.35f * (rnd() - lpL); lpR += 0.35f * (rnd() - lpR)
+                val l = (lpL * env * 0.7f * 32767).toInt().coerceIn(-32768, 32767)
+                val r = (lpR * env * 0.7f * 32767).toInt().coerceIn(-32768, 32767)
+                data[i * 4] = (l and 0xFF).toByte(); data[i * 4 + 1] = (l shr 8).toByte()
+                data[i * 4 + 2] = (r and 0xFF).toByte(); data[i * 4 + 3] = (r shr 8).toByte()
+            }
+            FileOutputStream(f).use { out ->
+                fun w32(v: Int) { out.write(v and 0xFF); out.write(v shr 8 and 0xFF); out.write(v shr 16 and 0xFF); out.write(v shr 24 and 0xFF) }
+                fun w16(v: Int) { out.write(v and 0xFF); out.write(v shr 8 and 0xFF) }
+                out.write("RIFF".toByteArray()); w32(36 + data.size); out.write("WAVEfmt ".toByteArray())
+                w32(16); w16(1); w16(2); w32(sr); w32(sr * 4); w16(4); w16(16)
+                out.write("data".toByteArray()); w32(data.size); out.write(data)
+            }
+            f.absolutePath
+        } catch (e: Exception) { Log.w(TAG, "IR hall gagal dibuat", e); null }
+    }
+
+    /**
+     * Teruskan kurva EQ + preset AutoEQ + ReplayGain Mplayer ke DSP Garam.
+     * Bila nama preset cocok dengan aset AutoEQ, kurva+preamp AutoEQ asli
+     * yang dipakai (bukan pendekatan 5 anchor preset perangkat lama).
+     */
+    fun applySettings(ctx: Context, s: Settings, rgDb: Float?) {
+        if (!available) return
+        val auto = if (s.autoEqOn) autoEqOf(ctx, s.presetName) else null
+        val gains = auto?.second ?: resample(s.eqGains, 10)
+        val eqActive = (s.eqOn || auto != null) && !s.bitPerfect
+        // 11.17 akar "Garam pelan" setting Surat (EQ manual OFF, AutoEQ
+        // OFF, Bass/Virt/Keras 0): preamp setting -3 dB (sisa preset
+        // HD 600) tetap dikirim ke Garam walau tidak ada EQ yang hidup,
+        // sedangkan jalur Exo + DSP Rust sisipan saat itu passthrough
+        // 0 dB. Preamp hanya milik kurva yang hidup: dua-duanya mati =
+        // preamp 0 di kedua jalur.
+        val basePreamp = when {
+            auto != null -> auto.first
+            s.eqOn -> s.preamp
+            else -> 0f
+        }
+        // Samakan loudness dengan jalur ExoPlayer: preamp AutoEQ HD 600
+        // -7,5 dB vs referensi Exo -3 dB (s.preamp), slider Keras suara
+        // (loudnessDb, s.d. +10 dB LoudnessEnhancer di Exo) diteruskan.
+        // Kompensasi = selisih preamp AutoEQ thd referensi (maks +6 dB)
+        // + loudnessDb; total maks +12 dB (cap lama +8 memotong Keras
+        // suara di atas +3,5 dB saat AutoEQ hidup) dijaga limiter.
+        val makeup = if (s.bitPerfect) 0f else
+            ((if (auto != null) (s.preamp - basePreamp).coerceIn(0f, 6f) else 0f) +
+                s.loudnessDb.coerceIn(0f, 10f)).coerceAtMost(12f)
+        val preamp = basePreamp + makeup
+        val dspOn = !s.bitPerfect &&
+            (eqActive || preamp != 0f || s.bass > 0f || s.virt > 0f ||
+                s.reverbPreset >= 0 || s.limiter || s.compressor)
+        engine.setPreampDb(if (s.bitPerfect) 0f else preamp)
+        // Slider Bass = trim anti-tumpuk di Garam: 0..100 -> 0..+6 dB,
+        // dikurangi separuh boost bass kurva aktif (AutoEQ HD 600 +6,9 dB
+        // @31 Hz -> bass 100 efektif +6-3,5=+2,5 dB, bukan +10 dB dobel).
+        val curveBass = if (eqActive) (gains.firstOrNull() ?: 0f).coerceAtLeast(0f) else 0f
+        val bassTrimDb = (s.bass.coerceIn(0f, 100f) * 0.06f - curveBass * 0.5f)
+            .coerceIn(0f, 6f)
+        engine.setToneDb(if (s.bitPerfect) 0f else bassTrimDb, 0f, 0f)
+        engine.setEqMode(RustEngine.EQ_MODE_PARAMETRIC)
+        for (i in 0 until 10) {
+            val type = when (i) {
+                0 -> RustEngine.FILTER_LOW_SHELF
+                9 -> RustEngine.FILTER_HIGH_SHELF
+                else -> RustEngine.FILTER_PEAKING
+            }
+            engine.setParametricBand(
+                i, eqActive, type, freqs[i],
+                gains.getOrElse(i) { 0f }.coerceIn(-20f, 20f), 1.41f
+            )
+        }
+        // Compressor Garam tidak ada padanannya di Exo (chip Pembatas
+        // puncak di Exo hanya headroom + cap volume). Threshold -18
+        // ratio 3 menekan program tipikal ~3-4 dB; makeup +4,5 dB
+        // mengembalikan loudness rata-rata, limiter menjaga puncak.
+        engine.setCompressor(s.compressor && !s.bitPerfect, -18f, 3f, 12f, 140f, 4.5f)
+        // Limiter wajib aktif bila ada makeup gain, sebagai pengaman
+        // clipping puncak EQ; tanpa makeup ikuti setting pengguna.
+        // Ceiling -0,3 dB (sebelumnya -0,8) menyamai cap volume Exo
+        // 0,95 (-0,45 dB) agar limiter tidak ikut mengecilkan loudness.
+        engine.setLimiter((s.limiter || makeup > 0f) && !s.bitPerfect, 0f, -0.3f, 80f)
+        engine.setBalance(0f)
+        // Virtualizer Mplayer -> stereo width Garam: 0..100 -> 100..200%.
+        engine.setStereoWidth(if (s.bitPerfect) 100f else 100f + s.virt.coerceIn(0f, 100f))
+        engine.setCrossfeed(false, 0.5f)
+        // Suasana Hall / Preset Ruang -> convolver IR Garam (IR sintetis).
+        val hallOn = !s.bitPerfect && s.reverbPreset >= 0
+        if (hallOn) {
+            val key = "${s.reverbPreset}"
+            if (key != irKey) {
+                val path = hallIr(ctx, s.reverbPreset)
+                val rc = if (path != null) engine.loadIr(path) else -1
+                Log.w(TAG, "convolver hall preset=${s.reverbPreset} loadIr rc=$rc info=${engine.irInfo()} err=${engine.irError()}")
+                irKey = if (rc == 0 || !engine.irInfo().isNullOrBlank()) key else ""
+            }
+            engine.setConvolver(irKey.isNotEmpty(),
+                (if (s.convName.isNotBlank()) s.convMix / 100f else 0.35f).coerceIn(0f, 1f))
+        } else engine.setConvolver(false, 1f)
+        val rgOn = s.replayGain && !s.bitPerfect && rgDb != null
+        // Prefs RG eksplisit seperti Garam asli (preamp 0, anti-clip):
+        // sebelumnya tidak pernah diset, default native tidak diketahui.
+        engine.setReplayGainPrefs(0f, true)
+        // Selaraskan dengan Exo: faktor volume Exo hanya meredam
+        // (gain RG positif dibatasi 0 dB), jadi Garam pun hanya
+        // menerima gain RG negatif agar A/B tidak beda loudness.
+        val rgApplied = if (rgOn) (rgDb ?: 0f).coerceAtMost(0f) else null
+        engine.setReplayGain(rgOn, rgApplied ?: Float.NaN, Float.NaN)
+        engine.setDspEnabled(dspOn)
+        gainInfo = "preamp ${signedDb(basePreamp)} + makeup ${signedDb(makeup)} = " +
+            "${signedDb(preamp)} dB · Keras ${signedDb(s.loudnessDb)} dB · " +
+            "bass trim ${signedDb(bassTrimDb)} dB · RG ${rgApplied?.let { signedDb(it) + " dB" } ?: "—"} · " +
+            "limiter ${if ((s.limiter || makeup > 0f) && !s.bitPerfect) "−0,3 dB" else "mati"} · output 100%"
+        Log.w(TAG, "applySettings dsp=$dspOn eqOn=${s.eqOn} preset=${s.presetName} " +
+            "autoEq=${auto != null} eqManual=${s.eqOn} bassTrim=$bassTrimDb virt=${s.virt} hall=${s.reverbPreset} preamp=$basePreamp+$makeup=$preamp loud=${s.loudnessDb} " +
+            "comp=${s.compressor}(makeup+4.5) limiter=${s.limiter || makeup > 0f}(ceil-0.3) " +
+            "rg=$rgApplied bitPerfect=${s.bitPerfect}")
+    }
+
+    /**
+     * Buka + putar lagu lokal lewat Garam. False = pemanggil failover
+     * ke ExoPlayer. [startMs] untuk pindah jalur di tengah lagu.
+     */
+    fun openAndPlay(ctx: Context, song: Song, s: Settings, rgDb: Float?, startMs: Long = 0): Boolean {
+        if (!available) { lastError = RustEngine.lastError() ?: "library Garam tidak tersedia"; return false }
+        if (song.path.isBlank()) { lastError = "path file kosong"; return false }
+        engine.setOutputTarget(0) // AAudio; USB DAC menyusul
+        // Skala native PERSEN, bukan 0..1: Garam asli default
+        // rust_ext_volume=100 (AppPrefs), seekbar UI +100, nilai int
+        // itu yang dikirim ke setOutputVolume (smali RustEq.pushAll).
+        // 11.14-11.17 mengirim 1f = output 1% (-40 dB): akar Garam
+        // pelan walau makeup +10 dB.
+        engine.setOutputVolume(100f)
+        val info = engine.open(song.path)
+        if (!info.ok) {
+            lastError = info.shortReason()
+            Log.w(TAG, "open gagal id=${song.id} code=${info.errorCode} ${info.shortReason()}")
+            active = false; playing = false
+            return false
+        }
+        applySettings(ctx, s, rgDb)
+        if (startMs > 0) engine.seekTo(startMs)
+        engine.play()
+        active = true; playing = true; songId = song.id
+        durationMs = if (info.durationMs > 0) info.durationMs else song.duration
+        val rate = engine.streamRate()
+        streamInfo = buildString {
+            append("Engine Garam · Symphonia")
+            if (info.sampleRate > 0) append(" · ${info.sampleRate} Hz")
+            if (info.channels > 0) append(" · ${info.channels} kanal")
+            if (info.bitsPerSample > 0) append(" · ${info.bitsPerSample}-bit")
+            if (rate > 0) append(" · stream $rate Hz")
+        }
+        lastError = ""
+        Log.w(TAG, "open ok id=${song.id} sr=${info.sampleRate} ch=${info.channels} " +
+            "bits=${info.bitsPerSample} dur=$durationMs startMs=$startMs")
+        return true
+    }
+
+    fun play() { if (active) { engine.play(); playing = true } }
+    fun pause() { if (active) { engine.pause(); playing = false } }
+    fun seekTo(ms: Long) { if (active) engine.seekTo(ms.coerceAtLeast(0)) }
+    fun positionMs(): Long = if (active) engine.positionMs().coerceAtLeast(0) else 0L
+    fun isPlayingNative(): Boolean = active && engine.isPlaying()
+
+    /** Hentikan jalur Garam total (toggle OFF / failover). */
+    fun stop() {
+        if (active || playing) Log.w(TAG, "stop songId=$songId pos=${positionMs()}")
+        engine.stop()
+        active = false; playing = false; songId = -1L; durationMs = 0L; streamInfo = ""
+    }
+}
