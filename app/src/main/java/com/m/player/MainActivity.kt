@@ -2286,15 +2286,21 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
     WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End))){
     val inSettingsSub=cat=="settings"&&settingsSection!="home"&&detail==null
     val showBack=cat!="aurora"&&(detail!=null||inSettingsSub)
-    // Header pill atas dibuang (Bos 23:22): tanpa bar/judul/menu.
-    // Drawer dibuka geser tepi kiri; kembali/cari/urutkan tombol
-    // melayang kecil glass di kanan atas, layout lain tidak berubah.
+    // Header pill atas dibuang (Bos 23:22): tanpa bar/judul.
+    // Toggle menu kiri atas tetap ada buat akses drawer (Bos 23:43),
+    // glass lingkaran sama seperti tombol A/cari kanan atas.
     Row(Modifier.fillMaxWidth().padding(start=10.dp,end=10.dp,top=10.dp,bottom=8.dp),
      verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
      if(showBack)CircleBtn(Icons.Outlined.ArrowBack,label="Kembali"){
       when{detail!=null->detailStack=detailStack.dropLast(1)
        cat=="aurora"->engineBack()
        else->settingsBack()}}
+     else Box(Modifier.size(44.dp).clip(ShapePill)
+      .glassBg(settings.materialBlur,ShapePill,useHaze=false)
+      .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),ShapePill)
+      .noRippleClick(label="Menu"){drawerOpen=!drawerOpen},
+      contentAlignment=Alignment.Center){
+      Icon(Icons.Outlined.Menu,null,Modifier.size(22.dp))}
      if(!searching)Spacer(Modifier.weight(1f))
      if(detail==null&&(cat=="songs"||cat=="albums"||cat=="artists"))Box{
       Row(Modifier.height(44.dp).widthIn(min=if(searching)40.dp else 44.dp)
