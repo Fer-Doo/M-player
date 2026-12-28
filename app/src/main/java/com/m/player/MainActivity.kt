@@ -1697,26 +1697,21 @@ val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
  val surface=scheme.surfaceContainerLow
  val primary=scheme.primary
  val state=LocalHazeState.current
- // Lebih timbul (Bos 23:00): rim hairline ditegaskan, highlight
- // tepi atas terang memudar ke tint sampul, shadow lembut di bawah
- // permukaan melayang. Tint tetap .08, tidak jadi pekat.
  val rim=Brush.verticalGradient(listOf(
-   Color.White.copy(alpha=.85f),Color.White.copy(alpha=.38f),
-   primary.copy(alpha=.45f),Color.White.copy(alpha=.18f)))
+   Color.White.copy(alpha=.45f),primary.copy(alpha=.35f),
+   Color.White.copy(alpha=.10f)))
  return when{
   !enabled->this.background(surface,shape)
-  useHaze&&state!=null->this.shadow(14.dp,shape,clip=false)
-   .hazeChild(state,shape,HazeStyle(
+  useHaze&&state!=null->this.hazeChild(state,shape,HazeStyle(
     backgroundColor=scheme.background,
     tints=listOf(
-     HazeTint(primary.copy(alpha=.20f)),
+     HazeTint(primary.copy(alpha=.07f)),
      HazeTint(surface.copy(alpha=.08f))),
     blurRadius=16.dp,noiseFactor=0.04f,
     fallbackTint=HazeTint(surface.copy(alpha=.38f))))
-   .border(1.dp,rim,shape)
-  else->this.shadow(10.dp,shape,clip=false)
-   .background(lerp(surface,primary,.55f).copy(alpha=.22f),shape)
-   .border(1.dp,rim,shape)}}
+   .border(0.7.dp,rim,shape)
+  else->this.background(lerp(surface,primary,.22f).copy(alpha=.14f),shape)
+   .border(0.5.dp,Color.White.copy(alpha=.22f),shape)}}
 
 // Sisa token/pola di bawah diadaptasi dari YumaPlayer oleh MuwMix
 // (https://github.com/MuwMx/YumaPlayer, GPL-3.0): BaseLayoutItems,
@@ -2289,36 +2284,18 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    .clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null){}){
    Column(Modifier.fillMaxSize().windowInsetsPadding(
     WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End))){
-    // Header bersyarat persis simulasi
-    val setTitles=mapOf("display" to "Tampilan",
-     "playback" to "Pemutaran",
-     "lirik" to "Lirik",
-     "backup" to "Backup & Pulihkan")
     val inSettingsSub=cat=="settings"&&settingsSection!="home"&&detail==null
     val showBack=cat!="aurora"&&(detail!=null||inSettingsSub)
-    val title=when{
-     detail!=null->when(detail.first){
-      "album","artist"->detail.second
-      "folder"->File(detail.second).name.ifBlank{detail.second}
-      "storage"->if(detail.second.startsWith("/storage/emulated"))"Penyimpanan Internal" else "Kartu SD"
-      "hidden"->"Lagu tersembunyi"
-      else->detail.second}
-     inSettingsSub->setTitles[settingsSection]?:"Pengaturan"
-     else->tr(settings.lang,cat)}
-    Row(Modifier.fillMaxWidth().padding(start=10.dp,end=10.dp,top=10.dp,bottom=8.dp)
-     .clip(RoundedCornerShape(28.dp))
-     .glassBg(settings.materialBlur,RoundedCornerShape(28.dp),useHaze=false)
-     .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(28.dp))
-     .padding(start=6.dp,end=6.dp,top=6.dp,bottom=6.dp),
+    // Header pill atas dibuang (Bos 23:22): tanpa bar/judul/menu.
+    // Drawer dibuka geser tepi kiri; kembali/cari/urutkan tombol
+    // melayang kecil glass di kanan atas, layout lain tidak berubah.
+    Row(Modifier.fillMaxWidth().padding(start=10.dp,end=10.dp,top=10.dp,bottom=8.dp),
      verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
      if(showBack)CircleBtn(Icons.Outlined.ArrowBack,label="Kembali"){
       when{detail!=null->detailStack=detailStack.dropLast(1)
        cat=="aurora"->engineBack()
        else->settingsBack()}}
-     else CircleBtn(Icons.Outlined.Menu,label="Menu"){drawerOpen=!drawerOpen}
-     if(!searching)Text(title,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleLarge,
-      color=MaterialTheme.colorScheme.onSurface.copy(alpha=.92f),
-      modifier=Modifier.weight(1f).padding(horizontal=4.dp),maxLines=1,overflow=TextOverflow.Ellipsis)
+     if(!searching)Spacer(Modifier.weight(1f))
      if(detail==null&&(cat=="songs"||cat=="albums"||cat=="artists"))Box{
       Row(Modifier.height(44.dp).widthIn(min=if(searching)40.dp else 44.dp)
        .clip(ShapePill).glassBg(settings.materialBlur,ShapePill,useHaze=false)
