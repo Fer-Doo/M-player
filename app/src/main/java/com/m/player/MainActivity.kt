@@ -1540,11 +1540,13 @@ val ShapeTiny=RoundedCornerShape(6.dp)
 val LocalMaterialBlur=androidx.compose.runtime.compositionLocalOf{true}
 val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
 @Composable fun GroupCard(content:@Composable ColumnScope.()->Unit){
- Column(Modifier.fillMaxWidth().clip(ShapeCard)
+ // Grup preference Yuma dari bahan zip Bos: radius 18, border tipis.
+ Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
   // Di dalam sumber Haze (konten): gradien bening saja, background
   // di belakangnya tembus; sampling blur khusus overlay ngambang.
-  .glassBg(LocalMaterialBlur.current,ShapeCard,useHaze=false)
-  .padding(horizontal=18.dp,vertical=6.dp),content=content)}
+  .glassBg(LocalMaterialBlur.current,RoundedCornerShape(18.dp),useHaze=false)
+  .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(18.dp))
+  .padding(horizontal=16.dp,vertical=6.dp),content=content)}
 @Composable fun SetSection(t:String,top:Dp=16.dp){Text(t.uppercase(),Modifier.padding(start=6.dp,top=top,bottom=8.dp),style=MaterialTheme.typography.labelLarge.copy(letterSpacing=1.2.sp),fontWeight=FontWeight.ExtraBold,color=MaterialTheme.colorScheme.primary)}
 
 // Scrim panel: blur latar di belakang dialog (bukan hitam pekat).
@@ -1626,38 +1628,40 @@ val DiscHoleShape=GenericShape{size,_->
  val sheetScope=rememberCoroutineScope()
  var sheetJob by remember{mutableStateOf<Job?>(null)}
  LaunchedEffect(Unit){Animatable(sheetOff).animateTo(0f,
-  spring(dampingRatio=0.86f,stiffness=240f)){sheetOff=value}}
+  spring(dampingRatio=0.92f,stiffness=340f)){sheetOff=value}}
  fun sheetDismiss(){sheetJob?.cancel();sheetJob=sheetScope.launch{
-  Animatable(sheetOff).animateTo(900f,tween(300,easing=FastOutSlowInEasing)){sheetOff=value}
+  Animatable(sheetOff).animateTo(900f,
+   spring(dampingRatio=0.92f,stiffness=340f)){sheetOff=value}
   onClose()}}
  val sheetDrag=Modifier.pointerInput(Unit){detectVerticalDragGestures(
   onDragStart={sheetJob?.cancel()},
   onDragEnd={if(sheetOff>140f)sheetDismiss() else {sheetJob?.cancel()
    sheetJob=sheetScope.launch{Animatable(sheetOff).animateTo(0f,
-    spring(dampingRatio=0.82f,stiffness=280f)){sheetOff=value}}}},
+    spring(dampingRatio=0.92f,stiffness=340f)){sheetOff=value}}}},
   onDragCancel={sheetJob?.cancel();sheetJob=sheetScope.launch{
-   Animatable(sheetOff).animateTo(0f,spring(dampingRatio=0.82f,stiffness=280f)){sheetOff=value}}})
+   Animatable(sheetOff).animateTo(0f,spring(dampingRatio=0.92f,stiffness=340f)){sheetOff=value}}})
   {change,d->change.consume();sheetOff=(sheetOff+d).coerceAtLeast(0f)}}
  Box(Modifier.fillMaxSize()
   .background(Color.Black.copy(alpha=(if(blurBg).18f else .45f)*(1f-sheetOff/900f).coerceIn(0f,1f)))
   .noRippleClick{sheetDismiss()}){
   Column(Modifier.align(Alignment.BottomCenter)
    .offset{IntOffset(0,sheetOff.roundToInt())}
-   // Lebar panel balik seperti semula (margin 24, maks 520) buat semua
+   // Margin 16 gaya Yuma dari bahan zip Bos, maks 520 buat semua
    // panel termasuk Opsi/Album/Sort; compact cuma kerapatan isi, X tetap
    // dibuang lewat showClose=false di panel-panel itu.
-   .padding(start=24.dp,end=24.dp,bottom=24.dp)
+   .padding(start=16.dp,end=16.dp,bottom=16.dp)
    .widthIn(max=520.dp).fillMaxWidth()
    .then(if(full)Modifier.fillMaxHeight(heightFraction) else Modifier.heightIn(max=maxH.dp))
-   .shadow(24.dp,RoundedCornerShape(if(compact)24.dp else 28.dp))
-   .clip(RoundedCornerShape(if(compact)24.dp else 28.dp))
-   .glassBg(glassOn,RoundedCornerShape(if(compact)24.dp else 28.dp),useHaze=false)
-   
+   .shadow(10.dp,RoundedCornerShape(28.dp))
+   .clip(RoundedCornerShape(28.dp))
+   .glassBg(glassOn,RoundedCornerShape(28.dp),useHaze=false)
+   .border(0.7.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.35f),RoundedCornerShape(28.dp))
+
    .noRippleClick(enabled=false){}){
    Box(Modifier.align(Alignment.CenterHorizontally).then(sheetDrag)
-    .padding(top=if(compact)8.dp else 10.dp,bottom=if(compact)4.dp else 6.dp)
-    .width(if(compact)36.dp else 42.dp).height(5.dp).clip(ShapePill)
-    .background(MaterialTheme.colorScheme.surfaceContainer))
+    .padding(top=if(compact)12.dp else 16.dp,bottom=if(compact)8.dp else 10.dp)
+    .width(40.dp).height(4.dp).clip(ShapePill)
+    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f)))
    if(title.isNotEmpty()||trailing!=null||showClose)Row(Modifier.then(sheetDrag).padding(start=if(compact)16.dp else 20.dp,end=14.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically){
     Text(title,fontWeight=FontWeight.ExtraBold,style=if(compact)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f),
      maxLines=1,overflow=TextOverflow.Ellipsis)
