@@ -1541,7 +1541,9 @@ val LocalMaterialBlur=androidx.compose.runtime.compositionLocalOf{true}
 val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
 @Composable fun GroupCard(content:@Composable ColumnScope.()->Unit){
  Column(Modifier.fillMaxWidth().clip(ShapeCard)
-  .glassBg(LocalMaterialBlur.current,ShapeCard)
+  // Di dalam sumber Haze (konten): gradien bening saja, background
+  // di belakangnya tembus; sampling blur khusus overlay ngambang.
+  .glassBg(LocalMaterialBlur.current,ShapeCard,useHaze=false)
   .padding(horizontal=18.dp,vertical=6.dp),content=content)}
 @Composable fun SetSection(t:String,top:Dp=16.dp){Text(t.uppercase(),Modifier.padding(start=6.dp,top=top,bottom=8.dp),style=MaterialTheme.typography.labelLarge.copy(letterSpacing=1.2.sp),fontWeight=FontWeight.ExtraBold,color=MaterialTheme.colorScheme.primary)}
 
@@ -1573,9 +1575,10 @@ val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
 // segmented YDS), diterapkan ke permukaan Mplayer yang sudah ada:
 // pemutar mini, drawer, panel Urutkan, menu lagu, kartu Pengaturan.
 @Composable fun Modifier.glassBg(enabled:Boolean,shape:RoundedCornerShape,useHaze:Boolean=true):Modifier{
- // Bening: tint permukaan diturunkan jauh dari gaya lama (.55 -> .32)
- // supaya latar di belakang kelihatan jelas lewat kaca, ditambah tint
- // primary sampul tipis yang berubah sendiri tiap lagu ganti.
+ // Bening tembus: tint permukaan diturunkan jauh (.32 -> .08,
+ // primary .14 -> .07, blur 24 -> 16dp) supaya baris lagu di
+ // belakang kapsul kelihatan jelas (blur) lewat kaca kayak dock
+ // Yuma, teks di atas kaca tetap terbaca dari rim + tint tipis.
  // Off = permukaan skema polos. Sheet/popup jendela terpisah tidak
  // bisa menyampel sumber Haze, memakai gradien gaya yang sama.
  val scheme=MaterialTheme.colorScheme
@@ -1590,15 +1593,15 @@ val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
   useHaze&&state!=null->this.hazeChild(state,shape,HazeStyle(
     backgroundColor=scheme.background,
     tints=listOf(
-     HazeTint(primary.copy(alpha=.14f)),
-     HazeTint(surface.copy(alpha=.32f))),
-    blurRadius=24.dp,noiseFactor=0.04f,
-    fallbackTint=HazeTint(surface.copy(alpha=.78f))))
+     HazeTint(primary.copy(alpha=.07f)),
+     HazeTint(surface.copy(alpha=.08f))),
+    blurRadius=16.dp,noiseFactor=0.04f,
+    fallbackTint=HazeTint(surface.copy(alpha=.38f))))
    .border(0.7.dp,rim,shape)
   else->this.background(Brush.verticalGradient(listOf(
-    lerp(surface,primary,.38f).copy(alpha=.46f),
-    surface.copy(alpha=.56f),
-    lerp(surface,primary,.22f).copy(alpha=.66f))),shape)
+    lerp(surface,primary,.30f).copy(alpha=.16f),
+    surface.copy(alpha=.20f),
+    lerp(surface,primary,.18f).copy(alpha=.26f))),shape)
    .border(0.7.dp,rim,shape)}}
 
 // Sheet ngambang persis simulasi: margin 14, radius 28 (pengganti semua AlertDialog)
@@ -1911,11 +1914,11 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
  val hazeState=remember{HazeState()}
  CompositionLocalProvider(LocalHazeState provides if(settings.materialBlur)hazeState else null){
  Box(Modifier.fillMaxSize()){
-  // Sumber blur Haze hanya lapisan background utama ini; semua
-  // permukaan glass di luarnya. Background mengikuti sumber aksen:
-  // Sampul = FlowingLight, Manual = seed, Sistem = warna sistem.
-  Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-   .then(if(settings.materialBlur)Modifier.haze(hazeState) else Modifier)){
+  // Background mengikuti sumber aksen: Sampul = FlowingLight,
+  // Manual = seed, Sistem = warna sistem. Sumber blur Haze ada di
+  // konten (daftar lagu dll) di bawah, bukan lapisan ini, supaya
+  // baris di belakang pemutar mini kelihatan lewat kaca.
+  Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)){
    if(settings.materialBlur){
     when(settings.accentSource){
      "manual"->SeedBlurBg(Color(settings.accentSeed))
@@ -1947,7 +1950,8 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
     if(gi>0)Spacer(Modifier.height(14.dp))
     // Panel drawer glass custom, juga di mode Manual.
     Column(Modifier.fillMaxWidth().clip(ShapeCard)
-     .glassBg(settings.materialBlur,ShapeCard)
+     // Drawer di atas background saja (konten geser): gradien bening.
+     .glassBg(settings.materialBlur,ShapeCard,useHaze=false)
      .padding(horizontal=4.dp,vertical=8.dp)){
      items.forEach{(id,ic,col)->
       val active=detail==null&&cat==id
@@ -1970,6 +1974,9 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    .shadow(0.dp,RoundedCornerShape(topStart=28.dp,bottomStart=28.dp))
    .clip(RoundedCornerShape(topStart=if(drawerOpen)28.dp else 0.dp,bottomStart=if(drawerOpen)28.dp else 0.dp))
    .background(if(settings.materialBlur)Color.Transparent else MaterialTheme.colorScheme.background)
+   // Konten = sumber Haze: pemutar mini menyampel daftar lagu di
+   // belakangnya, jadi barisnya tembus blur lewat kapsul.
+   .then(if(settings.materialBlur)Modifier.haze(hazeState) else Modifier)
    // Blokir klik tembus ke drawer di belakang konten (toggle tema/gelombang kena saat drawer tertutup)
    .clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null){}){
    Column(Modifier.fillMaxSize().windowInsetsPadding(
