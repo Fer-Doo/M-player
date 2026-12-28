@@ -1994,7 +1994,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
 @Composable fun BulkBar(count:Int,all:Boolean,accent:Color,onClose:()->Unit,onAll:()->Unit,
  onPlay:()->Unit,onNext:()->Unit,onDelete:()->Unit){
  Column(Modifier.fillMaxWidth().padding(horizontal=16.dp).shadow(10.dp,RoundedCornerShape(28.dp))
-  .clip(RoundedCornerShape(28.dp)).glassBg(LocalMaterialBlur.current,RoundedCornerShape(28.dp))
+  .clip(RoundedCornerShape(28.dp)).glassBg(LocalMaterialBlur.current,RoundedCornerShape(28.dp),useHaze=false)
   .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(28.dp))
   .padding(horizontal=16.dp,vertical=12.dp)){
   Row(verticalAlignment=Alignment.CenterVertically){
@@ -2301,7 +2301,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
      else->tr(settings.lang,cat)}
     Row(Modifier.fillMaxWidth().padding(start=10.dp,end=10.dp,top=10.dp,bottom=8.dp)
      .shadow(6.dp,RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp))
-     .glassBg(settings.materialBlur,RoundedCornerShape(28.dp))
+     .glassBg(settings.materialBlur,RoundedCornerShape(28.dp),useHaze=false)
      .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(28.dp))
      .padding(start=6.dp,end=6.dp,top=6.dp,bottom=6.dp),
      verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
