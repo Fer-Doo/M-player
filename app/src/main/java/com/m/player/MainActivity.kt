@@ -2216,7 +2216,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
      MaterialTheme.colorScheme.background.copy(alpha=.58f)))}}
   // Drawer di belakang bg panel simulasi, konten geser utuh (lebar 168, radius 28); mini stay
   val screenW=androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
-  val drawerW=minOf(236.dp,screenW*0.64f)
+  val drawerW=minOf(168.dp,screenW*0.64f)
   val drawerAnim=remember{Animatable(0.dp,Dp.VectorConverter)}
   val density=androidx.compose.ui.platform.LocalDensity.current
   LaunchedEffect(drawerOpen){drawerAnim.animateTo(if(drawerOpen)drawerW else 0.dp,
@@ -2224,7 +2224,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
   val drawerOff=drawerAnim.value
   // Drawer diclip persis lebar geser: tertutup konten total saat tutup, tidak ngintip/kena klik
   Box(Modifier.width(drawerOff).fillMaxHeight().clipToBounds()){
-   Column(Modifier.width(drawerW).fillMaxHeight().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(start=10.dp,end=10.dp,top=14.dp,bottom=104.dp)){
+   Column(Modifier.width(drawerW).fillMaxHeight().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(start=6.dp,end=6.dp,top=14.dp,bottom=104.dp)){
    // Panel drawer sejajar burger: atas card = atas tombol burger (padding top 14 sama)
    val groups=listOf(
     listOf(Triple("songs",Icons.Outlined.DiscFull,Color(0xFF3ECF6E)),Triple("albums",Icons.Outlined.Album,Color(0xFFE5534B)),
@@ -2239,7 +2239,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
      .clip(RoundedCornerShape(28.dp))
      .background(Color.White.copy(alpha=.06f))
      .border(0.5.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(28.dp))
-     .padding(horizontal=6.dp,vertical=8.dp),
+     .padding(horizontal=4.dp,vertical=8.dp),
      verticalArrangement=Arrangement.spacedBy(3.dp)){
 
      items.forEach{(id,ic,col)->
@@ -2256,8 +2256,8 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
         if(id!="aurora")auroraReturn=null
         if(id=="settings")settingsSection="home"
         drawerOpen=false}
-       .padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-       Box(Modifier.width(40.dp).height(34.dp).clip(ShapePill)
+       .padding(horizontal=6.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+       Box(Modifier.width(32.dp).height(34.dp).clip(ShapePill)
         .background(if(active)MaterialTheme.colorScheme.primary else Color.White.copy(alpha=.10f))
         .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),ShapePill),
         contentAlignment=Alignment.Center){
@@ -2268,8 +2268,8 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
         val iconTint=if(active)(if(MaterialTheme.colorScheme.primary.luminance()>0.45f)Color(0xFF2A1A0D) else Color.White) else MaterialTheme.colorScheme.onSurfaceVariant
         if(yumaRes!=0)YumaIcon(yumaRes,iconTint,21.dp)
         else Icon(ic,null,tint=iconTint,modifier=Modifier.size(21.dp))}
-       Spacer(Modifier.width(10.dp))
-       Text(tr(settings.lang,if(id=="scan")"scanDrawer" else id),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,
+       Spacer(Modifier.width(6.dp))
+       Text(tr(settings.lang,if(id=="scan")"scanDrawer" else id),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium.copy(fontSize=13.sp),
         color=if(active)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha=.85f),
         fontWeight=if(active)FontWeight.Bold else FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)}}}}
   }}
