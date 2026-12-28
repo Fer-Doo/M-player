@@ -1123,8 +1123,8 @@ val ShapePanel=RoundedCornerShape(36.dp) // panel bawah: radius 36 seperti minip
 val TopIcon=22.dp           // ikon di dalam pil
 val PanelMargin=12.dp       // jarak panel dari tepi layar
 val PanelMaxW=520.dp        // lebar maks panel
-val PanelPad=16.dp          // padding isi panel (merata 16)
-val PanelPadCompact=16.dp   // padding isi panel ringkas
+val PanelPad=12.dp          // padding isi panel (merata 12)
+val PanelPadCompact=12.dp   // padding isi panel ringkas
 val PanelHandleW=40.dp
 val PanelHandleH=4.dp
 const val PanelMaxH=640     // tinggi maks panel (dp)
@@ -1516,13 +1516,9 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
 // Token/pola visual di bawah diadaptasi dari YumaPlayer oleh MuwMix
 // (https://github.com/MuwMx/YumaPlayer, GPL-3.0), hanya untuk komponen
 // yang padanannya sudah ada di Mplayer; bukan salinan modul Yuma.
-@Composable fun Modifier.panelBg(shape:RoundedCornerShape):Modifier{
- // Panel: tint pekat .95/.91 supaya konten di belakang tidak tembus dan
- // teks tidak dobel, ditutup rim hairline. Tanpa scrim layar penuh.
- val c=MaterialTheme.colorScheme.surfaceContainerHigh
- return this.background(Brush.verticalGradient(listOf(
-   c.copy(alpha=.95f),c.copy(alpha=.91f))))
-  .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.32f),shape)}
+@Composable fun Modifier.panelBg(shape:RoundedCornerShape):Modifier=
+ // Panel pakai token glass yang sama, cuma tingkat pekatnya.
+ glassBg(true,shape,useHaze=false,solid=true)
 @Composable fun Modifier.topBtnBg(bg:Color=MaterialTheme.colorScheme.surfaceContainer):Modifier{
  // Satu gaya pil buat semua tombol bar atas: highlight putih di atas,
  // tint permukaan, tint sampul tipis, border hairline 0,5dp.
@@ -1558,12 +1554,14 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
  Box(Modifier.size(48.dp).noRippleClick(label=label){onClick()},contentAlignment=Alignment.Center){
   YumaIcon(R.drawable.yuma_more_horiz,tint,22.dp)}}
 @Composable fun PrefIconBox(icon:androidx.compose.ui.graphics.vector.ImageVector){
- // Pola screenshot Tampilan Yuma: kotak rounded aksen peach, ikon gelap.
- val accent=MaterialTheme.colorScheme.primary
- Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(accent),
+ // Ikon baris netral: aksen hanya untuk yang aktif (lagu aktif, drawer
+ // aktif, switch nyala, segmented, chip sort, tombol play).
+ Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+  .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha=.55f))
+  .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.20f),RoundedCornerShape(12.dp)),
   contentAlignment=Alignment.Center){
-  Icon(icon,null,tint=if(accent.luminance()>0.45f)Color(0xFF2A1A0D) else Color.White,
-   modifier=Modifier.size(24.dp))}}
+  Icon(icon,null,tint=MaterialTheme.colorScheme.onSurfaceVariant,
+   modifier=Modifier.size(20.dp))}}
 fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
  val l=label.lowercase()
  return when{
@@ -1575,6 +1573,16 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
   "layar tetap" in l||"tetap aktif" in l->Icons.Outlined.Visibility
   "imersi" in l->Icons.Outlined.Fullscreen
   "geser samping" in l->Icons.Outlined.Swipe
+  "bass" in l->Icons.Outlined.Waves
+  "virtualizer" in l||"lebar stereo" in l->Icons.Outlined.SurroundSound
+  "keras suara" in l||"loudness" in l->Icons.Outlined.VolumeUp
+  "kecepatan" in l->Icons.Outlined.Speed
+  "limiter" in l||"pembatas" in l||"kompresor" in l->Icons.Outlined.Compress
+  "reverb" in l||"ruang" in l->Icons.Outlined.BlurCircular
+  "konvolusi" in l||"preset ruang" in l->Icons.Outlined.GraphicEq
+  "automix" in l||"crossfade" in l||"transisi" in l->Icons.Outlined.SwapHoriz
+  "replaygain" in l||"gain" in l->Icons.Outlined.BarChart
+  "ukuran tampilan" in l||"ukuran teks" in l->Icons.Outlined.FormatSize
   "lirik" in l||"karaoke" in l->Icons.Outlined.Lyrics
   "tema" in l||"warna" in l||"aksen" in l->Icons.Outlined.Palette
   "gelap" in l||"hitam" in l->Icons.Outlined.DarkMode
@@ -1609,11 +1617,7 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
 // (https://github.com/MuwMx/YumaPlayer, GPL-3.0), diterapkan hanya
 // ke padanan yang sudah ada di Mplayer, tanpa fitur baru.
 @Composable fun YumaChipBar(modifier:Modifier=Modifier,content:@Composable RowScope.()->Unit){
- Row(modifier.clip(ShapePill)
-  .background(Brush.verticalGradient(listOf(
-   MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.50f),
-   MaterialTheme.colorScheme.surfaceContainer.copy(alpha=.72f))))
-  .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),ShapePill)
+ Row(modifier.clip(ShapePill).glassBg(true,ShapePill,useHaze=false,subtle=true)
   .padding(6.dp),verticalAlignment=Alignment.CenterVertically,
   horizontalArrangement=Arrangement.spacedBy(8.dp),content=content)}
 @Composable fun YumaDotIndicator(total:Int,active:Int,accent:Color){
@@ -1686,12 +1690,11 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
 val LocalMaterialBlur=androidx.compose.runtime.compositionLocalOf{true}
 val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
 @Composable fun GroupCard(content:@Composable ColumnScope.()->Unit){
- // Grup preference Yuma (11.33: gradien bening useHaze=false di dalam sumber Haze): kartu segmented radius 24, celah baris 3,
- // permukaan cokelat gelap glass, border tipis.
+ // Kartu grup preference: token glass yang sama (subtle), tanpa border
+ // dobel, padding dalam 12.
  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-  .glassBg(LocalMaterialBlur.current,RoundedCornerShape(24.dp),useHaze=false)
-  .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(24.dp))
-  .padding(horizontal=10.dp,vertical=8.dp),content=content)}
+  .glassBg(true,RoundedCornerShape(24.dp),useHaze=false,subtle=true)
+  .padding(horizontal=12.dp,vertical=8.dp),content=content)}
 
 @Composable fun SetSection(t:String,top:Dp=16.dp){Text(t.uppercase(),Modifier.padding(start=6.dp,top=top,bottom=8.dp),style=MaterialTheme.typography.labelLarge.copy(letterSpacing=1.2.sp),fontWeight=FontWeight.ExtraBold,color=MaterialTheme.colorScheme.primary)}
 
@@ -1734,46 +1737,29 @@ val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
 // ke tint sampul di bawah. Teknik dari designsystem canary (FrostedGlass/
 // segmented YDS), diterapkan ke permukaan Mplayer yang sudah ada:
 // pemutar mini, drawer, panel Urutkan, menu lagu, kartu Pengaturan.
-@Composable fun Modifier.glassBg(enabled:Boolean,shape:RoundedCornerShape,useHaze:Boolean=true,subtle:Boolean=false):Modifier{
- // Bening tembus: tint permukaan diturunkan jauh (.32 -> .08,
- // primary .14 -> .07, blur 24 -> 16dp) supaya baris lagu di
- // belakang kapsul kelihatan jelas (blur) lewat kaca kayak dock
- // Yuma, teks di atas kaca tetap terbaca dari rim + tint tipis.
- // Off = permukaan skema polos. Sheet/popup jendela terpisah tidak
- // bisa menyampel sumber Haze, memakai gradien gaya yang sama.
- // Lapisan kaca: highlight putih di tepi atas -> tint sampul ->
- // tint permukaan, ditutup rim hairline yang sama arahnya. subtle =
- // versi ringan (tint ~separuh, rim 0,5dp) buat baris lagu dan kartu
- // daftar supaya daftar panjang tidak jadi berat.
+@Composable fun Modifier.glassBg(enabled:Boolean,shape:RoundedCornerShape,useHaze:Boolean=true,subtle:Boolean=false,solid:Boolean=false):Modifier{
+ // Satu sumber glass untuk semua permukaan: baris, kartu, panel, drawer,
+ // miniplayer, tombol. Tint netral seragam (tanpa gradien warna per
+ // komponen), highlight putih tipis di tepi atas, rim hairline.
+ // subtle = baris/kartu (alpha rendah), pekat = drawer/miniplayer,
+ // solid = panel/sheet .94 supaya teks di belakang tidak tembus.
  val scheme=MaterialTheme.colorScheme
  val surface=scheme.surfaceContainerLow
- val primary=scheme.primary
- val state=LocalHazeState.current
- val fillTop=if(subtle)0.07f else 0.13f
- val fillMid=if(subtle)0.05f else 0.09f
- val fillBot=if(subtle)0.04f else 0.07f
- val rimTop=if(subtle)0.20f else 0.48f
- val rimMid=if(subtle)0.14f else 0.34f
- val rimBot=if(subtle)0.05f else 0.10f
+ val alpha=when{solid->.94f;subtle->.26f;else->.60f}
+ val rimTop=Color.White.copy(alpha=when{solid->.16f;subtle->.08f;else->.18f})
  val rimW=if(subtle)0.5.dp else 0.8.dp
- val glass=Brush.verticalGradient(listOf(
-   Color.White.copy(alpha=fillTop),surface.copy(alpha=fillMid),
-   primary.copy(alpha=fillBot)))
- val rim=Brush.verticalGradient(listOf(
-   Color.White.copy(alpha=rimTop),primary.copy(alpha=rimMid),
-   Color.White.copy(alpha=rimBot)))
+ val rim=Brush.verticalGradient(listOf(rimTop,rimTop.copy(alpha=rimTop.alpha*.35f)))
+ val state=LocalHazeState.current
  return when{
   !enabled->this.background(surface,shape)
   useHaze&&state!=null->this.hazeChild(state,shape,HazeStyle(
     backgroundColor=scheme.background,
-    tints=listOf(
-     HazeTint(primary.copy(alpha=.07f)),
-     HazeTint(surface.copy(alpha=.08f))),
-    blurRadius=16.dp,noiseFactor=0.04f,
-    fallbackTint=HazeTint(surface.copy(alpha=.38f))))
-   .background(glass,shape)
+    tints=listOf(HazeTint(surface.copy(alpha=alpha))),
+    blurRadius=16.dp,noiseFactor=0.03f,
+    fallbackTint=HazeTint(surface.copy(alpha=alpha))))
+   .background(surface.copy(alpha=alpha),shape)
    .border(rimW,rim,shape)
-  else->this.background(glass,shape)
+  else->this.background(surface.copy(alpha=alpha),shape)
    .border(rimW,rim,shape)}}
 
 // Sisa token/pola di bawah diadaptasi dari YumaPlayer oleh MuwMix
@@ -1795,11 +1781,11 @@ private object YumaRevealSeen{val keys=mutableSetOf<String>()}
   progress.animateTo(1f,tween(520,easing=CubicBezierEasing(0.2f,0f,0f,1f)))}
  return graphicsLayer{alpha=progress.value
   translationY=(1f-progress.value)*20.dp.toPx()}}
-fun Modifier.yumaFadingEdge(top:Dp=18.dp,bottom:Dp=36.dp):Modifier=
+fun Modifier.yumaFadingEdge(top:Dp=18.dp,bottom:Dp=36.dp,scrolled:Boolean=true):Modifier=
  // FadingEdge Yuma: tepi daftar memudar bertahap, isi tetap bisa discroll.
  graphicsLayer{compositingStrategy=CompositingStrategy.Offscreen}
  .drawWithContent{drawContent()
-  if(top>0.dp)drawRect(Brush.verticalGradient(
+  if(top>0.dp&&scrolled)drawRect(Brush.verticalGradient(
    0f to Color.Transparent,0.3f to Color.Black.copy(alpha=.15f),
    0.5f to Color.Black.copy(alpha=.4f),0.7f to Color.Black.copy(alpha=.7f),
    0.85f to Color.Black.copy(alpha=.9f),1f to Color.Black,
@@ -1810,6 +1796,17 @@ fun Modifier.yumaFadingEdge(top:Dp=18.dp,bottom:Dp=36.dp):Modifier=
    0.7f to Color.Black.copy(alpha=.15f),1f to Color.Transparent,
    startY=size.height-bottom.toPx(),endY=size.height),
    blendMode=BlendMode.DstIn)}
+// Fading edge atas cuma nyala kalau daftar sudah discroll turun, jadi
+// baris/card/label pertama tidak kepotong blur di posisi paling atas.
+@Composable fun rememberListScrolled(state:LazyListState):Boolean{
+ val v by remember(state){derivedStateOf{state.firstVisibleItemIndex>0||state.firstVisibleItemScrollOffset>0}}
+ return v}
+@Composable fun rememberGridScrolled(state:LazyGridState):Boolean{
+ val v by remember(state){derivedStateOf{state.firstVisibleItemIndex>0||state.firstVisibleItemScrollOffset>0}}
+ return v}
+@Composable fun rememberScrollScrolled(state:ScrollState):Boolean{
+ val v by remember(state){derivedStateOf{state.value>0}}
+ return v}
 @Composable fun Modifier.yumaScrollCurve():Modifier{
  // ScrollCurve Yuma: tepi 13% viewport, rotasi maks 18, skala min .94,
  // alpha min .80, cameraDistance 12. Hanya item daftar yang sudah ada.
@@ -2011,11 +2008,7 @@ val DiscHoleShape=GenericShape{size,_->
 @Composable fun SegmentedRow(options:List<String>,selected:String,enabled:Boolean=true,onPick:(String)->Unit){
  val accent=MaterialTheme.colorScheme.primary
  Row(Modifier.fillMaxWidth().height(48.dp).graphicsLayer{alpha=if(enabled)1f else .38f}
-  .clip(ShapePill)
-  .background(Brush.verticalGradient(listOf(
-   MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.50f),
-   MaterialTheme.colorScheme.surfaceContainer.copy(alpha=.72f))))
-  .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),ShapePill)
+  .clip(ShapePill).glassBg(true,ShapePill,useHaze=false,subtle=true)
   .padding(4.dp),
   horizontalArrangement=Arrangement.spacedBy(4.dp)){
   options.forEach{opt->
@@ -2090,13 +2083,14 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
 @Composable fun SettingSwitch(label:String,value:Boolean,enabled:Boolean=true,onChange:(Boolean)->Unit){
  // Pola screenshot Tampilan Yuma: ikon kotak peach, kartu segmented
  // radius 20 cokelat gelap, switch pil thumb aksen. Tanpa fitur baru.
- Row(Modifier.fillMaxWidth().padding(bottom=3.dp).heightIn(min=72.dp)
+ Row(Modifier.fillMaxWidth().padding(bottom=8.dp).heightIn(min=60.dp)
   .clip(RoundedCornerShape(20.dp))
   .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.45f))
   .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.18f),RoundedCornerShape(20.dp))
-  .padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
-  PrefIconBox(prefIcon(label));Spacer(Modifier.width(16.dp))
-  Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold,
+  .padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+  PrefIconBox(prefIcon(label));Spacer(Modifier.width(12.dp))
+  Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
+   fontWeight=FontWeight.SemiBold,
    color=if(enabled)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
   Spacer(Modifier.width(12.dp));SimSwitch(value,onChange,enabled)}}
 @Composable fun PrefSwitch(prefs:SharedPreferences,key:String,label:String,def:Boolean=false){
@@ -2301,7 +2295,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
 
      items.forEach{(id,ic,col)->
       val active=detail==null&&cat==id
-      Row(Modifier.fillMaxWidth().heightIn(min=52.dp).clip(ShapePill)
+      Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(ShapePill)
        .background(if(active)MaterialTheme.colorScheme.primary.copy(alpha=.22f) else Color.Transparent)
        .border(0.5.dp,if(active)MaterialTheme.colorScheme.outlineVariant.copy(alpha=.35f) else Color.Transparent,ShapePill)
 
@@ -2314,7 +2308,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
         if(id=="settings")settingsSection="home"
         drawerOpen=false}
        .padding(horizontal=6.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-       Box(Modifier.width(32.dp).height(34.dp).clip(ShapePill)
+       Box(Modifier.width(36.dp).height(36.dp).clip(ShapePill)
         .background(if(active)MaterialTheme.colorScheme.primary else Color.White.copy(alpha=.10f))
         .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),ShapePill),
         contentAlignment=Alignment.Center){
@@ -2449,7 +2443,9 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
         onRestore={id->saveHidden(hidden-id)},
         onRestoreAll={saveHidden(emptySet())})
       cat=="aurora"->Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.TopCenter){
-       LazyColumn(Modifier.widthIn(max=520.dp).fillMaxWidth().padding(horizontal=24.dp).yumaFadingEdge(),
+       val engineState=rememberLazyListState()
+       LazyColumn(state=engineState,modifier=Modifier.widthIn(max=520.dp).fillMaxWidth()
+         .padding(horizontal=Edge).yumaFadingEdge(scrolled=rememberListScrolled(engineState)),
         contentPadding=PaddingValues(top=18.dp,bottom=124.dp)){
         item{Aurora(ctx,prefs,settings,onSettings,player,accent,current,queue,currentIndex)}}}
       cat=="settings"->SettingsScreen(ctx,prefs,settings,onSettings,player,accent,current,queue,currentIndex,actions,
@@ -2525,10 +2521,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
  if(showSort)FloatSheet("",{showSort=false},compact=true,showClose=false){
   Column(Modifier.fillMaxWidth()){
    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-    .background(Brush.verticalGradient(listOf(
-     MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.50f),
-     MaterialTheme.colorScheme.surfaceContainer.copy(alpha=.72f))))
-    .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(28.dp))
+    .glassBg(true,RoundedCornerShape(24.dp),useHaze=false,subtle=true)
     .padding(8.dp),
     verticalArrangement=Arrangement.spacedBy(8.dp)){
     sortOptions.chunked(3).forEach{row->
@@ -2623,15 +2616,15 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
     if(queue.isEmpty())Text("Antrean kosong",Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=24.dp),
      color=MaterialTheme.colorScheme.onSurfaceVariant)
     LazyColumn(state=queueState,modifier=Modifier.weight(1f,fill=false).fillMaxWidth(),
-     contentPadding=PaddingValues(top=4.dp,bottom=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+     contentPadding=PaddingValues(top=4.dp,bottom=4.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
      itemsIndexed(queue){i,song->
       Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
        .background(if(i==currentIndex)accent.copy(alpha=.16f) else Color.Transparent)
        .border(0.5.dp,if(i==currentIndex)accent.copy(alpha=.35f) else Color.Transparent,RoundedCornerShape(12.dp))
        .noRippleClick{if(i==currentIndex)actions.toggle() else actions.queuePlay(i)}
-       .heightIn(min=72.dp).padding(horizontal=8.dp,vertical=8.dp),
+       .heightIn(min=64.dp).padding(horizontal=8.dp,vertical=8.dp),
        verticalAlignment=Alignment.CenterVertically){
-       CoverSize(song,50.dp,12.dp,true);Spacer(Modifier.width(12.dp))
+       CoverSize(song,48.dp,12.dp,true);Spacer(Modifier.width(12.dp))
        Column(Modifier.weight(1f)){
         Text(song.title,color=if(i==currentIndex)accent else MaterialTheme.colorScheme.onSurface,
          fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleSmall,lineHeight=18.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -3026,12 +3019,9 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
   if(menu){
    FloatSheet("",{menu=false},showClose=false){
     val menuCtx=LocalContext.current
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
-     .background(Brush.verticalGradient(listOf(
-      MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.55f),
-      MaterialTheme.colorScheme.surfaceContainer.copy(alpha=.72f))))
-     .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(28.dp))
-     .padding(horizontal=14.dp,vertical=12.dp),
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+     .glassBg(true,RoundedCornerShape(24.dp),useHaze=false,subtle=true)
+     .padding(horizontal=12.dp,vertical=10.dp),
      verticalAlignment=Alignment.CenterVertically){
      CoverSize(song,54.dp,12.dp,true);Spacer(Modifier.width(14.dp))
      Column(Modifier.weight(1f)){
@@ -3066,12 +3056,9 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
  Box{
   DotBtn(Color.White,"Opsi lagu"){menu=true}
   if(menu)FloatSheet("",{menu=false},compact=true,showClose=false){
-   Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
-    .background(Brush.verticalGradient(listOf(
-     MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.55f),
-     MaterialTheme.colorScheme.surfaceContainer.copy(alpha=.72f))))
-    .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(28.dp))
-    .padding(horizontal=14.dp,vertical=12.dp),
+   Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+    .glassBg(true,RoundedCornerShape(24.dp),useHaze=false,subtle=true)
+    .padding(horizontal=12.dp,vertical=10.dp),
     verticalAlignment=Alignment.CenterVertically){
     CoverSize(song,44.dp,10.dp,true);Spacer(Modifier.width(12.dp))
     Column(Modifier.weight(1f)){
@@ -3105,7 +3092,7 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
  onSettings:(Settings)->Unit,actions:Actions,sa:SongActions,onClick:()->Unit,
  selectMode:Boolean=false,picked:Boolean=false,onPick:(Song)->Unit={},number:Int?=null,
  trailingX:((Song)->Unit)?=null){
- Row(Modifier.fillMaxWidth().heightIn(min=72.dp).yumaReveal("song-${song.id}").yumaScrollCurve()
+ Row(Modifier.fillMaxWidth().heightIn(min=64.dp).yumaReveal("song-${song.id}").yumaScrollCurve()
   .clip(RoundedCornerShape(12.dp))
   .then(if(LocalMaterialBlur.current)Modifier.glassBg(true,RoundedCornerShape(12.dp),useHaze=false,subtle=true) else Modifier)
   .background(when{picked->accent.copy(alpha=.22f);active->accent.copy(alpha=.16f);else->Color.Transparent})
@@ -3121,7 +3108,7 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
    Spacer(Modifier.width(12.dp))}
   if(number!=null){Text("$number",Modifier.width(26.dp),fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,
     color=MaterialTheme.colorScheme.onSurfaceVariant);Spacer(Modifier.width(4.dp))}
-  if(settings.showCover){CoverSize(song,50.dp,12.dp,true);Spacer(Modifier.width(12.dp))}
+  if(settings.showCover){CoverSize(song,48.dp,12.dp,true);Spacer(Modifier.width(12.dp))}
   Column(Modifier.weight(1f)){
    Text(if(settings.showFileName)File(song.path).name else song.title,
     color=if(active)accent else MaterialTheme.colorScheme.onSurface.copy(alpha=.85f),
@@ -3145,9 +3132,12 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
  var selectMode by remember{mutableStateOf(false)}
  var selected by remember{mutableStateOf<Set<Long>>(emptySet())}
  BackHandler(enabled=selectMode){selectMode=false;selected=emptySet()}
+ val listState=rememberLazyListState()
  Box{
-  LazyColumn(Modifier.padding(horizontal=Edge).yumaFadingEdge(),contentPadding=PaddingValues(top=18.dp,bottom=124.dp),
-   verticalArrangement=Arrangement.spacedBy(2.dp)){
+  LazyColumn(state=listState,modifier=Modifier.padding(horizontal=Edge)
+   .yumaFadingEdge(scrolled=rememberListScrolled(listState)),
+   contentPadding=PaddingValues(top=18.dp,bottom=124.dp),
+   verticalArrangement=Arrangement.spacedBy(8.dp)){
    itemsIndexed(list,key={i,song->"$i-${song.id}"}){i,song->
     SongRow(song,song.id==current?.id,playing,accent,settings,onSettings,actions,sa,
      onClick={if(selectMode)selected=if(song.id in selected)selected-song.id else selected+song.id
@@ -3170,10 +3160,11 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
  val state=rememberLazyGridState();val scope=rememberCoroutineScope()
  val showRail=true
  Box{
-  LazyVerticalGrid(GridCells.Fixed(settings.gridCols),state=state,modifier=Modifier.yumaFadingEdge(),
+  LazyVerticalGrid(GridCells.Fixed(settings.gridCols),state=state,
+   modifier=Modifier.yumaFadingEdge(scrolled=rememberGridScrolled(state)),
    contentPadding=PaddingValues(start=Edge,end=if(showRail)34.dp else Edge,top=18.dp,bottom=124.dp),
-   horizontalArrangement=Arrangement.spacedBy(when(settings.gridCols){2->14.dp;3->12.dp;else->10.dp}),
-   verticalArrangement=Arrangement.spacedBy(when(settings.gridCols){2->20.dp;3->18.dp;else->16.dp})){
+   horizontalArrangement=Arrangement.spacedBy(8.dp),
+   verticalArrangement=Arrangement.spacedBy(8.dp)){
    items(albums,key={it.key}){(name,list)->AlbumCard(name,list,settings,onPlay={actions.play(list,0)}){open(name)}}
   }
   if(showRail)Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end=3.dp,top=8.dp,bottom=182.dp)){
@@ -3224,21 +3215,22 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
  val state=rememberLazyListState();val scope=rememberCoroutineScope()
  val showRail=settings.artistSort=="title"
  Box{
-  LazyColumn(Modifier.padding(start=Edge,end=if(showRail)34.dp else Edge).yumaFadingEdge(),
+  LazyColumn(modifier=Modifier.padding(start=Edge,end=if(showRail)34.dp else Edge)
+    .yumaFadingEdge(scrolled=rememberListScrolled(state)),
    contentPadding=PaddingValues(top=18.dp,bottom=124.dp),state=state,
-   verticalArrangement=Arrangement.spacedBy(2.dp)){
+   verticalArrangement=Arrangement.spacedBy(8.dp)){
    items(artists,key={it.key}){(name,list)->
-    Row(Modifier.fillMaxWidth().heightIn(min=72.dp).yumaReveal("artist-$name").yumaScrollCurve().clip(RoundedCornerShape(12.dp))
+    Row(Modifier.fillMaxWidth().heightIn(min=64.dp).yumaReveal("artist-$name").yumaScrollCurve().clip(RoundedCornerShape(12.dp))
      .then(if(LocalMaterialBlur.current)Modifier.glassBg(true,RoundedCornerShape(12.dp),useHaze=false,subtle=true) else Modifier)
      .clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null){open(name)}
      .padding(horizontal=8.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
      if(name=="Artis Tidak Diketahui")
-      Box(Modifier.size(54.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
-       contentAlignment=Alignment.Center){YumaIcon(R.drawable.yuma_person,MaterialTheme.colorScheme.onSurfaceVariant,24.dp)}
-     else Cover(list.first(),Modifier.size(54.dp),27.dp,true)
+      Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+       contentAlignment=Alignment.Center){YumaIcon(R.drawable.yuma_person,MaterialTheme.colorScheme.onSurfaceVariant,22.dp)}
+     else Cover(list.first(),Modifier.size(48.dp),24.dp,true)
      Spacer(Modifier.width(12.dp))
      Column(Modifier.weight(1f)){
-      Text(name,fontSize=15.5.sp,fontWeight=FontWeight.SemiBold,lineHeight=21.sp)
+      Text(name,fontSize=15.sp,fontWeight=FontWeight.SemiBold,lineHeight=20.sp)
       Text("${list.size} Lagu",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}}
   if(showRail)Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end=3.dp,top=8.dp,bottom=182.dp)){
    AlphaRail(listOf("0")+('A'..'Z').map{it.toString()}+listOf("#"),
@@ -3266,13 +3258,14 @@ fun storageRoots(sorted:List<Song>):List<String>{
   .glassBg(LocalMaterialBlur.current,RoundedCornerShape(16.dp),useHaze=false,subtle=true)
   .padding(start=12.dp,end=4.dp,top=6.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically){
   Row(Modifier.weight(1f).noRippleClick{open(name)}.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-   Icon(Icons.Outlined.Folder,null,tint=Color(0xFF7E6FC0),modifier=Modifier.size(22.dp))
-   Spacer(Modifier.width(11.dp))
+   Icon(Icons.Outlined.Folder,null,tint=MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier=Modifier.size(20.dp))
+   Spacer(Modifier.width(12.dp))
    Column{
     Text(File(name).name.ifBlank{name},fontSize=14.5.sp,fontWeight=FontWeight.Bold,
      maxLines=1,overflow=TextOverflow.Ellipsis)
     Text("${list.size} Lagu",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
-  PillIconBtn(R.drawable.yuma_more_horiz,label="Opsi folder"){menu=true}}
+  DotBtn(label="Opsi folder"){menu=true}}
  if(menu)FloatSheet(File(name).name.ifBlank{name},{menu=false}){
   MenuRow(Icons.Outlined.PlayArrow,"Putar Semua",accent){
    menu=false;if(list.isNotEmpty())actions.play(list,0)}
@@ -3288,8 +3281,8 @@ fun storageRoots(sorted:List<Song>):List<String>{
   .noRippleClick{onClick()}.padding(start=12.dp,end=10.dp,top=12.dp,bottom=12.dp),
   verticalAlignment=Alignment.CenterVertically){
   Icon(if(internal)Icons.Outlined.Storage else Icons.Outlined.SdCard,null,
-   tint=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(22.dp))
-  Spacer(Modifier.width(11.dp))
+   tint=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(20.dp))
+  Spacer(Modifier.width(12.dp))
   Column(Modifier.weight(1f)){
    Text(if(internal)"Penyimpanan Internal" else "Kartu SD",fontSize=14.5.sp,fontWeight=FontWeight.Bold)
    Text(storageCapacity(root),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
@@ -3300,7 +3293,10 @@ fun storageRoots(sorted:List<Song>):List<String>{
  val internalRoot=roots.firstOrNull{it.startsWith("/storage/emulated")}?:roots.first()
  val folders=remember(sorted){sorted
   .groupBy{File(it.path).parent?:"/"}.entries.sortedBy{it.key.lowercase()}}
- LazyColumn(Modifier.padding(horizontal=12.dp).yumaFadingEdge(),contentPadding=PaddingValues(top=18.dp,end=20.dp,bottom=124.dp),
+ val listState=rememberLazyListState()
+ LazyColumn(state=listState,modifier=Modifier.padding(horizontal=Edge)
+   .yumaFadingEdge(scrolled=rememberListScrolled(listState)),
+  contentPadding=PaddingValues(top=18.dp,end=20.dp,bottom=124.dp),
   verticalArrangement=Arrangement.spacedBy(8.dp)){
   items(roots,key={it}){root->StorageCard(root){openStorage(root)}}
   items(folders,key={it.key}){(name,list)->
@@ -3338,23 +3334,28 @@ fun storageRoots(sorted:List<Song>):List<String>{
     modifier=Modifier.height(48.dp).padding(horizontal=8.dp)){
     Icon(Icons.Outlined.Refresh,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp))
     Text("Pindai Musik",fontWeight=FontWeight.Bold)}}
- }else LazyColumn(Modifier.padding(horizontal=12.dp).yumaFadingEdge(),contentPadding=PaddingValues(bottom=188.dp),
-  verticalArrangement=Arrangement.spacedBy(10.dp)){
+ }else{
+  val listState=rememberLazyListState()
+  LazyColumn(state=listState,modifier=Modifier.padding(horizontal=Edge)
+    .yumaFadingEdge(scrolled=rememberListScrolled(listState)),
+   contentPadding=PaddingValues(top=18.dp,bottom=188.dp),
+   verticalArrangement=Arrangement.spacedBy(8.dp)){
   items(playlists,key={it.name}){pl->
    val list=pl.ids.mapNotNull{id->sorted.firstOrNull{it.id.toString()==id}}
    Row(Modifier.fillMaxWidth().yumaReveal("playlist-${pl.name}").clip(RoundedCornerShape(16.dp))
     .glassBg(LocalMaterialBlur.current,RoundedCornerShape(16.dp),useHaze=false,subtle=true)
-    .noRippleClick{open(pl.name)}.padding(horizontal=14.dp,vertical=12.dp),
+    .noRippleClick{open(pl.name)}.padding(horizontal=12.dp,vertical=8.dp),
     verticalAlignment=Alignment.CenterVertically){
-    if(list.isNotEmpty())CoverSize(list.first(),52.dp,12.dp,true)
-    else Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
+    if(list.isNotEmpty())CoverSize(list.first(),48.dp,12.dp,true)
+    else Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
      .background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center){
      YumaIcon(R.drawable.yuma_queue_music,MaterialTheme.colorScheme.onSurfaceVariant,24.dp)}
-    Spacer(Modifier.width(14.dp))
+    Spacer(Modifier.width(12.dp))
     Column(Modifier.weight(1f)){
-     Text(pl.name,fontWeight=FontWeight.Bold,fontSize=15.5.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text(pl.name,fontWeight=FontWeight.Bold,fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
      Text("${list.size} lagu",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}
     Icon(Icons.Outlined.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)}}}
+  }
  }
 }
 @Composable fun BigPlayPills(list:List<Song>,accent:Color,actions:Actions){
@@ -3402,7 +3403,10 @@ fun storageRoots(sorted:List<Song>):List<String>{
  val storageFolders=remember(sorted,value){sorted.filter{it.path.startsWith(value)}
   .groupBy{File(it.path).parent?:"/"}.entries.sortedBy{it.key.lowercase()}}
  Box{
- LazyColumn(Modifier.padding(horizontal=12.dp).yumaFadingEdge(),contentPadding=PaddingValues(top=0.dp,bottom=124.dp)){
+ val listState=rememberLazyListState()
+ LazyColumn(state=listState,modifier=Modifier.padding(horizontal=Edge)
+   .yumaFadingEdge(scrolled=rememberListScrolled(listState)),
+  contentPadding=PaddingValues(top=18.dp,bottom=124.dp)){
   item{
    when(type){
     "artist"->{
@@ -3578,7 +3582,10 @@ fun storageRoots(sorted:List<Song>):List<String>{
  var showBlocked by remember{mutableStateOf(false)}
  fun saveCustom(v:Set<String>){custom=v;prefs.edit().putStringSet("customFolders",v).apply();onChanged()}
  fun saveBlocked(v:Set<String>){blocked=v;prefs.edit().putStringSet("blockedFolders",v).apply();onChanged()}
- Column(Modifier.verticalScroll(rememberScrollState()).padding(start=12.dp,end=12.dp,top=18.dp).yumaFadingEdge(),
+ val scrollState=rememberScrollState()
+ Column(Modifier.verticalScroll(scrollState)
+   .padding(start=Edge,end=Edge,top=18.dp)
+   .yumaFadingEdge(scrolled=rememberScrollScrolled(scrollState)),
   verticalArrangement=Arrangement.spacedBy(8.dp)){
   GroupCard{
    Row(Modifier.fillMaxWidth().noRippleClick(enabled=!scanning){
@@ -4054,7 +4061,6 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   .windowInsetsPadding(WindowInsets.safeDrawing.only(
    WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(10.dp)){
  val wallpaper=prefs.getString("wallpaperPemutar","Sampul")!!
- val materialBlur=settings.materialBlur
  Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}
   // Tarik turun: sheet geser apa adanya, tanpa alpha/skala memudar
   // (sebelumnya daftar lagu tembus jadi ghost dobel di belakang player).
@@ -4064,22 +4070,28 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   // 52%, tanpa basis ini daftar di belakang tembus ke player.
   .background(Color(0xFF141517))
   .background(if(wallpaper=="Polos")lerp(Color(0xFF141517),accent,0.12f) else Color.Transparent)
-  // Dinamis: warna aksen sampul dominan, terang di atas makin gelap
-  // ke bawah (sebelumnya basis gelap 64-76% + bawah paling terang =
-  // kebalik dan gelap pekat kemerahan).
-  .background(if(wallpaper=="Dinamis")Brush.verticalGradient(listOf(
-   lerp(accent,Color.White,0.16f),accent,lerp(accent,Color.Black,0.48f)))
+  // Sampul: dasar gelap dari warna cover, lebih terang dari Polos.
+  .background(if(wallpaper=="Sampul")Brush.verticalGradient(listOf(
+   lerp(accent,Color.Black,.42f),Color(0xFF141517)))
    else Brush.verticalGradient(listOf(Color.Transparent,Color.Transparent)))
-  .background(Brush.radialGradient(listOf(accent.copy(alpha=if(wallpaper=="Polos").08f else .16f),Color.Transparent),radius=900f))
+  // Dinamis: dasar tetap gelap, glow aksen cuma sedikit di belakang sampul.
+  .background(Brush.radialGradient(listOf(accent.copy(alpha=when(wallpaper){
+   "Polos"->.06f;"Dinamis"->.14f;else->.10f}),Color.Transparent),radius=900f))
   ){
-  if(wallpaper=="Sampul"){
-   if(materialBlur)FlowingLightBg(s,playing)
-   else{
+  when(wallpaper){
+   // Dinamis = Flowing Light gelap mengalir mengikuti warna cover.
+   "Dinamis"->FlowingLightBg(s,playing)
+   // Sampul = background dari cover album (blur, lebih terang),
+   // sampul albumnya sendiri tetap kotak rounded tidak berputar.
+   "Sampul"->{
     Crossfade(targetState=s,animationSpec=tween(600),label="ambientBg"){song->
      Cover(song,Modifier.fillMaxSize().graphicsLayer{scaleX=2.3f;scaleY=2.3f},0.dp,true,128)}
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-     listOf(Color.Black.copy(alpha=.38f),Color.Black.copy(alpha=.30f),
-      Color.Black.copy(alpha=.58f)))))}}
+     listOf(Color.Black.copy(alpha=.28f),Color.Black.copy(alpha=.22f),
+      Color.Black.copy(alpha=.46f)))))}
+   // Polos = background gelap rata, tanpa glow dan tanpa piringan.
+   else->{}
+  }
  Column(Modifier.fillMaxSize().padding(bottom=10.dp).then(gestureMod),horizontalAlignment=Alignment.CenterHorizontally){
   Row(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=0.dp).padding(top=18.dp),
    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
@@ -4150,8 +4162,9 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
     .padding(horizontal=24.dp,vertical=24.dp),
    textAlign=androidx.compose.ui.text.style.TextAlign.Center)
     else->{
-     val gaya=when(prefs.getString("gayaPemutar","Bawaan")){"Lingkaran","Piringan"->"Lingkaran";else->"Bawaan"}
-     val round=gaya=="Lingkaran"
+     // Piringan berputar hanya kalau Gaya Pemutar = Lingkaran; nilai
+     // lama "Piringan" tidak lagi membocorkan piringan ke mode lain.
+     val round=prefs.getString("gayaPemutar","Bawaan")=="Lingkaran"
      val spinOn=prefs.getBoolean("spin",true)
      LaunchedEffect(playing,round,spinOn,pageDrag,sheetY){
       while(playing&&round&&spinOn&&pageDrag==0f&&sheetY==0f){
@@ -4667,51 +4680,65 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
  var v by remember(key){mutableStateOf(prefs.getString(key,def)!!.let{
   if(it in options)it else if(key=="gayaPemutar"&&it=="Piringan")"Lingkaran" else def})}
  var open by remember{mutableStateOf(false)}
- // Pola screenshot Tampilan Yuma + PreferenceSelectionSheet: ikon kotak
- // peach, label, nilai dalam pil cokelat teks aksen, chevron kanan.
- Row(Modifier.fillMaxWidth().padding(bottom=3.dp).heightIn(min=maxOf(rowMinHeight,72.dp))
+ // Baris ringkas: ikon netral 40, label 16sp, nilai dalam pil ramping.
+ Row(Modifier.fillMaxWidth().padding(bottom=8.dp).heightIn(min=maxOf(rowMinHeight,60.dp))
   .clip(RoundedCornerShape(20.dp))
   .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.45f))
   .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.18f),RoundedCornerShape(20.dp))
   .noRippleClick{open=true}
-  .padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
-  PrefIconBox(prefIcon(label));Spacer(Modifier.width(16.dp))
+  .padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+  PrefIconBox(prefIcon(label));Spacer(Modifier.width(12.dp))
   Column(Modifier.weight(1f)){
-   Text(label,style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold,
-    maxLines=1,overflow=TextOverflow.Ellipsis)
-   Spacer(Modifier.height(6.dp))
+   Text(label,style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
+    fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+   Spacer(Modifier.height(4.dp))
    Row(Modifier.clip(ShapePill)
     .background(MaterialTheme.colorScheme.primary.copy(alpha=.22f))
     .border(0.5.dp,MaterialTheme.colorScheme.primary.copy(alpha=.35f),ShapePill)
-    .padding(horizontal=14.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically){
-    Text(v,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold,
+    .padding(horizontal=10.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+    Text(v,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,
      color=MaterialTheme.colorScheme.primary,maxLines=1,overflow=TextOverflow.Ellipsis)
     Spacer(Modifier.width(4.dp))
-    YumaIcon(R.drawable.yuma_expand_more,MaterialTheme.colorScheme.primary,16.dp)}}
+    YumaIcon(R.drawable.yuma_expand_more,MaterialTheme.colorScheme.primary,14.dp)}}
   Icon(Icons.Outlined.ChevronRight,null,
    tint=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f),
-   modifier=Modifier.size(20.dp))}
- if(open)FloatSheet(label,{open=false},compact=true,showClose=false){
-  Column(Modifier.padding(horizontal=8.dp),
-   verticalArrangement=Arrangement.spacedBy(3.dp)){
-   options.forEach{opt->RadioRow(opt,v==opt){
-    v=opt;prefs.edit().putString(key,opt).apply();open=false}}}}}
+   modifier=Modifier.size(18.dp))}
+ // Pilihan pendek = popup glass melayang seukuran isi (maks 280), muncul
+ // di atas miniplayer, ketuk di luar untuk menutup. Bukan sheet lebar.
+ if(open)Dialog(onDismissRequest={open=false},properties=DialogProperties(
+   usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
+  rememberNoDimWindow()
+  Box(Modifier.fillMaxSize().noRippleClick{open=false},contentAlignment=Alignment.BottomCenter){
+   Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+    .padding(start=12.dp,end=12.dp,bottom=104.dp)
+    .widthIn(max=280.dp).fillMaxWidth()
+    .shadow(14.dp,RoundedCornerShape(24.dp))
+    .clip(RoundedCornerShape(24.dp))
+    .panelBg(RoundedCornerShape(24.dp))
+    .padding(12.dp),
+    verticalArrangement=Arrangement.spacedBy(4.dp)){
+    Text(label,Modifier.padding(start=4.dp,bottom=2.dp),
+     style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.ExtraBold,
+     color=MaterialTheme.colorScheme.onSurfaceVariant)
+    options.forEach{opt->RadioRow(opt,v==opt){
+     v=opt;prefs.edit().putString(key,opt).apply();open=false}}}}}}
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun PrefSlider(prefs:SharedPreferences,key:String,label:String,def:Float,
  range:ClosedFloatingPointRange<Float>,accent:Color,format:(Float)->String){
  var v by remember(key){mutableFloatStateOf(prefs.getFloat(key,def))}
- Column(Modifier.fillMaxWidth().padding(bottom=3.dp).clip(RoundedCornerShape(20.dp))
+ Column(Modifier.fillMaxWidth().padding(bottom=8.dp).clip(RoundedCornerShape(20.dp))
   .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.45f))
   .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.18f),RoundedCornerShape(20.dp))
-  .padding(horizontal=16.dp,vertical=12.dp)){
+  .padding(horizontal=12.dp,vertical=10.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){
-  PrefIconBox(prefIcon(label));Spacer(Modifier.width(16.dp))
-  Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
+  PrefIconBox(prefIcon(label));Spacer(Modifier.width(12.dp))
+  Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
+   fontWeight=FontWeight.SemiBold)
   Text(format(v),Modifier.clip(ShapePill)
    .background(accent.copy(alpha=.22f))
    .border(0.5.dp,accent.copy(alpha=.35f),ShapePill)
-   .padding(horizontal=14.dp,vertical=7.dp),
-   style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold,color=accent)}
+   .padding(horizontal=10.dp,vertical=4.dp),
+   style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,color=accent)}
  Slider(v,{v=it;prefs.edit().putFloat(key,it).apply()},valueRange=range,
   modifier=Modifier.height(40.dp),
   thumb={Box(Modifier.size(22.dp).shadow(3.dp,CircleShape).clip(CircleShape)
@@ -4733,7 +4760,9 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
  var sub by remember(section){mutableStateOf("")}
  BackHandler(enabled=sub.isNotBlank()){sub=""}
  Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.TopCenter){
- LazyColumn(Modifier.widthIn(max=520.dp).fillMaxWidth().padding(horizontal=24.dp).yumaFadingEdge(),
+ val listState=rememberLazyListState()
+ LazyColumn(state=listState,modifier=Modifier.widthIn(max=520.dp).fillMaxWidth()
+   .padding(horizontal=Edge).yumaFadingEdge(scrolled=rememberListScrolled(listState)),
   contentPadding=PaddingValues(top=18.dp,bottom=124.dp)){
   item{
    when{
@@ -5318,11 +5347,8 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
    Spacer(Modifier.height(6.dp))}
   // EQ dan efek Aurora (terlipat)
   FoldCard("EQ dan efek Aurora",when{settings.autoEqOn->"AutoEQ: ${settings.presetName}";settings.eqOn->"Manual: ${settings.presetName}";else->"EQ mati"},openEq,dspOn,{openEq=!openEq}){
-   FlowRow(Modifier.clip(RoundedCornerShape(28.dp))
-    .background(Brush.verticalGradient(listOf(
-     MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.50f),
-     MaterialTheme.colorScheme.surfaceContainer.copy(alpha=.72f))))
-    .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(28.dp))
+   FlowRow(Modifier.clip(RoundedCornerShape(24.dp))
+    .glassBg(true,RoundedCornerShape(24.dp),useHaze=false,subtle=true)
     .padding(8.dp),
     horizontalArrangement=Arrangement.spacedBy(8.dp),
     verticalArrangement=Arrangement.spacedBy(8.dp)){
