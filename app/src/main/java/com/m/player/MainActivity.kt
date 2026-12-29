@@ -1994,12 +1994,12 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
 }
 val LocalMaterialBlur=androidx.compose.runtime.compositionLocalOf{true}
 val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
-@Composable fun GroupCard(content:@Composable ColumnScope.()->Unit){
+@Composable fun GroupCard(padV:Dp=8.dp,content:@Composable ColumnScope.()->Unit){
  // Kartu grup preference: token glass yang sama (subtle), tanpa border
- // dobel, padding dalam 12.
+ // dobel, padding dalam 12. padV bawaan 8 supaya layar Lirik tidak berubah.
  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
   .glassBg(RoundedCornerShape(24.dp),useHaze=false,subtle=true)
-  .padding(horizontal=12.dp,vertical=8.dp),content=content)}
+  .padding(horizontal=12.dp,vertical=padV),content=content)}
 
 @Composable fun SetSection(t:String,top:Dp=16.dp){
  // Label seksi netral: aksen cuma buat yang aktif.
@@ -3994,19 +3994,18 @@ fun storageRoots(sorted:List<Song>):List<String>{
    .padding(start=Edge,end=Edge,top=8.dp)
    .yumaFadingEdge(scrolled=rememberScrollScrolled(scrollState)),
   verticalArrangement=Arrangement.spacedBy(8.dp)){
-  GroupCard{
+  GroupCard(padV=12.dp){
    Row(Modifier.fillMaxWidth().noRippleClick(enabled=!scanning){
      if(!granted){onRequestPerm()}
      scanning=true;progress=0f;actions.rescan()
      scope.launch{while(progress<1f){delay(110);progress=(progress+0.07f).coerceAtMost(1f)
        status="Memeriksa berkas… ${(progress*100).toInt()}%"}
       scanning=false;status="Selesai: ${songs.size} lagu."}}
-    .padding(top=8.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
-    Icon(Icons.Outlined.Refresh,null,tint=MaterialTheme.colorScheme.onSurfaceVariant,
-     modifier=Modifier.size(20.dp))
-    Spacer(Modifier.width(11.dp))
-    Text(if(scanning)"MEMINDAI…" else "MULAI PINDAI",fontWeight=FontWeight.ExtraBold,
-     color=MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.titleSmall)}
+    .heightIn(min=48.dp).padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+    PrefIconBox(Icons.Outlined.Refresh);Spacer(Modifier.width(12.dp))
+    Text(if(scanning)"Memindai…" else "Mulai Pindai",fontWeight=FontWeight.SemiBold,
+     color=MaterialTheme.colorScheme.onSurface,
+     style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp))}
    if(scanning||progress>0f){
     Box(Modifier.fillMaxWidth().height(8.dp).clip(ShapePill)
      .background(MaterialTheme.colorScheme.surfaceContainer)){
@@ -4014,12 +4013,11 @@ fun storageRoots(sorted:List<Song>):List<String>{
       .background(MaterialTheme.colorScheme.primary))
      if(scanning)YumaShimmerLines(Modifier.fillMaxSize(),1)}
     if(status.isNotBlank())Text(status,Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.bodyMedium,
-     color=MaterialTheme.colorScheme.onSurfaceVariant)}}
-  GroupCard{
+     color=MaterialTheme.colorScheme.onSurfaceVariant)}
    SettingSwitch("Gunakan Penyimpanan Media Android",settings.scanMedia){
     onSettings(settings.copy(scanMedia=it))}}
-  SetSection("Folder Kustom",top=16.dp)
-  GroupCard{
+  SetSection("Folder Kustom",top=8.dp)
+  GroupCard(padV=12.dp){
    MenuRow(Icons.Outlined.CreateNewFolder,"Tambahkan Folder Kustom"){showCustom=true}
    custom.sorted().forEach{path->
     Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
@@ -4031,8 +4029,8 @@ fun storageRoots(sorted:List<Song>):List<String>{
        maxLines=1,overflow=TextOverflow.Ellipsis)}
      IconButton(onClick={saveCustom(custom-path)}){
       Icon(Icons.Outlined.Close,null,modifier=Modifier.size(20.dp))}}}}
-  SetSection("Pengaturan")
-  GroupCard{
+  SetSection("Pengaturan",top=8.dp)
+  GroupCard(padV=12.dp){
    var extGranted by remember{mutableStateOf(
     if(Build.VERSION.SDK_INT>=30)Environment.isExternalStorageManager() else granted)}
    LaunchedEffect(Unit){while(true){delay(1000)
@@ -4048,17 +4046,18 @@ fun storageRoots(sorted:List<Song>):List<String>{
       Uri.parse("package:"+ctx.packageName)))
     }catch(e:Exception){
      try{ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-      Uri.parse("package:"+ctx.packageName)))}catch(e2:Exception){}}}}
-  Spacer(Modifier.height(12.dp))
-  GroupCard{
+      Uri.parse("package:"+ctx.packageName)))}catch(e2:Exception){}}}
    SettingSwitch("Jangan Pindai Audio Kurang dari 60 Detik",settings.minDurSec>=60){
     onSettings(settings.copy(minDurSec=if(it)60 else 0))}
-   Row(Modifier.fillMaxWidth().noRippleClick{showBlocked=true}.padding(vertical=10.dp),
-    verticalAlignment=Alignment.CenterVertically){
+   Row(Modifier.fillMaxWidth().heightIn(min=48.dp).noRippleClick{showBlocked=true}
+    .padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+    PrefIconBox(Icons.Outlined.Block);Spacer(Modifier.width(12.dp))
     Column(Modifier.weight(1f)){
-     Text("Folder Diblokir",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+     Text("Folder Diblokir",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
+      fontWeight=FontWeight.SemiBold)
      Text("${blocked.size} folder",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-    Icon(Icons.Outlined.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)}}
+    Icon(Icons.Outlined.ChevronRight,null,
+     tint=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f),modifier=Modifier.size(20.dp))}}
   Spacer(Modifier.height(178.dp))
  }
  if(showCustom)FloatSheet("Tambahkan Folder Kustom",{showCustom=false}){
@@ -5237,13 +5236,11 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
      val titles=mapOf(
       "display" to "Tampilan","lirik" to "Lirik",
       "playback" to "Pemutaran","backup" to "Backup & Pulihkan")
-     GroupCard{
+     GroupCard(padV=12.dp){
       rows.forEach{t->
-       Row(Modifier.fillMaxWidth().padding(bottom=8.dp).heightIn(min=60.dp)
-        .clip(RoundedCornerShape(20.dp))
-        .glassBg(RoundedCornerShape(20.dp),useHaze=false,subtle=true)
+       Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
         .noRippleClick{onSection(t.first)}
-        .padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+        .padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
         PrefIconBox(t.second);Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)){
          Text(titles[t.first]?:t.first,style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
@@ -5259,78 +5256,68 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
          modifier=Modifier.size(20.dp))}}}
     }
     section=="display"->{
-     Spacer(Modifier.height(4.dp))
-     GroupCard{
+     // Satu card per seksi: card 1 = sumber aksen, Material Pemburaman,
+     // Getar, Ukuran tampilan. Bar segmented 48dp utuh.
+     GroupCard(padV=12.dp){
+      SegmentedRow(listOf("Sampul","Sistem","Manual"),
+       when(settings.accentSource){"system"->"Sistem";"manual"->"Manual";else->"Sampul"}){
+       val id=when(it){"Sistem"->"system";"Manual"->"manual";else->"cover"}
+       onSettings(settings.copy(accentSource=id,dynAccent=id=="cover"))}
       Spacer(Modifier.height(8.dp))
-      Row(Modifier.fillMaxWidth().clip(ShapePill)
-       .glassBg(ShapePill,useHaze=false,subtle=true).padding(4.dp),
-       horizontalArrangement=Arrangement.spacedBy(4.dp)){
-       listOf("Sampul" to "cover","Sistem" to "system","Manual" to "manual").forEach{(label,id)->
-        val active=settings.accentSource==id
-        Box(Modifier.weight(1f).height(36.dp).clip(ShapePill)
-         .background(if(active)accent else Color.Transparent)
-         .noRippleClick(haptic=YumaHaptic.Segment){onSettings(settings.copy(accentSource=id,dynAccent=id=="cover"))},
-         contentAlignment=Alignment.Center){
-         Text(label,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold,
-          color=if(active)(if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)
-           else MaterialTheme.colorScheme.onSurfaceVariant)}}}
       // Manual: color picker Material You, hasilnya seed skema dinamis.
       // AnimatedVisibility expand/shrink: tinggi kartu bergerak bareng picker,
-      // picker ter-clip saat nutup, tidak nabrak Wallpaper di bawahnya.
+      // picker ter-clip saat nutup, tidak nabrak kartu di bawahnya.
       AnimatedVisibility(visible=settings.accentSource=="manual",
        enter=expandVertically(tween(180))+fadeIn(tween(150)),
        exit=shrinkVertically(tween(180))+fadeOut(tween(120))){
        MaterialYouPicker(settings.accentSeed){onSettings(settings.copy(accentSeed=it))}}
       SettingSwitch("Material Pemburaman",settings.materialBlur){onSettings(settings.copy(materialBlur=it))}
       SettingSwitch("Getar (Haptics)",settings.haptics){onSettings(settings.copy(haptics=it))}
-      Row(Modifier.padding(top=10.dp)){
-       Text("Ukuran tampilan",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
+      Row(Modifier.padding(top=10.dp),verticalAlignment=Alignment.CenterVertically){
+       PrefIconBox(prefIcon("Ukuran tampilan"));Spacer(Modifier.width(12.dp))
+       Text("Ukuran tampilan",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
+        fontWeight=FontWeight.SemiBold)
        Text("${"%.1f".format(settings.fontScale).replace('.',',')}×",
         style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}
       Slider(settings.fontScale,{haptics.segmentTick();onSettings(settings.copy(fontScale=it))},
        valueRange=0.8f..1.4f,steps=5,
        colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))}
      Spacer(Modifier.height(16.dp))
-     BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){
+     // Background utama aplikasi: Aurora dan DotGrid, Polos = tanpa ambient.
+     // Nilai tersimpan tetap "Gelap" supaya cadangan lama tidak pecah.
+     GroupCard(padV=12.dp){
+      Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+       PrefIconBox(prefIcon("Background utama"));Spacer(Modifier.width(12.dp))
+       Text("Background utama",Modifier.weight(1f),
+        style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold)
+       Text(if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama,
+        style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,
+        color=MaterialTheme.colorScheme.onSurfaceVariant)}
+      SegmentedRow(listOf("Polos","Aurora","DotGrid"),
+       if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama){
+       onSettings(settings.copy(bgUtama=if(it=="Polos")"Gelap" else it))}}
+     Spacer(Modifier.height(16.dp))
+     // Tema: tiga kartu utuh, label di bawah tiap kartu, ada ruang sendiri
+     // jadi tidak ketutup bar di atasnya.
      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
       listOf("Sistem" to "system","Terang" to "light","Gelap" to "dark").forEach{(label,id)->
        val active=settings.themeMode==id
        Column(Modifier.weight(1f).clip(ShapeControl)
         .glassBg(ShapeControl,useHaze=false,subtle=true)
         .border(if(active)2.dp else 1.dp,if(active)accent else MaterialTheme.colorScheme.outline,ShapeControl)
-        .noRippleClick(haptic=YumaHaptic.Segment){onSettings(settings.copy(themeMode=id))}.padding(8.dp),
+        .noRippleClick(haptic=YumaHaptic.Segment){onSettings(settings.copy(themeMode=id))}
+        .padding(10.dp),
         horizontalAlignment=Alignment.CenterHorizontally){
-        Row(Modifier.fillMaxWidth().height(32.dp).clip(ShapeSmall)){
+        Row(Modifier.fillMaxWidth().height(40.dp).clip(ShapeSmall)){
          Box(Modifier.weight(1f).fillMaxHeight().background(if(id=="dark")Color(0xFF171A21) else Color(0xFFF4F5F7)))
          Box(Modifier.weight(1f).fillMaxHeight().background(when(id){"light"->Color(0xFFE9EBF0);"system"->Color(0xFF171A21);else->Color(0xFF262B37)}))}
-        Spacer(Modifier.height(6.dp))
-        Text(label,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold,
+        Spacer(Modifier.height(8.dp))
+        Text(label,Modifier.fillMaxWidth(),style=MaterialTheme.typography.labelMedium,
+         fontWeight=FontWeight.Bold,
          color=if(active)accent else MaterialTheme.colorScheme.onSurfaceVariant,
-         maxLines=1,overflow=TextOverflow.Ellipsis)}}}
-      // Background utama aplikasi: Aurora dan DotGrid pindah dari
-      // Background pemutar ke sini, jadi semua layar daftar dan
-      // pengaturan ikut. Gelap = tanpa ambient.
-      Spacer(Modifier.height(16.dp))
-      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-       Text("Background utama",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,
-        fontWeight=FontWeight.SemiBold)
-       Text(settings.bgUtama,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,
-        color=MaterialTheme.colorScheme.onSurfaceVariant)}
-      Spacer(Modifier.height(8.dp))
-      Row(Modifier.fillMaxWidth().clip(ShapePill)
-       .glassBg(ShapePill,useHaze=false,subtle=true).padding(4.dp),
-       horizontalArrangement=Arrangement.spacedBy(4.dp)){
-       listOf("Gelap","Aurora","DotGrid").forEach{id->
-        val active=settings.bgUtama==id
-        Box(Modifier.weight(1f).height(36.dp).clip(ShapePill)
-         .background(if(active)accent else Color.Transparent)
-         .noRippleClick(haptic=YumaHaptic.Segment){onSettings(settings.copy(bgUtama=id))},
-         contentAlignment=Alignment.Center){
-         Text(id,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold,
-          color=if(active)(if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)
-           else MaterialTheme.colorScheme.onSurfaceVariant)}}}
-     }
-     SetSection("Pemutar");GroupCard{
+         maxLines=1,overflow=TextOverflow.Ellipsis,
+         textAlign=androidx.compose.ui.text.style.TextAlign.Center)}}}
+     SetSection("Pemutar");GroupCard(padV=12.dp){
       ValueChips(prefs,"wallpaperPemutar",listOf("Sampul","Dinamis","Polos"),"Sampul",label="Background")
       ValueChips(prefs,"gayaPemutar",listOf("Bawaan","Lingkaran"),"Bawaan",label="Gaya Pemutar")
       PrefSwitch(prefs,"spin","Sampul berputar saat memutar",true)
