@@ -4519,7 +4519,10 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}
   // Tarik turun: sheet geser apa adanya, tanpa alpha/skala memudar
   // (sebelumnya daftar lagu tembus jadi ghost dobel di belakang player).
-  .fillMaxSize().shadow(24.dp,ShapePlayer)
+  // Tanpa shadow: sheet mengambang 10dp dari tepi, jadi bayangan 24dp
+  // mengisi celah itu dan di tema Terang kebaca sebagai garis hitam tipis
+  // di bawah pemutar. Tepi kartu sudah tegas dari latarnya sendiri.
+  .fillMaxSize()
   .clip(ShapePlayer)
   // Dasar selalu opak supaya daftar di belakang tidak tembus ke player.
   // Untuk Sampul dasarnya diambil dari aksen sampul yang digelapkan
