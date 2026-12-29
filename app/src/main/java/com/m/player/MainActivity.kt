@@ -430,7 +430,7 @@ fun tr(lang:String,key:String):String{
  val en=lang=="en"||(lang=="system"&&!java.util.Locale.getDefault().language.startsWith("id"))
  if(!en)return when(key){
   "songs"->"Lagu";"albums"->"Album";"artists"->"Artis";"folders"->"Folder";"playlists"->"Daftar Putar";"scan"->"Sumber Media";"scanDrawer"->"Pindai Musik";"aurora"->"Engine";"settings"->"Pengaturan"
-  "search"->"Cari lagu, artis, album…";"sort"->"Urutkan";"queue"->"Antrean Putar";"now"->"Sedang Diputar";"sound"->"Suara";"display"->"Tampilan & Pemutar";"playback"->"Pemutaran";"data"->"Data"
+  "search"->"Cari lagu, artis, album…";"sort"->"Urutkan";"queue"->"Antrean Putar";"now"->"Sedang Diputar";"sound"->"Suara";"display"->"Tampilan";"playback"->"Pemutaran";"data"->"Data"
   "playAll"->"Putar Semua";"shuffleAll"->"Acak";else->key}
  return when(key){
   "songs"->"Songs";"albums"->"Albums";"artists"->"Artists";"folders"->"Folders";"playlists"->"Playlists";"scan"->"Media Source";"scanDrawer"->"Scan Music";"aurora"->"Engine";"settings"->"Settings"
@@ -2731,7 +2731,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
      else CircleBtn(Icons.Outlined.Menu,label="Menu"){drawerOpen=!drawerOpen}
      val screenTitle=when{
       cat=="settings"->when(settingsSection){
-       "display"->"Tampilan";"lirik"->"Lirik";"playback"->"Pemutaran"
+       "display"->"Tampilan & Pemutar";"lirik"->"Lirik";"playback"->"Pemutaran"
        "backup"->"Backup & Pulihkan";else->"Pengaturan"}
       cat=="scan"->"Sumber Media"
       cat=="aurora"->"Engine"
