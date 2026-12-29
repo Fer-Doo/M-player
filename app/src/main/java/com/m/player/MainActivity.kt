@@ -26,6 +26,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import com.m.player.data.AppData
 import com.m.player.data.LibraryStore
+import com.m.player.data.LyricsMulti
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import com.m.player.data.ScanRepository
 import com.m.player.data.SettingsStore
 import com.m.player.image.Covers
@@ -1214,10 +1217,33 @@ fun parseLyrics(text0:String):List<LyricLine>{
 }
 fun parseLrc(text:String):List<Pair<Long,String>> =parseLyrics(text).map{it.time to it.text}
 
+// Kunci baris antrean harus stabil saat digeser, tapi antrean boleh berisi
+// lagu yang sama dua kali (id sama). Kuncinya jadi id + urutan kemunculan.
+fun queueKey(list:List<Song>,i:Int):String{
+ if(i !in list.indices)return "?"
+ val id=list[i].id
+ var n=0
+ for(k in 0 until i)if(list[k].id==id)n++
+ return "$id#$n"}
+fun queueIndexOfKey(list:List<Song>,key:Any?):Int{
+ val raw=key?.toString()?:return -1
+ val id=raw.substringBefore('#').toLongOrNull()?:return -1
+ val want=raw.substringAfter('#',"0").toIntOrNull()?:0
+ var seen=0
+ for(i in list.indices)if(list[i].id==id){if(seen==want)return i;seen++}
+ return -1}
+// Sel pegangan geser: satu-satunya titik awal drag supaya long-press menu
+// dan scroll tetap seperti sebelumnya.
+@Composable fun DragHandleCell(modifier:Modifier){
+ val haptics=LocalYumaHaptics.current
+ Box(modifier.size(30.dp),contentAlignment=Alignment.Center){
+  Icon(Icons.Outlined.DragHandle,null,
+   tint=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.45f),modifier=Modifier.size(18.dp))}}
 data class Actions(
  val play:(List<Song>,Int)->Unit,val toggle:()->Unit,val next:()->Unit,val prev:()->Unit,
  val seek:(Long)->Unit,val playNext:(Song)->Unit,val queuePlay:(Int)->Unit,
- val queueRemove:(Int)->Unit,val queueClear:()->Unit,val removeSongFromQueue:(Long)->Unit,
+ val queueRemove:(Int)->Unit,val queueMove:(Int,Int)->Unit,val queueClear:()->Unit,
+ val removeSongFromQueue:(Long)->Unit,
  val rescan:()->Unit,val setSleep:(Int)->Unit)
 data class SongActions(
  val playNext:(Song)->Unit,val addPlaylist:(Song)->Unit,val info:(Song)->Unit,
@@ -1337,7 +1363,10 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
    playing=true
   }else{
    if(s.garamEngine){Log.w("MplayerGaram","failover ExoPlayer: ${Garam.lastError}")
-    garamToast("Engine Garam gagal, pakai ExoPlayer")}
+    // Format yang tidak didukung engine bukan kegagalan: lagu tetap jalan
+    // lewat jalur biasa, jadi pesannya netral.
+    garamToast(if(Garam.unsupportedFormat)"Garam: tidak mendukung format ini, memakai jalur biasa"
+     else "Engine Garam gagal, pakai ExoPlayer")}
    Garam.stop()
    player.repeatMode=s.repeat;player.shuffleModeEnabled=s.shuffle
    try{player.volume=1f}catch(e:Exception){}
@@ -1498,7 +1527,8 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
      rgDbForSong(ctx,song,settingsRef.value),p)){
     player.repeatMode=Player.REPEAT_MODE_ONE;player.shuffleModeEnabled=false
     try{player.volume=0f}catch(e:Exception){};playing=true
-   }else garamToast("Engine Garam gagal, pakai ExoPlayer")}
+   }else garamToast(if(Garam.unsupportedFormat)"Garam: tidak mendukung format ini, memakai jalur biasa"
+     else "Engine Garam gagal, pakai ExoPlayer")}
   else if(!settings.garamEngine&&Garam.active){
    val p=Garam.positionMs();val was=Garam.playing;Garam.stop()
    player.repeatMode=settingsRef.value.repeat
@@ -1628,6 +1658,22 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
    if(i in queue.indices){
     queue=queue.toMutableList().also{it.removeAt(i)};player.removeMediaItem(i)
     if(i<index)index--;index=index.coerceAtMost(queue.lastIndex)
+   }
+  },
+  queueMove={from,to->
+   if(from in queue.indices&&to in queue.indices&&from!=to){
+    val list=queue.toMutableList()
+    val item=list.removeAt(from);list.add(to,item)
+    // Indeks lagu yang sedang diputar mengikuti perpindahannya.
+    val cur=index
+    index=when{
+     cur==from->to
+     from<cur&&to>=cur->cur-1
+     from>cur&&to<=cur->cur+1
+     else->cur}
+    queue=list
+    try{player.moveMediaItem(from,to)}catch(e:Exception){}
+    persistQueue(queue,index.coerceAtLeast(0),pos,playing)
    }
   },
   queueClear={
@@ -2602,6 +2648,11 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
         onDeletePlaylist={name->savePlaylists(playlists.filter{it.name!=name});detailStack=detailStack.dropLast(1)},
         onTogglePlaylistSong={name,song->
          savePlaylists(playlists.map{if(it.name==name)it.copy(ids=if(song.id.toString() in it.ids)it.ids-song.id.toString() else it.ids+song.id.toString()) else it})},
+        onReorderPlaylist={name,from,to->
+         savePlaylists(playlists.map{pl->if(pl.name!=name)pl else{
+          val ids=pl.ids.toMutableList()
+          if(from in ids.indices&&to in ids.indices)ids.add(to,ids.removeAt(from))
+          pl.copy(ids=ids)}})},
         onRestore={id->saveHidden(hidden-id)},
         onRestoreAll={saveHidden(emptySet())})
       cat=="aurora"->Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.TopCenter){
@@ -2778,11 +2829,16 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
      }
     if(queue.isEmpty())Text("Antrean kosong",Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=24.dp),
      color=MaterialTheme.colorScheme.onSurfaceVariant)
+    val qReorder=rememberReorderableLazyListState(queueState){from,to->
+     val fi=queueIndexOfKey(queue,from.key);val ti=queueIndexOfKey(queue,to.key)
+     if(fi>=0&&ti>=0&&fi!=ti)actions.queueMove(fi,ti)}
     LazyColumn(state=queueState,modifier=Modifier.weight(1f,fill=false).fillMaxWidth(),
      contentPadding=PaddingValues(top=4.dp,bottom=4.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-     itemsIndexed(queue){i,song->
+     itemsIndexed(queue,key={i,song->queueKey(queue,i)}){i,song->
       var qMenu by remember(song.id){mutableStateOf(false)}
       var qEdit by remember(song.id){mutableStateOf(false)}
+      ReorderableItem(qReorder,key=queueKey(queue,i)){_ ->
+      val h=LocalYumaHaptics.current
       Box{
       Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
        .background(if(i==currentIndex)accent.copy(alpha=.16f) else Color.Transparent)
@@ -2798,12 +2854,14 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
          color=MaterialTheme.colorScheme.onSurfaceVariant)}
        Column(horizontalAlignment=Alignment.End){
         Text(fmt(song.duration),style=MaterialTheme.typography.labelMedium,
-         color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+         color=MaterialTheme.colorScheme.onSurfaceVariant)}
+       DragHandleCell(Modifier.draggableHandle(
+        onDragStarted={h.longPress()},onDragStopped={h.segmentTick()}))}
       if(qMenu)SongMenuSheet(song,songActions{actions.queueRemove(i)},settings,
        {onSettings(it)},{},removeLabel="Hapus dari Antrean",
        onEditTag={qMenu=false;qEdit=true},onClose={qMenu=false})
       if(qEdit)EditMetadataSheet(song){qEdit=false}
-      }}}
+      }}}}
     Spacer(Modifier.height(8.dp))}}}}
  songsToAdd?.let{songs->
   val head=songs.firstOrNull()
@@ -2883,7 +2941,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
   rows+="Sumber lirik" to when{
    sidecar!=null->"Sidecar .${sidecar.uppercase()}"
    !embeddedLyrics(ctx,song).isNullOrBlank()->"Embedded (EM)"
-   else->"Tidak ada"}
+   else->LyricsMulti.cached(song)?.source?.takeIf{it.isNotBlank()}?:"Tidak ada"}
   withContext(Dispatchers.Main){extra=rows}
  }}
  FloatSheet("Info Lagu",onClose){
@@ -3263,7 +3321,7 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
 @Composable fun SongRow(song:Song,active:Boolean,playing:Boolean,accent:Color,settings:Settings,
  onSettings:(Settings)->Unit,actions:Actions,sa:SongActions,onClick:()->Unit,
  selectMode:Boolean=false,picked:Boolean=false,onPick:(Song)->Unit={},number:Int?=null,
- trailingX:((Song)->Unit)?=null){
+ trailingX:((Song)->Unit)?=null,dragHandle:(@Composable ()->Unit)?=null){
  // Baris lagu langsung di atas background layar: tanpa kotak, tanpa
  // border, tanpa tint baris aktif. Aktif cuma bikin teks judul beraksen.
  // Menu lagu dibuka long-press, bukan titik tiga.
@@ -3298,7 +3356,8 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
   if(settings.showNext&&!selectMode)
    PillIconBtn(R.drawable.yuma_add,accent,label="Putar selanjutnya"){sa.playNext(song)}
   if(trailingX!=null)
-   PillIconBtn(R.drawable.yuma_close,label="Hapus dari daftar"){trailingX(song)}}
+   PillIconBtn(R.drawable.yuma_close,label="Hapus dari daftar"){trailingX(song)}
+  dragHandle?.invoke()}
  if(menu)SongMenuSheet(song,sa,settings,onSettings,onPick,
   onEditTag={menu=false;editTag=true},onClose={menu=false})
  if(editTag)EditMetadataSheet(song){editTag=false}
@@ -3590,7 +3649,8 @@ fun storageRoots(sorted:List<Song>):List<String>{
  hidden:Set<String>,playlists:List<Playlist>,current:Song?,playing:Boolean,accent:Color,
  settings:Settings,onSettings:(Settings)->Unit,actions:Actions,sa:SongActions,
  openDetail:(String,String)->Unit,onDeletePlaylist:(String)->Unit,
- onTogglePlaylistSong:(String,Song)->Unit,onRestore:(String)->Unit,onRestoreAll:()->Unit,query:String=""){
+ onTogglePlaylistSong:(String,Song)->Unit,onRestore:(String)->Unit,onRestoreAll:()->Unit,
+ onReorderPlaylist:(String,Int,Int)->Unit={_,_,_->},query:String=""){
  val haptics=LocalYumaHaptics.current
  val (type,value)=detail
  val list=when(type){
@@ -3610,8 +3670,14 @@ fun storageRoots(sorted:List<Song>):List<String>{
  BackHandler(enabled=selectMode){selectMode=false;selected=emptySet()}
  val storageFolders=remember(sorted,value){sorted.filter{it.path.startsWith(value)}
   .groupBy{File(it.path).parent?:"/"}.entries.sortedBy{it.key.lowercase()}}
- Box{
+ // State geser urutan daftar putar: harus di composable, bukan di
+ // LazyListScope.
  val listState=rememberLazyListState()
+ val plReorder=rememberReorderableLazyListState(listState){from,to->
+  val fi=list.indexOfFirst{it.id==(from.key as? Long ?: -1L)}
+  val ti=list.indexOfFirst{it.id==(to.key as? Long ?: -1L)}
+  if(fi>=0&&ti>=0&&fi!=ti)onReorderPlaylist(value,fi,ti)}
+ Box{
  LazyColumn(state=listState,modifier=Modifier.padding(horizontal=Edge)
    .yumaFadingEdge(scrolled=rememberListScrolled(listState)),
   contentPadding=PaddingValues(top=8.dp,bottom=124.dp)){
@@ -3700,7 +3766,21 @@ fun storageRoots(sorted:List<Song>):List<String>{
     Column{FolderCard(name,fl,accent,settings,actions){openDetail("folder",it)}
      Spacer(Modifier.height(12.dp))}}
   }else if(!(type=="artist"&&folded)){
-   itemsIndexed(list,key={i,song->"$i-${song.id}"}){i,song->
+   // Daftar putar: urutan bisa digeser dan langsung disimpan ke Room.
+   // Jenis lain tetap baris biasa.
+   itemsIndexed(list,key={i,song->if(type=="playlist")song.id else "$i-${song.id}"}){i,song->
+    if(type=="playlist"){
+     ReorderableItem(plReorder,key=song.id,enabled=!selectMode){_ ->
+      val h=LocalYumaHaptics.current
+      SongRow(song,song.id==current?.id,playing,accent,settings,onSettings,actions,sa,
+       onClick={if(selectMode)selected=if(song.id in selected)selected-song.id else selected+song.id
+        else actions.play(list,i)},
+       selectMode=selectMode,picked=song.id in selected,
+       onPick={selectMode=true;selected=setOf(it.id)},
+       trailingX=sa.removeFromPlaylist,
+       dragHandle={DragHandleCell(Modifier.draggableHandle(
+        onDragStarted={h.longPress()},onDragStopped={h.segmentTick()}))})}
+    }else{
     SongRow(song,song.id==current?.id,playing,accent,settings,onSettings,actions,sa,
      onClick={if(selectMode)selected=if(song.id in selected)selected-song.id else selected+song.id
       else if(type!="hidden")actions.play(list,i)},
@@ -3710,7 +3790,7 @@ fun storageRoots(sorted:List<Song>):List<String>{
      trailingX=when(type){
       "playlist"->({s:Song->sa.removeFromPlaylist?.invoke(s)})
       "hidden"->null
-      else->null})
+      else->null})}
     if(type=="hidden")Row(Modifier.fillMaxWidth().padding(start=72.dp,bottom=6.dp)){
      TextButton(onClick={onRestore(song.id.toString())}){Text("Tampilkan",color=accent)}}}
   }
@@ -4462,6 +4542,9 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=0.38f*queueFrac))
    .noRippleClick{snapQueue(false)})
   val qState=rememberLazyListState()
+  val pqReorder=rememberReorderableLazyListState(qState){from,to->
+   val fi=queueIndexOfKey(queue,from.key);val ti=queueIndexOfKey(queue,to.key)
+   if(fi>=0&&ti>=0&&fi!=ti)actions.queueMove(fi,ti)}
   LaunchedEffect(queueFrac>0.9f,currentIndex){
    if(queueFrac>0.9f&&currentIndex in queue.indices)qState.scrollToItem(currentIndex)}
   val qHeaderDrag=Modifier.pointerInput(Unit){detectVerticalDragGestures(
@@ -4498,9 +4581,11 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
    LazyColumn(state=qState,modifier=Modifier.weight(1f).fillMaxWidth()
      .yumaFadingEdge(scrolled=rememberListScrolled(qState)),
     contentPadding=PaddingValues(top=8.dp,bottom=10.dp)){
-    itemsIndexed(queue){i,song->
+    itemsIndexed(queue,key={i,song->queueKey(queue,i)}){i,song->
      var qMenu by remember(song.id){mutableStateOf(false)}
      var qEdit by remember(song.id){mutableStateOf(false)}
+     ReorderableItem(pqReorder,key=queueKey(queue,i)){_ ->
+     val h=LocalYumaHaptics.current
      Box{
      Row(Modifier.fillMaxWidth()
       .noRippleClick(onLongClick={qMenu=true}){if(i==currentIndex)actions.toggle() else actions.queuePlay(i)}
@@ -4514,12 +4599,14 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
         color=MaterialTheme.colorScheme.onSurfaceVariant)}
       Column(horizontalAlignment=Alignment.End){
        Text(fmt(song.duration),style=MaterialTheme.typography.labelMedium,
-        color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+        color=MaterialTheme.colorScheme.onSurfaceVariant)}
+      DragHandleCell(Modifier.draggableHandle(
+       onDragStarted={h.longPress()},onDragStopped={h.segmentTick()}))}
      if(qMenu)SongMenuSheet(song,sa.copy(removeFromPlaylist={actions.queueRemove(i)}),settings,
       {onSettings(it)},{},removeLabel="Hapus dari Antrean",
       onEditTag={qMenu=false;qEdit=true},onClose={qMenu=false})
      if(qEdit)EditMetadataSheet(song){qEdit=false}
-     }}}
+     }}}}
    Spacer(Modifier.navigationBarsPadding().height(8.dp))}}
 }
  if(showSleep)FloatSheet("Timer Tidur",{showSleep=false},showClose=false){
@@ -4754,11 +4841,16 @@ fun loadLyricDocCached(ctx:Context,s:Song):LyricDoc{
    .apply()}catch(e:Exception){}
  return doc}
 fun loadLyricDoc(ctx:Context,s:Song):LyricDoc{
+ // 1. Berkas lirik lokal di sebelah lagu selalu menang.
  for((f,ext) in exactLyricFiles(s))
   try{val r=parseLyrics(repairMojibake(decodeLyricBytes(f.readBytes())))
    if(r.isNotEmpty())return LyricDoc(r,ext.uppercase())}catch(e:Exception){}
+ // 2. Lirik embedded di dalam tag berkas.
  embeddedLyrics(ctx,s)?.let{val r=parseLyrics(repairMojibake(it))
   if(r.isNotEmpty())return LyricDoc(r,"EMBEDDED")}
+ // 3. Cache Room hasil provider, 4. baru jaringan (sekali per lagu).
+ LyricsMulti.cached(s)?.let{return it}
+ LyricsMulti.fetch(s)?.let{return it}
  return LyricDoc(emptyList(),"")
 }
 fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
@@ -5496,6 +5588,8 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
      !Garam.available->"Tidak tersedia di perangkat ini."
      Garam.active&&locked->"Aktif bit-perfect: ${Garam.streamInfo}."
      Garam.active->"Aktif: ${Garam.streamInfo}."
+     settings.garamEngine&&Garam.unsupportedFormat->
+      "Garam: tidak mendukung format ini, memakai jalur biasa."
      settings.garamEngine&&Garam.lastError.isNotBlank()->"Gagal: ${Garam.lastError}."
      else->"Decode + DSP Rust mandiri (AAudio)."},
     style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)

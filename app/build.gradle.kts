@@ -1,6 +1,6 @@
 plugins{id("com.android.application");id("org.jetbrains.kotlin.android");id("org.jetbrains.kotlin.plugin.compose");id("com.google.devtools.ksp")}
 android{namespace="com.m.player";compileSdk=35
-defaultConfig{applicationId="com.m.player";minSdk=26;targetSdk=34;versionCode=229;versionName="11.51"}
+defaultConfig{applicationId="com.m.player";minSdk=26;targetSdk=34;versionCode=230;versionName="11.52"}
 buildTypes{release{isMinifyEnabled=true;isShrinkResources=true;proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"),"proguard-rules.pro")}}
 compileOptions{sourceCompatibility=JavaVersion.VERSION_17;targetCompatibility=JavaVersion.VERSION_17}
 kotlinOptions{jvmTarget="17"};buildFeatures{compose=true}}
@@ -25,4 +25,7 @@ ksp("androidx.room:room-compiler:2.6.1")
 implementation("androidx.datastore:datastore-preferences:1.1.1")
 implementation("androidx.work:work-runtime-ktx:2.9.1")
 implementation("io.coil-kt.coil3:coil:3.0.4")
+// Tahap 3: geser urutan antrean dan daftar putar. 2.5.1 dibangun di atas
+// Compose 1.7.0, jadi cocok dengan BOM 2024.12.01 (1.7.6).
+implementation("sh.calvin.reorderable:reorderable:2.5.1")
 }

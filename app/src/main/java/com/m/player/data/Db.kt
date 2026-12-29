@@ -12,6 +12,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -83,6 +84,18 @@ data class PlayCountRow(
 @Entity(tableName = "hidden_songs")
 data class HiddenRow(
     @PrimaryKey val songId: String
+)
+
+// Cache lirik hasil provider jaringan, satu baris per lagu. Format LRC
+// atau TTML (per kata) disimpan apa adanya supaya bisa diparse ulang.
+@Entity(tableName = "lyrics")
+data class LyricsRow(
+    @PrimaryKey val songId: Long,
+    val provider: String,
+    val format: String,
+    val body: String,
+    val durationSec: Int,
+    val fetchedAt: Long
 )
 
 @Entity(tableName = "favorites")
@@ -186,14 +199,25 @@ interface LibraryDao {
 
     @Query("SELECT EXISTS(SELECT 1 FROM favorites WHERE songId = :songId)")
     suspend fun isFavorite(songId: Long): Boolean
+
+    // lyrics
+    @Query("SELECT * FROM lyrics WHERE songId = :songId")
+    suspend fun lyrics(songId: Long): LyricsRow?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putLyrics(row: LyricsRow)
+
+    @Query("DELETE FROM lyrics WHERE songId = :songId")
+    suspend fun dropLyrics(songId: Long)
 }
 
 @Database(
     entities = [
         SongRow::class, QueueRow::class, QueueStateRow::class, PlaylistRow::class,
-        PlaylistItemRow::class, PlayCountRow::class, HiddenRow::class, FavoriteRow::class
+        PlaylistItemRow::class, PlayCountRow::class, HiddenRow::class, FavoriteRow::class,
+        LyricsRow::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -203,7 +227,21 @@ abstract class AppDatabase : RoomDatabase() {
         // Migrasi manual ditambahkan di sini tiap versi skema naik. Tidak ada
         // fallbackToDestructiveMigration: data pengguna tidak boleh dibuang
         // hanya karena versi database berubah.
-        val MIGRATIONS: Array<Migration> = emptyArray()
+        // 1 -> 2: tabel lyrics (cache lirik multi-provider). Migrasi aditif,
+        // tidak ada tabel lama yang disentuh atau dihapus.
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `lyrics` (" +
+                        "`songId` INTEGER NOT NULL, `provider` TEXT NOT NULL, " +
+                        "`format` TEXT NOT NULL, `body` TEXT NOT NULL, " +
+                        "`durationSec` INTEGER NOT NULL, `fetchedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`songId`))"
+                )
+            }
+        }
+
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
 
         @Volatile
         private var instance: AppDatabase? = null

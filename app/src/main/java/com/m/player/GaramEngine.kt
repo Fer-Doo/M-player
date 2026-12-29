@@ -35,7 +35,14 @@ object Garam {
     var songId by mutableStateOf(-1L); private set
     var durationMs by mutableStateOf(0L); private set
     var streamInfo by mutableStateOf(""); private set
-    var lastError by mutableStateOf(""); private set
+    var lastError by mutableStateOf("")
+    // True kalau lagu terakhir ditolak karena codec/format tidak didukung
+    // engine. Itu bukan kegagalan: jalur ExoPlayer dipakai dan statusnya
+    // netral, bukan "Garam gagal".
+    var unsupportedFormat by mutableStateOf(false); private set
+    // Ekstensi yang sudah terbukti tidak didukung sesi ini: tidak dicoba
+    // lagi supaya tidak buang waktu dan tidak memunculkan status berulang.
+    private val unsupportedExts = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     /** Rantai gain terakhir yang dikirim ke native, untuk status UI. */
     var gainInfo by mutableStateOf(""); private set
 
@@ -232,6 +239,13 @@ object Garam {
     fun openAndPlay(ctx: Context, song: Song, s: Settings, rgDb: Float?, startMs: Long = 0): Boolean {
         if (!available) { lastError = RustEngine.lastError() ?: "library Garam tidak tersedia"; return false }
         if (song.path.isBlank()) { lastError = "path file kosong"; return false }
+        val ext = extOf(song)
+        if (ext in unsupportedExts) {
+            unsupportedFormat = true
+            lastError = "Format/codec tidak didukung engine Garam"
+            active = false; playing = false
+            return false
+        }
         engine.setOutputTarget(0) // AAudio; USB DAC menyusul
         // Skala native PERSEN, bukan 0..1: Garam asli default
         // rust_ext_volume=100 (AppPrefs), seekbar UI +100, nilai int
@@ -242,10 +256,13 @@ object Garam {
         val info = engine.open(song.path)
         if (!info.ok) {
             lastError = info.shortReason()
+            unsupportedFormat = info.errorCode == RustEngine.ERR_UNSUPPORTED
+            if (unsupportedFormat) unsupportedExts.add(ext)
             Log.w(TAG, "open gagal id=${song.id} code=${info.errorCode} ${info.shortReason()}")
             active = false; playing = false
             return false
         }
+        unsupportedFormat = false
         applySettings(ctx, s, rgDb)
         if (startMs > 0) engine.seekTo(startMs)
         engine.play()
