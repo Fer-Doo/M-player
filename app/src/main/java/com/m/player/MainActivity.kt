@@ -3863,7 +3863,7 @@ fun storageRoots(sorted:List<Song>):List<String>{
        textAlign=androidx.compose.ui.text.style.TextAlign.Center)
       Spacer(Modifier.height(7.dp))
       Text(list.firstOrNull()?.artist?:"Artis Album Tidak Diketahui",
-       color=accent,fontSize=14.5.sp,fontWeight=FontWeight.SemiBold,
+       color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=14.5.sp,fontWeight=FontWeight.SemiBold,
        textAlign=androidx.compose.ui.text.style.TextAlign.Center)
       Spacer(Modifier.height(9.dp))
       Text(list.firstOrNull()?.let{"${extOf(it).uppercase()} · ${qualityOf(it)} · ±${bitrateKbps(it)} kbps"}?:"",
@@ -3954,7 +3954,7 @@ fun storageRoots(sorted:List<Song>):List<String>{
          Text("${al.size} Lagu",fontSize=12.5.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}}}
     "album"->{
      Text("Artis yang Berpartisipasi",Modifier.padding(start=8.dp,top=28.dp,bottom=6.dp),
-      fontWeight=FontWeight.Bold,fontSize=14.5.sp,color=accent)
+      fontWeight=FontWeight.Bold,fontSize=14.5.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
      remember(list){list.groupBy{it.artist}.entries.sortedBy{it.key.lowercase()}}.forEach{(art,al)->
       Row(Modifier.fillMaxWidth().heightIn(min=72.dp).yumaReveal("detail-artist-$art")
        .clip(ShapeThumb)
@@ -4149,7 +4149,7 @@ fun Modifier.lyricScrim():Modifier=background(Brush.verticalGradient(listOf(
    Spacer(Modifier.width(12.dp))
    Column(Modifier.weight(1f)){
     // Artis di atas warna aksen dynamic.
-    Text(s.artist,color=accent,fontSize=11.5.sp,fontWeight=FontWeight.SemiBold,
+    Text(s.artist,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.5.sp,fontWeight=FontWeight.SemiBold,
      maxLines=1,overflow=TextOverflow.Ellipsis)
     Spacer(Modifier.height(4.dp))
     // Bar progres tipis di tengah, aksen, bergerak real-time.
@@ -5862,11 +5862,11 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
     style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
    if(Garam.active&&Garam.gainInfo.isNotBlank())Text("Gain: ${Garam.gainInfo}",
     style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-   Row(verticalAlignment=Alignment.CenterVertically){Text("Bass",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("${settings.bass.toInt()}",fontWeight=FontWeight.Bold,color=accent)}
+   Row(verticalAlignment=Alignment.CenterVertically){Text("Bass",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("${settings.bass.toInt()}",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)}
    Slider(settings.bass,{onSettings(settings.copy(bass=it))},valueRange=0f..100f,enabled=dspOn,colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
-   Row(verticalAlignment=Alignment.CenterVertically){Text("Virtualizer",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("${settings.virt.toInt()}",fontWeight=FontWeight.Bold,color=accent)}
+   Row(verticalAlignment=Alignment.CenterVertically){Text("Virtualizer",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("${settings.virt.toInt()}",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)}
    Slider(settings.virt,{onSettings(settings.copy(virt=it))},valueRange=0f..100f,enabled=dspOn,colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
-   Row(verticalAlignment=Alignment.CenterVertically){Text("Keras suara",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("${signedDb(settings.loudnessDb)} dB",fontWeight=FontWeight.Bold,color=accent)}
+   Row(verticalAlignment=Alignment.CenterVertically){Text("Keras suara",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("${signedDb(settings.loudnessDb)} dB",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)}
    Slider(settings.loudnessDb,{onSettings(settings.copy(loudnessDb=it))},valueRange=0f..10f,steps=19,enabled=dspOn,colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
    if(settings.garamEngine)Text("Bass trim · Virtualizer lebar · Hall convolver",
     style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -5983,7 +5983,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
    Spacer(Modifier.height(8.dp))
    Row(verticalAlignment=Alignment.CenterVertically){
     Text("Preamp",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-    Text("${signedDb(settings.preamp)} dB",fontWeight=FontWeight.Bold,color=accent)}
+    Text("${signedDb(settings.preamp)} dB",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)}
    Slider(settings.preamp,{haptics.segmentTick();onSettings(settings.copy(preamp=it,eqOn=true,autoEqOn=false))},
     valueRange=-12f..12f,steps=47,enabled=dspOn,
     colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
@@ -6078,9 +6078,9 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
       val i=ri*2+ci
       Column(Modifier.weight(1f)){
        Row(verticalAlignment=Alignment.CenterVertically){
-        Box(Modifier.size(24.dp).clip(CircleShape).background(accent.copy(alpha=.18f)),
+        Box(Modifier.size(24.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.12f)),
          contentAlignment=Alignment.Center){
-         Text("${i+1}",fontWeight=FontWeight.ExtraBold,color=accent,style=MaterialTheme.typography.labelMedium)}
+         Text("${i+1}",fontWeight=FontWeight.ExtraBold,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelMedium)}
         Spacer(Modifier.width(8.dp))
         Text(name,Modifier.weight(1f),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.bodyMedium,
          maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -6118,7 +6118,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
     Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.bodySmall,
     color=MaterialTheme.colorScheme.onSurfaceVariant)
    Text("Faktor volume: ${"%.2f".format(rgFactor).replace('.',',')}×",
-    style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,color=accent)}
+    style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.onSurfaceVariant)}
   FoldCard("Preset Ruang (Reverb)",if(settings.convName.isNotBlank())settings.convName else "mati",
    openConv,dspOn,{openConv=!openConv}){
    // Konvolusi 2 baris: 2 pilihan per baris
@@ -6150,7 +6150,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
          color=MaterialTheme.colorScheme.onSurfaceVariant)}}}}
    Row(verticalAlignment=Alignment.CenterVertically){
     Text("Campuran reverb",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-    Text("${settings.convMix.toInt()}%",fontWeight=FontWeight.Bold,color=accent)}
+    Text("${settings.convMix.toInt()}%",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)}
    Slider(settings.convMix,{haptics.segmentTick();onSettings(settings.copy(convMix=it))},
     valueRange=0f..100f,steps=19,enabled=dspOn&&settings.convName.isNotBlank(),
     colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))}
@@ -6159,7 +6159,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
    openReverb,dspOn,{openReverb=!openReverb}){
    Row(verticalAlignment=Alignment.CenterVertically){
     Text("Ukuran ruang",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-    Text("${settings.revSize.toInt()}%",fontWeight=FontWeight.Bold,color=accent)}
+    Text("${settings.revSize.toInt()}%",fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)}
    Slider(settings.revSize,{v->haptics.segmentTick();onSettings(settings.copy(revSize=v,
      reverbPreset=if(v<35)PresetReverb.PRESET_SMALLROOM.toInt()
       else if(v<70)PresetReverb.PRESET_MEDIUMHALL.toInt()
@@ -6169,7 +6169,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
    Row(verticalAlignment=Alignment.CenterVertically){
     Text("Waktu dengung",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
     Text("${"%.1f".format(settings.revTime).replace('.',',')} detik",
-     fontWeight=FontWeight.Bold,color=accent)}
+     fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onSurface)}
    Slider(settings.revTime,{haptics.segmentTick();onSettings(settings.copy(revTime=it,
      reverbPreset=when{it<1f->PresetReverb.PRESET_SMALLROOM.toInt()
       it<2f->PresetReverb.PRESET_MEDIUMROOM.toInt()
