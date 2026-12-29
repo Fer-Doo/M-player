@@ -2438,11 +2438,9 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    fontWeight=FontWeight.SemiBold,
    color=if(enabled)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
   Spacer(Modifier.width(12.dp));SimSwitch(value,onChange,enabled)}}
-@Composable fun LabelRow(text:String,top:Dp=2.dp){
+@Composable fun LabelRow(text:String,top:Dp=0.dp){
  // Label baris tanpa ikon: rata kiri sama padding card, 16sp seperti baris lain.
- // Rapat: 2dp di atas (pil di atasnya sudah punya 8dp sendiri, jadi total
- // 10dp) dan 4dp ke pil di bawahnya.
- Row(Modifier.fillMaxWidth().padding(top=top,bottom=4.dp),
+ Row(Modifier.fillMaxWidth().padding(top=top,bottom=8.dp).heightIn(min=32.dp),
   verticalAlignment=Alignment.CenterVertically){
   Text(text,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
    fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)}}
@@ -4459,6 +4457,14 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  var coverAngle by remember(s.id){mutableFloatStateOf(0f)}
  var dragX by remember{mutableFloatStateOf(0f)};var dragY by remember{mutableFloatStateOf(0f)}
  var pageDrag by remember{mutableFloatStateOf(0f)}
+ // Salt: geser samping di sampul = pindah lagu. trackDrag ikut jari 1:1 (px),
+ // dir = arah lagu tujuan (+1 berikutnya, -1 sebelumnya), 0 = tidak sedang geser.
+ var trackDrag by remember{mutableFloatStateOf(0f)}
+ var dragVelX by remember{mutableFloatStateOf(0f)}
+ var liftY by remember{mutableFloatStateOf(0f)}
+ var screenHpx by remember{mutableFloatStateOf(2000f)}
+ var trackDir by remember{mutableIntStateOf(0)}
+ var screenWpx by remember{mutableFloatStateOf(1080f)}
  var sheetY by remember{mutableFloatStateOf(0f)}
  var queueFrac by remember{mutableFloatStateOf(0f)}
  var dragVel by remember{mutableFloatStateOf(0f)};var lastDragT by remember{mutableLongStateOf(0L)}
@@ -4480,9 +4486,15 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   onDispose{act?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
    if(Build.VERSION.SDK_INT>=30)act?.window?.insetsController?.show(android.view.WindowInsets.Type.statusBars())}}
  val sens=when(prefs.getString("gesturSensitivitas","Sedang")){"Rendah"->1.5f;"Tinggi"->0.6f;else->1f}
+ // Tutup/batal tarik turun: pegas dengan kecepatan jari diteruskan. Tutup
+ // meluncur sampai bawah layar dengan pegas (bukan durasi kaku), batal
+ // memantul halus (damping 0.78) ke posisi semula seperti Salt.
  fun snapSheet(close:Boolean){snapJob?.cancel();snapJob=sheetScope.launch{
-   if(close){Animatable(sheetY).animateTo(1100f,tween(280,easing=FastOutSlowInEasing)){sheetY=value};onClose()}
-   else Animatable(sheetY).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){sheetY=value}}}
+   val v=dragVel.coerceIn(-4000f,6000f)
+   if(close){Animatable(sheetY).animateTo(maxOf(screenHpx,1100f),
+     spring(dampingRatio=0.9f,stiffness=320f),initialVelocity=v){sheetY=value};onClose()}
+   else Animatable(sheetY).animateTo(0f,spring(dampingRatio=0.78f,stiffness=300f),
+     initialVelocity=v){sheetY=value}}}
  // Panel antrean asli: fraksi ikut jari, lepas spring nerusin velocity jari.
  // Tidak ada hard-stop -460 dan tidak ada dialog yang muncul ngagetin.
  fun snapQueue(open:Boolean){snapJob?.cancel();snapJob=sheetScope.launch{
@@ -4493,42 +4505,101 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  // keluar lalu halaman tujuan masuk dari sisi berlawanan (compare Salt).
  fun slidePage(dir:Int){val target=(page+dir).coerceIn(0,2)
   if(target==page){snapJob?.cancel();snapJob=sheetScope.launch{
+   launch{Animatable(liftY).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){liftY=value}}
    Animatable(pageDrag).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){pageDrag=value}};return}
   snapJob?.cancel();snapJob=sheetScope.launch{
-   Animatable(pageDrag).animateTo(-dir*460f,tween(280,easing=FastOutSlowInEasing)){pageDrag=value}
-   page=target;pageDrag=dir*460f
-   Animatable(pageDrag).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){pageDrag=value}}}
+   // Lirik naik: halaman lama keluar ke atas mengikuti arah jari, bukan ke samping.
+   if(liftY<0f&&dir>0){
+    Animatable(liftY).animateTo(-screenHpx*0.5f,spring(dampingRatio=0.9f,stiffness=300f),
+     initialVelocity=dragVel.coerceIn(-4000f,0f)){liftY=value}
+    page=target;liftY=screenHpx*0.5f
+    Animatable(liftY).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){liftY=value}}
+   else{
+    Animatable(pageDrag).animateTo(-dir*460f,tween(280,easing=FastOutSlowInEasing)){pageDrag=value}
+    page=target;pageDrag=dir*460f
+    Animatable(pageDrag).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){pageDrag=value}}}}
+ // Lepas jari: lewat 25% lebar atau cukup cepat -> sampul keluar sampai tepi
+ // lalu lagu pindah, kalau tidak pegas balik ke 0. Velocity jari diteruskan
+ // ke pegas (bukan durasi kaku) dan bisa dibatalkan: snapJob?.cancel() dipanggil
+ // saat jari turun lagi, lalu trackDrag dilanjutkan dari posisi saat itu.
+ fun snapTrack(commit:Boolean,velPx:Float){snapJob?.cancel();snapJob=sheetScope.launch{
+   val a=Animatable(trackDrag)
+   if(commit){
+    val dir=trackDir
+    a.animateTo(-dir*screenWpx,spring(dampingRatio=0.9f,stiffness=300f),initialVelocity=velPx){trackDrag=value}
+    if(dir>0)actions.next() else actions.prev()
+    trackDrag=0f;trackDir=0}
+   else{
+    a.animateTo(0f,spring(dampingRatio=0.78f,stiffness=300f),initialVelocity=velPx){trackDrag=value}
+    trackDir=0}}}
  var dragAxis by remember{mutableIntStateOf(0)} //0 belum,1 vertikal,2 horizontal
+ // Gaya Salt. Satu pointerInput di Column isi; anak yang mengonsumsi sentuhan
+ // sendiri (slider progres, tombol, lirik yang sedang scroll) menang atas
+ // induk, jadi gestur ini hanya hidup di sampul dan area kosong.
+ // Toggle Gestur mati -> Modifier kosong -> semua swipe ini mati.
  val gestureMod=if(settings.gestures)Modifier.pointerInput(sens){
-  detectDragGestures(onDragStart={snapJob?.cancel();dragAxis=0;dragX=0f;dragY=0f;dragVel=0f;lastDragT=0L},
+  detectDragGestures(onDragStart={
+    // Tangkap animasi yang sedang jalan: jari turun di tengah pegas
+    // melanjutkan dari posisi sekarang, tidak lompat.
+    snapJob?.cancel();dragAxis=0;dragX=0f;dragY=0f;dragVel=0f;lastDragT=0L;dragVelX=0f},
    onDragEnd={
-   if(dragAxis==1){
-    if(dragY<0f&&prefs.getBoolean("gesturNaikAntrean",true))
+   val onCover=page==1
+   if(dragAxis==2&&onCover&&trackDir!=0&&prefs.getBoolean("gesturGeserHalaman",true)){
+    // Lewat 25% lebar atau kecepatan cukup -> pindah lagu, selain itu pegas balik.
+    val far=abs(trackDrag)>screenWpx*0.25f
+    val fast=abs(dragVelX)>900f&&(dragVelX<0f)==(trackDir>0)
+    snapTrack(far||fast,dragVelX)}
+   else if(dragAxis==1){
+    if(dragY<0f&&page==1&&prefs.getBoolean("gesturGeserHalaman",true)){
+     // Geser atas di sampul: lirik naik, titik indikator pindah.
+     if(dragY<-90*sens||dragVel<-700f)slidePage(1) else slidePage(0)}
+    else if(dragY<0f&&prefs.getBoolean("gesturNaikAntrean",true))
      snapQueue(queueFrac>0.32f||dragVel<-700f)
     else if(dragY<0f)snapQueue(false)
+    else if(page==1)snapSheet(dragY>screenHpx*0.25f||dragVel>900f)
     else snapSheet(dragY>90*sens)}
    else if(dragAxis==2&&prefs.getBoolean("gesturGeserHalaman",true)){
     when{dragX<-90*sens->slidePage(1);dragX>90*sens->slidePage(-1);else->slidePage(0)}}
    else slidePage(0)
    dragX=0f;dragY=0f;dragAxis=0},
    onDragCancel={dragX=0f;dragY=0f;dragAxis=0
+    if(trackDir!=0)snapTrack(false,0f)
     if(queueFrac>0.01f)snapQueue(false) else snapSheet(false);slidePage(0)}){change,d->
    change.consume();dragX+=d.x;dragY+=d.y
    val now=System.currentTimeMillis()
-   if(lastDragT>0L&&now>lastDragT)
+   if(lastDragT>0L&&now>lastDragT){
     dragVel=dragVel*0.7f+(d.y*1000f/(now-lastDragT))*0.3f
+    dragVelX=dragVelX*0.7f+(d.x*1000f/(now-lastDragT))*0.3f}
    lastDragT=now
    if(dragAxis==0&&maxOf(abs(dragX),abs(dragY))>4f)
     dragAxis=if(abs(dragY)>abs(dragX))1 else 2
-   if(dragAxis==1){pageDrag=0f
+   if(dragAxis==1){
+    trackDrag=0f;trackDir=0
     if(dragY<0f){sheetY=0f
-     if(prefs.getBoolean("gesturNaikAntrean",true))
-      queueFrac=(-dragY/queuePanelHpx).coerceIn(0f,1f)}
-    else{queueFrac=0f;sheetY=dragY}}
-   else if(dragAxis==2)pageDrag=when{
-    page==0&&dragX>0->dragX*0.35f
-    page==2&&dragX<0->dragX*0.35f
-    else->dragX}.coerceIn(-460f,460f)}
+     if(page==1&&prefs.getBoolean("gesturGeserHalaman",true)){
+      // Lirik naik ikut jari: pageDrag dipakai sebagai geser vertikal halaman
+      // lewat liftY. Antrean baru ikut kalau bukan di sampul.
+      liftY=dragY.coerceIn(-screenHpx*0.5f,0f)}
+     else{liftY=0f
+      if(prefs.getBoolean("gesturNaikAntrean",true))
+       queueFrac=(-dragY/queuePanelHpx).coerceIn(0f,1f)}}
+    else{queueFrac=0f;liftY=0f
+     // Tarik turun: sheet ikut jari. Di sampul ada tahanan halus (round),
+     // makin jauh makin berat, jadi tidak terasa kaku.
+     sheetY=if(page==1)dragY*0.92f else dragY}}
+   else if(dragAxis==2){
+    if(page==1&&prefs.getBoolean("gesturGeserHalaman",true)&&queue.size>1){
+     // Sampul ikut jari 1:1. Tujuan: kiri = berikutnya, kanan = sebelumnya.
+     val dir=if(dragX<0f)1 else -1
+     val hasTarget=if(dir>0)currentIndex<queue.lastIndex else currentIndex>0
+     trackDir=if(hasTarget)dir else 0
+     trackDrag=if(hasTarget)dragX.coerceIn(-screenWpx,screenWpx) else dragX*0.25f
+     pageDrag=0f}
+    else{trackDir=0;trackDrag=0f
+     pageDrag=when{
+      page==0&&dragX>0->dragX*0.35f
+      page==2&&dragX<0->dragX*0.35f
+      else->dragX}.coerceIn(-460f,460f)}}}
  } else Modifier
  // Belakang sheet player transparan (arahan Bos): lagu di belakang kelihatan
  // di pojok atas dan strip bawah, ngga kepotong band/kuping hitam.
@@ -4582,6 +4653,15 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
       scaleX=k;scaleY=k
       translationX=(drift-.5f)*26f
       translationY=(drift-.5f)*-20f}.blur(24.dp),0.dp,true,256)}
+    // Selama sampul digeser, latar ikut berpindah ke lagu tujuan: lapis cover
+    // tujuan (blur dan skala sama, tanpa drift) naik alpha-nya sebanding jarak
+    // geser. Resep latar di atas tidak berubah; lapis ini hilang saat jari lepas
+    // dan Crossfade bawaan mengambil alih begitu lagu benar-benar berganti.
+    val bgTarget=if(trackDir!=0)queue.getOrNull(currentIndex+trackDir) else null
+    if(bgTarget!=null&&trackDrag!=0f){
+     Cover(bgTarget,Modifier.fillMaxSize().graphicsLayer{
+      scaleX=1.16f;scaleY=1.16f
+      alpha=(abs(trackDrag)/screenWpx*1.4f).coerceIn(0f,1f)}.blur(24.dp),0.dp,true,256)}
     // Vignette radial: tengah bersih, tepi gelap. Menggantikan overlay hitam
     // rata .30/.24/.46 yang bikin cover jadi abu kecoklatan.
     Box(Modifier.fillMaxSize().background(Brush.radialGradient(
@@ -4599,8 +4679,14 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}.fillMaxSize()
   .windowInsetsPadding(WindowInsets.safeDrawing.only(
    WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(vertical=10.dp)){
- Column(Modifier.fillMaxSize().padding(bottom=10.dp).then(gestureMod),horizontalAlignment=Alignment.CenterHorizontally){
-  Row(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=0.dp).padding(top=18.dp),
+ Column(Modifier.fillMaxSize().padding(bottom=10.dp)
+   .onSizeChanged{screenWpx=it.width.toFloat();screenHpx=it.height.toFloat()}
+   .then(gestureMod),horizontalAlignment=Alignment.CenterHorizontally){
+  // Judul dan artis ikut bergeser bersama sampul (1:1, sedikit lebih lambat
+  // supaya terasa berlapis seperti Salt), tanpa lompatan saat lagu berganti.
+  Row(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=0.dp).padding(top=18.dp)
+   .graphicsLayer{translationX=trackDrag*0.6f
+    alpha=1f-(abs(trackDrag)/screenWpx).coerceIn(0f,1f)*0.6f},
    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
    Column(Modifier.fillMaxWidth()
     .padding(horizontal=10.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally){
@@ -4618,7 +4704,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
      modifier=Modifier.fillMaxWidth().clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null){sa.goArtist(s)})}}
   Box(Modifier.weight(1f).fillMaxWidth()
    .clipToBounds()
-   .offset{IntOffset(pageDrag.roundToInt(),0)},
+   .offset{IntOffset(pageDrag.roundToInt(),liftY.roundToInt())},
    contentAlignment=Alignment.Center){
    // Halaman lirik digambar selebar panel: scrim-nya jadi menyentuh tepi
    // kiri dan kanan, tidak ada pita 24dp yang lebih terang di sisinya.
@@ -4685,7 +4771,15 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
        coverAngle=(coverAngle+0.4f)%360f;delay(16)}}
      BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
       val coverSize=minOf(368.dp,maxWidth*0.92f,maxHeight*0.94f)
+     // Salt: sampul ikut jari 1:1, skala turun sedikit selama digeser. Lagu
+     // tujuan (berikutnya/sebelumnya) masuk dari sisi berlawanan, jadi tidak
+     // ada lompatan saat lagu benar-benar berganti.
+     val travel=(abs(trackDrag)/screenWpx).coerceIn(0f,1f)
+     val sheetPull=(sheetY/screenHpx).coerceIn(0f,1f)
+     val coverScale=1f-0.06f*travel-0.08f*sheetPull
+     val target=if(trackDir!=0)queue.getOrNull(currentIndex+trackDir) else null
      Box(Modifier.size(coverSize)
+      .graphicsLayer{translationX=trackDrag;scaleX=coverScale;scaleY=coverScale}
       .pointerInput(s.id){detectTapGestures(onDoubleTap={
        if(prefs.getBoolean("gesturKetukDua",true))actions.toggle()})}){
       Box(Modifier.fillMaxSize().clip(if(round)CircleShape else ShapeSheet).background(
@@ -4695,6 +4789,16 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
       else Cover(s,Modifier.fillMaxSize().shadow(28.dp,ShapeSheet),28.dp,true,1024)
       if(round)Image(painterResource(R.drawable.cd_overlay),null,Modifier.fillMaxSize())
      }
+     // Sampul lagu tujuan: digambar di luar kotak sampul aktif, di sisi
+     // berlawanan arah geser, dan ikut trackDrag sehingga masuk bersamaan.
+     if(target!=null&&trackDrag!=0f){
+      Box(Modifier.size(coverSize)
+       .graphicsLayer{translationX=trackDrag+trackDir*screenWpx
+        val ts=0.94f+0.06f*travel;scaleX=ts;scaleY=ts}){
+       if(round)Box(Modifier.fillMaxSize().padding(10.dp)){
+        Cover(target,Modifier.fillMaxSize().shadow(28.dp,DiscHoleShape).clip(DiscHoleShape),999.dp,true,1024)}
+       else Cover(target,Modifier.fillMaxSize().shadow(28.dp,ShapeSheet),28.dp,true,1024)
+       if(round)Image(painterResource(R.drawable.cd_overlay),null,Modifier.fillMaxSize())}}
      }
      }
    }
