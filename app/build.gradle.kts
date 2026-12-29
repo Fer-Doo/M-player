@@ -1,6 +1,6 @@
 plugins{id("com.android.application");id("org.jetbrains.kotlin.android");id("org.jetbrains.kotlin.plugin.compose");id("com.google.devtools.ksp")}
 android{namespace="com.m.player";compileSdk=35
-defaultConfig{applicationId="com.m.player";minSdk=26;targetSdk=34;versionCode=230;versionName="11.52"}
+defaultConfig{applicationId="com.m.player";minSdk=26;targetSdk=34;versionCode=231;versionName="11.53"}
 buildTypes{release{isMinifyEnabled=true;isShrinkResources=true;proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"),"proguard-rules.pro")}}
 compileOptions{sourceCompatibility=JavaVersion.VERSION_17;targetCompatibility=JavaVersion.VERSION_17}
 kotlinOptions{jvmTarget="17"};buildFeatures{compose=true}}
@@ -28,4 +28,8 @@ implementation("io.coil-kt.coil3:coil:3.0.4")
 // Tahap 3: geser urutan antrean dan daftar putar. 2.5.1 dibangun di atas
 // Compose 1.7.0, jadi cocok dengan BOM 2024.12.01 (1.7.6).
 implementation("sh.calvin.reorderable:reorderable:2.5.1")
+// Tahap 4: widget pemutar. Glance 1.1.1 dibangun di atas compose-runtime
+// 1.7 (BOM 2024.12.01) dan compileSdk 35. MediaLibraryService untuk
+// Android Auto sudah ada di media3-session 1.5.1, tanpa dependensi baru.
+implementation("androidx.glance:glance-appwidget:1.1.1")
 }
