@@ -4129,6 +4129,15 @@ fun storageRoots(sorted:List<Song>):List<String>{
 // diturunkan supaya cocok jadi latar gelap (padanan darkMuted Yuma/Salt).
 // Dipakai background pemutar supaya dasar layar tetap senada dengan sampul,
 // bukan hitam rata #141517.
+// Warna progres (bilah putar, gelombang, mini player). Aksen sampul bisa
+// sangat gelap, mis. merah tua #5C0100, dan kalau dipakai apa adanya bagian
+// yang sudah diputar terbaca seperti garis hitam di atas latar gelap. Hue
+// dipertahankan, kecerahan dinaikkan hanya kalau perlu.
+fun progColor(c:Color):Color{
+ val hsv=FloatArray(3)
+ android.graphics.Color.colorToHSV(c.toArgb(),hsv)
+ if(hsv[2]<.72f){hsv[2]=.72f;hsv[1]=(hsv[1]*.85f).coerceIn(0f,1f)}
+ return Color(android.graphics.Color.HSVToColor(hsv))}
 private fun darkMuted(c:Color):Color{
  val hsv=FloatArray(3)
  android.graphics.Color.colorToHSV(c.toArgb(),hsv)
@@ -4181,7 +4190,7 @@ fun Modifier.lyricScrim():Modifier=background(Brush.verticalGradient(listOf(
      .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.22f))){
      val p=pos.value;val d=dur.value
      Box(Modifier.fillMaxWidth(if(d>0)(p.toFloat()/d).coerceIn(0f,1f) else 0f)
-      .fillMaxHeight().clip(ShapePill).background(accent))}
+      .fillMaxHeight().clip(ShapePill).background(progColor(accent)))}
     Spacer(Modifier.height(4.dp))
     // Judul lagu di bawah, lebih kecil, warna putih.
     Text(if(settings.showFileName)File(s.path).name else s.title,color=Color.White,
@@ -4412,6 +4421,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  settings:Settings,actions:Actions){
  var scrub by remember(s.id){mutableStateOf<Float?>(null)}
  val posV=pos.value;val durV=dur.value
+ val pa=progColor(accent)
   val frac=scrub?:if(durV>0)(posV.toFloat()/durV).coerceIn(0f,1f) else 0f
   if(settings.waveOn){
    // SineWaveLine Yuma: stroke 2, amplitudo 8, 2 gelombang, fase jalan;
@@ -4437,19 +4447,19 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
      drawPath(wavePath(),Color.White.copy(alpha=.24f),
       style=Stroke(width=2.dp.toPx(),cap=StrokeCap.Round,join=StrokeJoin.Round))
      clipRect(right=w*frac){
-      drawPath(wavePath(),accent,
+      drawPath(wavePath(),pa,
        style=Stroke(width=2.dp.toPx(),cap=StrokeCap.Round,join=StrokeJoin.Round))}}}
   }else Slider(value=frac,onValueChange={scrub=it},
    onValueChangeFinished={scrub?.let{actions.seek((it*durV).toLong())};scrub=null},
    modifier=Modifier.padding(horizontal=24.dp).height(40.dp),
    thumb={Box(Modifier.size(22.dp).shadow(3.dp,CircleShape).clip(CircleShape)
-     .background(accent).border(0.5.dp,Color.Black.copy(alpha=.2f),CircleShape),
+     .background(pa).border(0.5.dp,Color.Black.copy(alpha=.2f),CircleShape),
      contentAlignment=Alignment.Center){
      Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White.copy(alpha=.9f)))}},
    track={st->Box(Modifier.fillMaxWidth().height(8.dp).clip(ShapePill)
     .background(Color.White.copy(alpha=.24f))){
-     Box(Modifier.fillMaxWidth(frac).fillMaxHeight().clip(ShapePill).background(accent))}},
-   colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,
+     Box(Modifier.fillMaxWidth(frac).fillMaxHeight().clip(ShapePill).background(pa))}},
+   colors=SliderDefaults.colors(thumbColor=pa,activeTrackColor=pa,
     inactiveTrackColor=Color.White.copy(alpha=.32f)))
   Row(Modifier.fillMaxWidth().padding(horizontal=24.dp)){
    YumaRollingTime(fmt((frac*durV).toLong()))
