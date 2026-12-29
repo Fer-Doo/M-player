@@ -4537,18 +4537,17 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  // lirik tidak diubah. Isi sheet ikut melebar 10dp ke tiap sisi (padding
  // horizontal tidak dikembalikan di kolom isi) supaya scrim lirik yang
  // digambar di dalam kolom juga sampai tepi, bukan menyisakan pita baru.
- Box(Modifier.fillMaxSize()
-  .windowInsetsPadding(WindowInsets.safeDrawing.only(
-   WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(vertical=10.dp)){
+ Box(Modifier.fillMaxSize()){
  // Aurora/DotGrid sudah pindah ke Background utama aplikasi; nilai lama
  // yang masih tersimpan di prefs jatuh ke Sampul, bukan layar kosong.
  val wallpaper=prefs.getString("wallpaperPemutar","Sampul")!!
   .let{if(it in listOf("Sampul","Dinamis","Polos"))it else "Sampul"}
+ // Lapisan latar pemutar: penuh sampai tepi layar, tanpa radius sudut dan
+ // tanpa shadow, jadi tidak ada celah atau sudut yang memperlihatkan latar
+ // aplikasi. Resep latar Sampul/Dinamis/Polos tidak diubah.
  Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}
-  // Tarik turun: sheet geser apa adanya, tanpa alpha/skala memudar
-  // (sebelumnya daftar lagu tembus jadi ghost dobel di belakang player).
-  .fillMaxSize().shadow(24.dp,ShapePlayer)
-  .clip(ShapePlayer)
+  // Tarik turun: latar geser apa adanya, tanpa alpha/skala memudar.
+  .fillMaxSize()
   // Dasar selalu opak supaya daftar di belakang tidak tembus ke player.
   // Untuk Sampul dasarnya diambil dari aksen sampul yang digelapkan
   // (darkMuted), bukan #141517 rata, supaya warna cover tetap terasa.
@@ -4592,6 +4591,12 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
    // Polos = background gelap rata, tanpa glow dan tanpa piringan.
    else->{}
   }
+ // Isi pemutar tetap di posisi lama (inset safe area atas/kiri/kanan dan
+ // padding vertikal 10dp), jadi play, prev, next, sampul, judul, progres,
+ // dan baris tombol bawah tidak bergeser.
+ Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}.fillMaxSize()
+  .windowInsetsPadding(WindowInsets.safeDrawing.only(
+   WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(vertical=10.dp)){
  Column(Modifier.fillMaxSize().padding(bottom=10.dp).then(gestureMod),horizontalAlignment=Alignment.CenterHorizontally){
   Row(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=0.dp).padding(top=18.dp),
    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
@@ -4741,6 +4746,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
      icon=Icons.Outlined.GraphicEq){onSettings(settings.copy(waveOn=!settings.waveOn))}}
    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){PlayerMenu(s,sa,settings)}}
   Spacer(Modifier.height(6.dp))
+ }
  }
  }
  // Panel antrean asli naik dari bawah ngikut queueFrac: isi daftar lagu
