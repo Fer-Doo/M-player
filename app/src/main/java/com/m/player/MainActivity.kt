@@ -24,6 +24,12 @@ import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
+import com.m.player.data.AppData
+import com.m.player.data.LibraryStore
+import com.m.player.data.ScanRepository
+import com.m.player.data.SettingsStore
+import com.m.player.image.Covers
+import com.m.player.work.ScanWorker
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -458,7 +464,12 @@ data class Settings(
  val dacControl:Boolean=true,val revSize:Float=40f,val revTime:Float=1.8f,
  val scanMedia:Boolean=true,val waveOn:Boolean=false,val rustDsp:Boolean=false,val garamEngine:Boolean=false,
  val autoEqOn:Boolean=false,val haptics:Boolean=true)
-fun loadSettings(p:SharedPreferences):Settings{
+// Pengaturan sekarang disimpan di DataStore (SettingsStore). Fungsi lama
+// di bawah tetap utuh sebagai pembaca migrasi sekali jalan untuk instal
+// yang belum punya DataStore.
+fun loadSettings(p:SharedPreferences):Settings = SettingsStore.load(p)
+fun saveSettings(p:SharedPreferences,s:Settings){SettingsStore.save(p,s)}
+fun loadSettingsLegacy(p:SharedPreferences):Settings{
  val bands=p.getInt("eqBands",10).let{if(it in listOf(10,15,31))it else 10}
  // Migrasi 11.16: EQ manual dan AutoEQ saling eksklusif otomatis.
  // Setting lama dengan preset perangkat terpilih = AutoEQ hidup,
@@ -514,7 +525,7 @@ fun loadSettings(p:SharedPreferences):Settings{
   rustDsp=p.getBoolean("rustDsp",false),garamEngine=p.getBoolean("garamEngine",false),
   autoEqOn=autoEqSaved,haptics=p.getBoolean("haptics",true))
 }
-fun saveSettings(p:SharedPreferences,s:Settings){
+fun saveSettingsLegacyMirror(p:SharedPreferences,s:Settings){
  p.edit().putString("themeMode",s.themeMode).putBoolean("dark",s.themeMode=="dark")
   .putBoolean("dyn",s.accentSource=="cover").putString("accentSource",s.accentSource).putString("accentName",s.accentName)
   .putInt("accentSeed",s.accentSeed).putBoolean("materialPemburaman",s.materialBlur)
@@ -564,10 +575,12 @@ fun qualityOf(s:Song):String{
   bitrateKbps(s)>=128->"SQ";else->"Lainnya"}}
 
 // ---------- Playlist / hidden storage ----------
-fun loadPlaylists(p:SharedPreferences):List<Playlist>{
- val seen=mutableSetOf<String>();return try{val a=JSONArray(p.getString("playlists","[]"));(0 until a.length()).map{i->val o=a.getJSONObject(i);val ids=o.optJSONArray("ids")?:JSONArray();var nm=o.optString("name","Daftar Putar").ifBlank{"Daftar Putar"};var k=2;val base=nm;while(!seen.add(nm)){nm="$base $k";k++};Playlist(nm,(0 until ids.length()).map{ids.optString(it)})}}catch(e:Exception){emptyList()}
-}
-fun storePlaylists(p:SharedPreferences,list:List<Playlist>){
+// Daftar putar sekarang di Room (LibraryStore). Param prefs dipertahankan
+// supaya pemanggil lama tidak perlu diubah.
+fun loadPlaylists(p:SharedPreferences):List<Playlist> = LibraryStore.playlists(p)
+fun storePlaylists(p:SharedPreferences,list:List<Playlist>){LibraryStore.savePlaylists(list)}
+@Suppress("unused")
+fun storePlaylistsLegacyJson(p:SharedPreferences,list:List<Playlist>){
  val a=JSONArray();list.forEach{pl->val ids=JSONArray();pl.ids.forEach{ids.put(it)};a.put(JSONObject().put("name",pl.name).put("ids",ids))}
  p.edit().putString("playlists",a.toString()).apply()
 }
@@ -944,7 +957,7 @@ class PlaybackService:MediaSessionService(){
  private val loop=object:Runnable{override fun run(){
   loopScheduled=false
   if(tickLyrics()){loopScheduled=true;handler.postDelayed(this,500)}}}
- override fun onCreate(){super.onCreate();ensureChannel()
+ override fun onCreate(){super.onCreate();AppData.init(this);Covers.init(this);ensureChannel()
   getSharedPreferences("mplayer",0).registerOnSharedPreferenceChangeListener(prefListener)
   setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this)
    .setNotificationId(1001).setChannelId("pemutaran").build())
@@ -970,7 +983,7 @@ class PlaybackService:MediaSessionService(){
     if(item==null||item.mediaMetadata.artworkData!=null)return
     val idx=player.currentMediaItemIndex;val song=songOf(player)?:return
     scope.launch{val bytes=withContext(Dispatchers.IO){
-      val bmp=((if(notifCoverId==song.id)notifCover else null)?:coverBitmap(this@PlaybackService,song,384))
+      val bmp=((if(notifCoverId==song.id)notifCover else null)?:Covers.bitmap(this@PlaybackService,song,384))
        ?:try{android.graphics.BitmapFactory.decodeResource(resources,R.drawable.ic_launcher_image)}catch(e:Exception){null}
       bmp?.let{b0->val b=if(maxOf(b0.width,b0.height)>384){val sc=384f/maxOf(b0.width,b0.height)
         android.graphics.Bitmap.createScaledBitmap(b0,(b0.width*sc).toInt().coerceAtLeast(1),(b0.height*sc).toInt().coerceAtLeast(1),true)}else b0
@@ -1001,7 +1014,13 @@ object PlayerOpenRequest{var tick by mutableStateOf(0)}
 class MainActivity:ComponentActivity(){
  private fun handleOpenPlayer(i:Intent?){
   if(i?.getBooleanExtra("openPlayer",false)==true){PlayerOpenRequest.tick++;i.removeExtra("openPlayer")}}
- override fun onCreate(b:Bundle?){super.onCreate(b);enableEdgeToEdge();handleOpenPlayer(intent)
+ override fun onCreate(b:Bundle?){
+  super.onCreate(b);enableEdgeToEdge()
+  // Fondasi data: Room/DataStore siap sebelum komposisi membaca, data
+  // lama dipindahkan sekali di sini, lalu scan berkala dijadwalkan.
+  AppData.init(this);Covers.init(this);LibraryStore.migrateIfNeeded(this)
+  ScanWorker.schedule(this)
+  handleOpenPlayer(intent)
   takeAudioIntent(intent);startService(Intent(this,PlaybackService::class.java));setContent{App()}}
  override fun onNewIntent(i:Intent){super.onNewIntent(i);setIntent(i);handleOpenPlayer(i);takeAudioIntent(i)}
  // File lagu yang dibuka dari luar: ditampung, bukan langsung diputar.
@@ -1010,7 +1029,10 @@ class MainActivity:ComponentActivity(){
   if(uris.isNotEmpty())IncomingAudio.pending.addAll(uris)}
 }
 fun hasPerm(ctx:Context)=ContextCompat.checkSelfPermission(ctx,if(Build.VERSION.SDK_INT>=33)Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE)==PackageManager.PERMISSION_GRANTED
-fun loadSongs(ctx:Context):List<Song>{
+// Scan MediaStore sekarang lewat cache Room (ScanRepository): yang baru
+// atau berubah saja yang ditulis, hasil baca selalu dari Room.
+fun loadSongs(ctx:Context):List<Song> = ScanRepository.songs(ctx)
+fun loadSongsDirect(ctx:Context):List<Song>{
  val out=mutableListOf<Song>();val uri=MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
  val cols=arrayOf(MediaStore.Audio.Media._ID,MediaStore.Audio.Media.TITLE,MediaStore.Audio.Media.ARTIST,MediaStore.Audio.Media.ALBUM,MediaStore.Audio.Media.DURATION,MediaStore.Audio.Media.DATA,MediaStore.Audio.Media.ALBUM_ID,MediaStore.Audio.Media.YEAR,MediaStore.Audio.Media.SIZE,MediaStore.Audio.Media.DATE_ADDED,MediaStore.Audio.Media.DATE_MODIFIED)
  try{ctx.contentResolver.query(uri,cols,"${MediaStore.Audio.Media.IS_MUSIC}!=0",null,"${MediaStore.Audio.Media.TITLE} ASC")?.use{c->
@@ -1261,8 +1283,8 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
  fun rescan(){
   try{MediaScannerConnection.scanFile(ctx,arrayOf(Environment.getExternalStorageDirectory().absolutePath),null,null)}catch(e:Exception){}
   scope.launch{val list=withContext(Dispatchers.IO){loadSongs(ctx)}
-   val playCounts=try{JSONObject(prefs.getString("playCounts","{}"))}catch(e:Exception){JSONObject()}
-   songs=applyTagOverrides(prefs,list).map{it.copy(plays=playCounts.optInt(it.id.toString(),0))}
+   val playCounts=LibraryStore.playCounts()
+   songs=applyTagOverrides(prefs,list).map{it.copy(plays=playCounts[it.id]?:0)}
    prefs.edit().putLong("lastScan",System.currentTimeMillis()).apply();CoverCache.retryMissing()}
  }
  val notifLauncher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){}
@@ -1295,9 +1317,7 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
 
  fun persistQueue(list:List<Song>,idx:Int,posMs:Long,playingNow:Boolean){
   if(list.isEmpty())return
-  prefs.edit().putString("queueIds",list.take(500).joinToString(","){it.id.toString()})
-   .putInt("queueIndex",idx).putLong("queuePos",posMs.coerceAtLeast(0))
-   .putBoolean("queuePlaying",playingNow).apply()}
+  LibraryStore.saveQueue(list,idx,posMs,playingNow)}
  // Engine Garam: transport asli di Rust/AAudio, ExoPlayer jadi cermin
  // bisu (volume 0, repeat-one) buat MediaSession/notifikasi/lirik.
  // Gagal open = failover ExoPlayer normal, pola Garam Player asli.
@@ -1363,20 +1383,20 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
     if(restored.isNotEmpty()){queue=restored;index=player.currentMediaItemIndex.coerceIn(0,restored.size-1)
      playing=player.isPlaying}}
    else if(queue.isEmpty()&&player.mediaItemCount==0&&
-    prefs.getString("queueIds","")!!.isNotBlank()){
+    LibraryStore.queueSnapshot()!=null){
+    val snap=LibraryStore.queueSnapshot()!!
     val byId=songs.associateBy{it.id}
-    val restored=prefs.getString("queueIds","")!!.split(",")
-     .mapNotNull{it.toLongOrNull()}.mapNotNull{byId[it]}
+    val restored=snap.ids.mapNotNull{byId[it]}
     if(restored.isNotEmpty()){
-     val idx=prefs.getInt("queueIndex",0).coerceIn(0,restored.size-1)
-     var savedPos=prefs.getLong("queuePos",0L).coerceAtLeast(0)
+     val idx=snap.index.coerceIn(0,restored.size-1)
+     var savedPos=snap.positionMs.coerceAtLeast(0)
      val d=restored[idx].duration
      if(d>0&&savedPos>=d-2000)savedPos=0L
      queue=restored;index=idx;pos=savedPos
      player.setMediaItems(restored.map{mediaItem(it)},idx,savedPos)
      player.repeatMode=settings.repeat;player.shuffleModeEnabled=settings.shuffle
      player.prepare()
-     player.playWhenReady=settings.autoplay&&prefs.getBoolean("queuePlaying",false)
+     player.playWhenReady=settings.autoplay&&snap.playing
      playing=player.playWhenReady
     }else if(settings.autoplay){
      val lastId=prefs.getLong("lastSongId",-1)
@@ -1419,9 +1439,7 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
      prefs.edit().putLong("lastSongId",song.id).apply()
      persistQueue(queueRef.value,index,0L,player.playWhenReady)
      if(reason==Player.MEDIA_ITEM_TRANSITION_REASON_AUTO||reason==Player.MEDIA_ITEM_TRANSITION_REASON_SEEK){
-      val pc=try{JSONObject(prefs.getString("playCounts","{}"))}catch(e:Exception){JSONObject()}
-      pc.put(song.id.toString(),pc.optInt(song.id.toString(),0)+1)
-      prefs.edit().putString("playCounts",pc.toString()).apply()}}
+      LibraryStore.bumpPlay(song.id)}}
     val s=settingsRef.value
     if(reason==Player.MEDIA_ITEM_TRANSITION_REASON_AUTO){
      if(sleepEotRef.value){sleepEndOfTrack=false;player.pause();return}
@@ -2290,7 +2308,8 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
   tries++
   CoverCache.gate.acquire()
   try{
-   val b=withContext(Dispatchers.IO){coverBitmap(ctx,song,coverBucket(px))}
+   // Coil 3: cache memori + disk, downsampling sesuai bucket ukuran tampil.
+   val b=withContext(Dispatchers.IO){Covers.bitmap(ctx,song,coverBucket(px))}
    if(b!=null){val ib=b.asImageBitmap();CoverCache.put(key,ib);bmp=ib}
    else if(base!=null)CoverCache.missingAt[base]=System.currentTimeMillis()
   }finally{CoverCache.gate.release();CoverCache.inflight.remove(key)}
@@ -2338,10 +2357,10 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
   if(t>handledOpenTick&&current!=null){handledOpenTick=t;showQueue=false;drawerOpen=false;showPlayer=true}}
  val snackbar=remember{SnackbarHostState()}
  var dataTick by remember{mutableIntStateOf(0)}
- var hidden by remember(dataTick){mutableStateOf(prefs.getStringSet("hidden",emptySet())!!.toSet())}
+ var hidden by remember(dataTick){mutableStateOf(LibraryStore.hidden())}
  var playlists by remember(dataTick){mutableStateOf(loadPlaylists(prefs))}
  fun savePlaylists(list:List<Playlist>){playlists=list;storePlaylists(prefs,list)}
- fun saveHidden(set:Set<String>){hidden=set;prefs.edit().putStringSet("hidden",set).apply()}
+ fun saveHidden(set:Set<String>){hidden=set;LibraryStore.saveHidden(set)}
  var songsToAdd by remember{mutableStateOf<List<Song>?>(null)}
  var songInfo by remember{mutableStateOf<Song?>(null)}
  var songDelete by remember{mutableStateOf<Song?>(null)}
@@ -4089,7 +4108,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   (CoverCache.map[key]?:CoverCache.map["$base-192"]?:CoverCache.map["$base-1024"])
    ?.asAndroidBitmap())}
  LaunchedEffect(song.id){
-  if(bmp==null)bmp=withContext(Dispatchers.IO){coverBitmap(ctx,song,384)}}
+  if(bmp==null)bmp=withContext(Dispatchers.IO){Covers.bitmap(ctx,song,384)}}
  Box(Modifier.fillMaxSize()){
   AndroidView(factory={FlowingLightView(it)},update={it.setArtwork(bmp);it.setPaused(!playing)},
    modifier=Modifier.fillMaxSize())
