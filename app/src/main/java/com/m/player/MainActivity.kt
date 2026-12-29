@@ -4478,6 +4478,10 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   when(wallpaper){
    // Dinamis = Flowing Light gelap mengalir mengikuti warna cover.
    "Dinamis"->FlowingLightBg(s,playing)
+   // Aurora & DotGrid = ambient YumaAmbientCanvas: dasar gelap, warna
+   // dari aksen cover, gerak pelan, diam saat dijeda.
+   "Aurora"->AuroraBg(accent,playing)
+   "DotGrid"->DotGridBg(accent,playing)
    // Sampul = background dari cover album (blur, lebih terang),
    // sampul albumnya sendiri tetap kotak rounded tidak berputar.
    "Sampul"->{
@@ -5288,7 +5292,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
          color=if(active)accent else MaterialTheme.colorScheme.onSurfaceVariant,
          maxLines=1,overflow=TextOverflow.Ellipsis)}}}}
      SetSection("Pemutar");GroupCard{
-      ValueChips(prefs,"wallpaperPemutar",listOf("Sampul","Dinamis","Polos"),"Sampul",label="Background")
+      ValueChips(prefs,"wallpaperPemutar",listOf("Sampul","Dinamis","Polos","Aurora","DotGrid"),"Sampul",label="Background")
       ValueChips(prefs,"gayaPemutar",listOf("Bawaan","Lingkaran"),"Bawaan",label="Gaya Pemutar")
       PrefSwitch(prefs,"spin","Sampul berputar saat memutar",true)
       SettingSwitch("Pertahankan Layar Tetap Aktif",settings.keepScreen){
