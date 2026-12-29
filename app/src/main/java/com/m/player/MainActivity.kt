@@ -2611,12 +2611,13 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    // ada ambient, jalur lama (Flowing Light/seed) tetap seperti semula.
    if(settings.bgUtama=="Aurora"||settings.bgUtama=="DotGrid"){
     if(settings.bgUtama=="Aurora")AuroraBg(accent,true) else DotGridBg(accent,true)
-    // Scrim lama .42 rata menutup hampir separuh ambient. Sekarang gradient:
-    // tipis di atas (aurora masih terlihat), lebih pekat di bawah tempat daftar.
+    // Canvas sudah punya penjaga kontras sendiri, jadi scrim luar cukup
+    // tipis. Tiga lapis gelap sekaligus (canvas, vignette, scrim) bikin
+    // latar butek dan aksen tenggelam.
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-     MaterialTheme.colorScheme.background.copy(alpha=.12f),
-     MaterialTheme.colorScheme.background.copy(alpha=.30f),
-     MaterialTheme.colorScheme.background.copy(alpha=.48f)))))}
+     MaterialTheme.colorScheme.background.copy(alpha=.04f),
+     MaterialTheme.colorScheme.background.copy(alpha=.14f),
+     MaterialTheme.colorScheme.background.copy(alpha=.28f)))))}
    else if(settings.materialBlur){
     when(settings.accentSource){
      "manual"->SeedBlurBg(Color(settings.accentSeed))
