@@ -2438,9 +2438,11 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    fontWeight=FontWeight.SemiBold,
    color=if(enabled)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
   Spacer(Modifier.width(12.dp));SimSwitch(value,onChange,enabled)}}
-@Composable fun LabelRow(text:String,top:Dp=0.dp){
+@Composable fun LabelRow(text:String,top:Dp=2.dp){
  // Label baris tanpa ikon: rata kiri sama padding card, 16sp seperti baris lain.
- Row(Modifier.fillMaxWidth().padding(top=top,bottom=8.dp).heightIn(min=32.dp),
+ // Rapat: 2dp di atas (pil di atasnya sudah punya 8dp sendiri, jadi total
+ // 10dp) dan 4dp ke pil di bawahnya.
+ Row(Modifier.fillMaxWidth().padding(top=top,bottom=4.dp),
   verticalAlignment=Alignment.CenterVertically){
   Text(text,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
    fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)}}
@@ -4537,18 +4539,17 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  // lirik tidak diubah. Isi sheet ikut melebar 10dp ke tiap sisi (padding
  // horizontal tidak dikembalikan di kolom isi) supaya scrim lirik yang
  // digambar di dalam kolom juga sampai tepi, bukan menyisakan pita baru.
- Box(Modifier.fillMaxSize()
-  .windowInsetsPadding(WindowInsets.safeDrawing.only(
-   WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(vertical=10.dp)){
+ Box(Modifier.fillMaxSize()){
  // Aurora/DotGrid sudah pindah ke Background utama aplikasi; nilai lama
  // yang masih tersimpan di prefs jatuh ke Sampul, bukan layar kosong.
  val wallpaper=prefs.getString("wallpaperPemutar","Sampul")!!
   .let{if(it in listOf("Sampul","Dinamis","Polos"))it else "Sampul"}
+ // Latar pemutar penuh sampai tepi layar: tanpa inset, tanpa padding,
+ // tanpa radius sudut, tanpa shadow. Tidak ada celah kiri-kanan-bawah dan
+ // tidak ada sudut yang memperlihatkan latar aplikasi di belakangnya.
  Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}
-  // Tarik turun: sheet geser apa adanya, tanpa alpha/skala memudar
-  // (sebelumnya daftar lagu tembus jadi ghost dobel di belakang player).
-  .fillMaxSize().shadow(24.dp,ShapePlayer)
-  .clip(ShapePlayer)
+  // Tarik turun: latar geser apa adanya, tanpa alpha/skala memudar.
+  .fillMaxSize()
   // Dasar selalu opak supaya daftar di belakang tidak tembus ke player.
   // Untuk Sampul dasarnya diambil dari aksen sampul yang digelapkan
   // (darkMuted), bukan #141517 rata, supaya warna cover tetap terasa.
@@ -4592,6 +4593,12 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
    // Polos = background gelap rata, tanpa glow dan tanpa piringan.
    else->{}
   }
+ // Isi pemutar tetap di posisi lama: inset safe area atas/kiri/kanan dan
+ // padding vertikal 10dp sama seperti sebelumnya, jadi play, prev, next,
+ // sampul, judul, dan progres tidak bergeser.
+ Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}.fillMaxSize()
+  .windowInsetsPadding(WindowInsets.safeDrawing.only(
+   WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(vertical=10.dp)){
  Column(Modifier.fillMaxSize().padding(bottom=10.dp).then(gestureMod),horizontalAlignment=Alignment.CenterHorizontally){
   Row(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=0.dp).padding(top=18.dp),
    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
@@ -4722,25 +4729,31 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=6.dp),
    verticalAlignment=Alignment.CenterVertically){
    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-    GlassIconBtn(size=48.dp,iconSize=22.dp,label="Ulangi",
-     tint=if(settings.repeat>0)accent else Color.White,
-     icon=if(settings.repeat==1)Icons.Outlined.RepeatOne else Icons.Outlined.Repeat){
-     onSettings(settings.copy(repeat=when(settings.repeat){0->2;2->1;else->0}))}}
+    // Tanpa lingkaran kaca, sama seperti titik tiga di kanan: ikon 22dp,
+    // area sentuh tetap 48dp, posisi sama.
+    Box(Modifier.size(48.dp).noRippleClick(label="Ulangi"){
+     onSettings(settings.copy(repeat=when(settings.repeat){0->2;2->1;else->0}))},
+     contentAlignment=Alignment.Center){
+     Icon(if(settings.repeat==1)Icons.Outlined.RepeatOne else Icons.Outlined.Repeat,null,
+      Modifier.size(22.dp),tint=if(settings.repeat>0)accent else Color.White)}}
    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-    GlassIconBtn(size=48.dp,iconSize=22.dp,label="Timer tidur",
-     tint=if(sleepEnd>0||sleepEndOfTrack)accent else Color.White,
-     icon=Icons.Outlined.Timer){showSleep=true}
+    Box(Modifier.size(48.dp).noRippleClick(label="Timer tidur"){showSleep=true},
+     contentAlignment=Alignment.Center){
+     Icon(Icons.Outlined.Timer,null,Modifier.size(22.dp),
+      tint=if(sleepEnd>0||sleepEndOfTrack)accent else Color.White)}
     if(sleepEnd>0)Box(Modifier.align(Alignment.TopEnd).padding(end=18.dp,top=2.dp)
      .clip(ShapePill).background(accent).padding(horizontal=6.dp,vertical=1.dp)){
      Text("${((sleepEnd-System.currentTimeMillis())/60000).coerceAtLeast(1)}",
       style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.ExtraBold,
       color=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)}}
    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-    GlassIconBtn(size=48.dp,iconSize=22.dp,label="Gelombang audio",
-     tint=if(settings.waveOn)accent else Color.White,
-     icon=Icons.Outlined.GraphicEq){onSettings(settings.copy(waveOn=!settings.waveOn))}}
+    Box(Modifier.size(48.dp).noRippleClick(label="Gelombang audio"){
+     onSettings(settings.copy(waveOn=!settings.waveOn))},contentAlignment=Alignment.Center){
+     Icon(Icons.Outlined.GraphicEq,null,Modifier.size(22.dp),
+      tint=if(settings.waveOn)accent else Color.White)}}
    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){PlayerMenu(s,sa,settings)}}
   Spacer(Modifier.height(6.dp))
+ }
  }
  }
  // Panel antrean asli naik dari bawah ngikut queueFrac: isi daftar lagu
