@@ -395,7 +395,9 @@ fun vibrantOf(bmp:android.graphics.Bitmap):Color?{
  // normalisasi agar terbaca di tema gelap/terang, hue tetap dari sampul
  return Color.hsv(hsv[0],hsv[1].coerceIn(0.45f,0.85f),hsv[2].coerceIn(0.62f,0.92f))
 }
-fun extractCoverAccent(ctx:Context,s:Song):Color?=coverBitmap(ctx,s,192)?.let{vibrantOf(it)}
+// Aksen dinamis tetap dihitung dari piksel sampul, tapi sampulnya diambil
+// lewat Coil supaya tidak decode ulang di luar cache.
+suspend fun extractCoverAccent(ctx:Context,s:Song):Color?=Covers.bitmap(ctx,s,192)?.let{vibrantOf(it)}
 // 16 aksen titik bulat jarak hue jauh, grid 8x2: shade mirip dibuang.
 val accentChoices=listOf(
  "Merah" to Color(0xFFEF4444),"Pink" to Color(0xFFEC4899),"Magenta" to Color(0xFFD946EF),
