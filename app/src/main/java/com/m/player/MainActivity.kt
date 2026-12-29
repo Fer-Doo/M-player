@@ -4423,33 +4423,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  val posV=pos.value;val durV=dur.value
  val pa=progColor(accent)
   val frac=scrub?:if(durV>0)(posV.toFloat()/durV).coerceIn(0f,1f) else 0f
-  if(settings.waveOn){
-   // SineWaveLine Yuma: stroke 2, amplitudo 8, 2 gelombang, fase jalan;
-   // gestur seek yang sudah ada dipertahankan.
-   val waveTransition=rememberInfiniteTransition(label="yumaSineWave")
-   val phase by waveTransition.animateFloat(0f,(2f*PI).toFloat(),
-    infiniteRepeatable(tween(2000,easing=LinearEasing),RepeatMode.Restart),
-    label="yumaSinePhase")
-   Box(Modifier.fillMaxWidth().height(40.dp).padding(horizontal=24.dp)
-    .pointerInput(durV){detectHorizontalDragGestures(
-     onDragEnd={scrub?.let{actions.seek((it*durV).toLong())};scrub=null}){change,_->
-     change.consume();if(size.width>0)scrub=(change.position.x/size.width).coerceIn(0f,1f)}}
-    .pointerInput(durV){detectTapGestures{off->
-     if(durV>0)actions.seek((off.x/size.width*durV).toLong())}}){
-    Canvas(Modifier.fillMaxSize()){
-     val w=size.width;val cy=size.height/2f;val amp=8.dp.toPx()
-     fun wavePath():Path=Path().apply{
-      val samples=160
-      for(i in 0 until samples){
-       val x=w*i/(samples-1)
-       val y=cy+amp*sin((x/w)*(2f*PI.toFloat()*2f)+phase)
-       if(i==0)moveTo(x,y) else lineTo(x,y)}}
-     drawPath(wavePath(),Color.White.copy(alpha=.24f),
-      style=Stroke(width=2.dp.toPx(),cap=StrokeCap.Round,join=StrokeJoin.Round))
-     clipRect(right=w*frac){
-      drawPath(wavePath(),pa,
-       style=Stroke(width=2.dp.toPx(),cap=StrokeCap.Round,join=StrokeJoin.Round))}}}
-  }else Slider(value=frac,onValueChange={scrub=it},
+  Slider(value=frac,onValueChange={scrub=it},
    onValueChangeFinished={scrub?.let{actions.seek((it*durV).toLong())};scrub=null},
    modifier=Modifier.padding(horizontal=24.dp).height(40.dp),
    thumb={Box(Modifier.size(22.dp).shadow(3.dp,CircleShape).clip(CircleShape)
@@ -4559,30 +4533,15 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  val baseBg:Brush=if(wallpaper=="Sampul")
   Brush.verticalGradient(listOf(darkMuted(accent),Color(0xFF0A0B0D)))
   else SolidColor(Color(0xFF141517))
- Box(Modifier.fillMaxSize()
-  .background(baseBg)
-  .background(if(wallpaper=="Polos")lerp(Color(0xFF141517),accent,0.12f) else Color.Transparent)
-  .windowInsetsPadding(WindowInsets.safeDrawing.only(
-   WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(10.dp)){
- Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}
-  // Tarik turun: sheet geser apa adanya, tanpa alpha/skala memudar
-  // (sebelumnya daftar lagu tembus jadi ghost dobel di belakang player).
-  // Tanpa shadow: sheet mengambang 10dp dari tepi, jadi bayangan 24dp
-  // mengisi celah itu dan di tema Terang kebaca sebagai garis hitam tipis
-  // di bawah pemutar. Tepi kartu sudah tegas dari latarnya sendiri.
-  .fillMaxSize()
-  .clip(ShapePlayer)
-  // Dasar selalu opak supaya daftar di belakang tidak tembus ke player.
-  // Untuk Sampul dasarnya diambil dari aksen sampul yang digelapkan
-  // (darkMuted), bukan #141517 rata, supaya warna cover tetap terasa.
-  // Dua cabang ini harus sama-sama Brush: kalau satu Brush satu Color,
-  // tipe gabungannya Any dan Modifier.background tidak punya kandidat.
-  .background(baseBg)
-  .background(if(wallpaper=="Polos")lerp(Color(0xFF141517),accent,0.12f) else Color.Transparent)
-  // Glow aksen di belakang sampul: kecil untuk Polos, paling terasa di Sampul.
-  .background(Brush.radialGradient(listOf(accent.copy(alpha=when(wallpaper){
-   "Polos"->.06f;"Dinamis"->.16f;else->.18f}),Color.Transparent),radius=900f))
-  ){
+ Box(Modifier.fillMaxSize()){
+  // Ambient duduk di lapisan penuh layar, di luar inset 10dp. Sebelumnya
+  // ambient cuma di dalam sheet, jadi celah 10dp di kiri, kanan, dan atas
+  // memperlihatkan latar dasar yang lebih gelap dan kebaca sebagai garis
+  // hitam di samping pemutar maupun lirik.
+  Box(Modifier.fillMaxSize().background(baseBg)
+   .background(if(wallpaper=="Polos")lerp(Color(0xFF141517),accent,0.12f) else Color.Transparent)
+   .background(Brush.radialGradient(listOf(accent.copy(alpha=when(wallpaper){
+    "Polos"->.06f;"Dinamis"->.16f;else->.18f}),Color.Transparent),radius=900f))){
   when(wallpaper){
    // Dinamis = Flowing Light gelap mengalir mengikuti warna cover.
    "Dinamis"->FlowingLightBg(s,playing)
@@ -4613,6 +4572,19 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
    // Polos = background gelap rata, tanpa glow dan tanpa piringan.
    else->{}
   }
+  }
+  Box(Modifier.fillMaxSize()
+   .windowInsetsPadding(WindowInsets.safeDrawing.only(
+    WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(10.dp)){
+ Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}
+  // Tarik turun: sheet geser apa adanya, tanpa alpha/skala memudar
+  // (sebelumnya daftar lagu tembus jadi ghost dobel di belakang player).
+  // Tanpa shadow: sheet mengambang 10dp dari tepi, jadi bayangan 24dp
+  // mengisi celah itu dan di tema Terang kebaca sebagai garis hitam tipis
+  // di bawah pemutar. Tepi kartu sudah tegas dari latarnya sendiri.
+  .fillMaxSize()
+  .clip(ShapePlayer)
+  ){
  Column(Modifier.fillMaxSize().padding(bottom=10.dp).then(gestureMod),horizontalAlignment=Alignment.CenterHorizontally){
   Row(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=0.dp).padding(top=18.dp),
    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
@@ -4748,12 +4720,9 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
      Text("${((sleepEnd-System.currentTimeMillis())/60000).coerceAtLeast(1)}",
       style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.ExtraBold,
       color=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)}}
-   Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-    GlassIconBtn(size=48.dp,iconSize=22.dp,label="Gelombang audio",
-     tint=if(settings.waveOn)accent else Color.White,
-     icon=Icons.Outlined.GraphicEq){onSettings(settings.copy(waveOn=!settings.waveOn))}}
    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){PlayerMenu(s,sa,settings)}}
   Spacer(Modifier.height(6.dp))
+ }
  }
  }
  // Panel antrean asli naik dari bawah ngikut queueFrac: isi daftar lagu
