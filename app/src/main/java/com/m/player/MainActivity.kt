@@ -430,7 +430,7 @@ fun tr(lang:String,key:String):String{
  val en=lang=="en"||(lang=="system"&&!java.util.Locale.getDefault().language.startsWith("id"))
  if(!en)return when(key){
   "songs"->"Lagu";"albums"->"Album";"artists"->"Artis";"folders"->"Folder";"playlists"->"Daftar Putar";"scan"->"Sumber Media";"scanDrawer"->"Pindai Musik";"aurora"->"Engine";"settings"->"Pengaturan"
-  "search"->"Cari lagu, artis, album…";"sort"->"Urutkan";"queue"->"Antrean Putar";"now"->"Sedang Diputar";"sound"->"Suara";"display"->"Tampilan";"playback"->"Pemutaran";"data"->"Data"
+  "search"->"Cari lagu, artis, album…";"sort"->"Urutkan";"queue"->"Antrean Putar";"now"->"Sedang Diputar";"sound"->"Suara";"display"->"Tampilan & Pemutar";"playback"->"Pemutaran";"data"->"Data"
   "playAll"->"Putar Semua";"shuffleAll"->"Acak";else->key}
  return when(key){
   "songs"->"Songs";"albums"->"Albums";"artists"->"Artists";"folders"->"Folders";"playlists"->"Playlists";"scan"->"Media Source";"scanDrawer"->"Scan Music";"aurora"->"Engine";"settings"->"Settings"
@@ -2438,6 +2438,28 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    fontWeight=FontWeight.SemiBold,
    color=if(enabled)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
   Spacer(Modifier.width(12.dp));SimSwitch(value,onChange,enabled)}}
+@Composable fun LabelRow(text:String,top:Dp=0.dp){
+ // Label baris tanpa ikon: rata kiri sama padding card, 16sp seperti baris lain.
+ Row(Modifier.fillMaxWidth().padding(top=top,bottom=8.dp).heightIn(min=32.dp),
+  verticalAlignment=Alignment.CenterVertically){
+  Text(text,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
+   fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)}}
+
+@Composable fun RowSwitch(label:String,value:Boolean,enabled:Boolean=true,onChange:(Boolean)->Unit){
+ // Baris switch tanpa kotak kaca sendiri: ikon 40dp bulat glass, label 16sp,
+ // switch yang sama dengan baris lain. Area sentuh 48dp.
+ Row(Modifier.fillMaxWidth().padding(bottom=8.dp).heightIn(min=48.dp),
+  verticalAlignment=Alignment.CenterVertically){
+  PrefIconBox(prefIcon(label));Spacer(Modifier.width(12.dp))
+  Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
+   fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis,
+   color=if(enabled)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+  Spacer(Modifier.width(12.dp));SimSwitch(value,onChange,enabled)}}
+
+@Composable fun PrefRowSwitch(prefs:SharedPreferences,key:String,label:String,def:Boolean=false){
+ var v by remember(key){mutableStateOf(prefs.getBoolean(key,def))}
+ RowSwitch(label,v){v=it;prefs.edit().putBoolean(key,it).apply()}}
+
 @Composable fun PrefSwitch(prefs:SharedPreferences,key:String,label:String,def:Boolean=false){
  var v by remember(key){mutableStateOf(prefs.getBoolean(key,def))}
  SettingSwitch(label,v){v=it;prefs.edit().putBoolean(key,it).apply()}}
@@ -5327,74 +5349,85 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
          modifier=Modifier.size(20.dp))}}}
     }
     section=="display"->{
-     // Satu card per seksi: card 1 = sumber aksen, Material Pemburaman,
-     // Getar, Ukuran tampilan. Bar segmented 48dp utuh.
+     // Dua card saja: TAMPILAN dan PEMUTAR. Label kategori di luar card,
+     // baris di dalam card tanpa kotak kaca sendiri supaya tidak terbaca
+     // sebagai card bertumpuk.
+     val dn=androidx.compose.ui.platform.LocalDensity.current
+     var wallpaper by remember{mutableStateOf(prefs.getString("wallpaperPemutar","Sampul")!!.let{
+      if(it in listOf("Sampul","Dinamis","Polos"))it else "Sampul"})}
+     var gaya by remember{mutableStateOf(prefs.getString("gayaPemutar","Bawaan")!!.let{
+      if(it=="Lingkaran"||it=="Piringan")"Lingkaran" else "Kotak"})}
+     var sens by remember{mutableStateOf(prefs.getString("gesturSensitivitas","Sedang")!!.let{
+      if(it in listOf("Rendah","Sedang","Tinggi"))it else "Sedang"})}
+     var sensOpen by remember{mutableStateOf(false)}
+     var sensH by remember{mutableIntStateOf(48)}
+     SetSection("Tampilan",top=0.dp)
      GroupCard(padV=12.dp){
-      SegmentedRow(listOf("Sampul","Sistem","Manual"),
-       when(settings.accentSource){"system"->"Sistem";"manual"->"Manual";else->"Sampul"}){
-       val id=when(it){"Sistem"->"system";"Manual"->"manual";else->"cover"}
-       onSettings(settings.copy(accentSource=id,dynAccent=id=="cover"))}
-      // Spacer 8dp dihapus: SegmentedRow sudah punya jarak bawah 8dp sendiri.
-      // Manual: color picker Material You, hasilnya seed skema dinamis.
-      // AnimatedVisibility expand/shrink: tinggi kartu bergerak bareng picker,
-      // picker ter-clip saat nutup, tidak nabrak kartu di bawahnya.
-      AnimatedVisibility(visible=settings.accentSource=="manual",
-       enter=expandVertically(tween(180))+fadeIn(tween(150)),
-       exit=shrinkVertically(tween(180))+fadeOut(tween(120))){
-       MaterialYouPicker(settings.accentSeed){onSettings(settings.copy(accentSeed=it))}}
-      SettingSwitch("Material Pemburaman",settings.materialBlur){onSettings(settings.copy(materialBlur=it))}
-      SettingSwitch("Getar (Haptics)",settings.haptics){onSettings(settings.copy(haptics=it))}
-      Row(Modifier.padding(top=10.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
-       PrefIconBox(prefIcon("Ukuran tampilan"));Spacer(Modifier.width(12.dp))
-       Text("Ukuran tampilan",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
-        fontWeight=FontWeight.SemiBold)
-       Text("${"%.1f".format(settings.fontScale).replace('.',',')}×",
-        style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}
-      Slider(settings.fontScale,{haptics.segmentTick();onSettings(settings.copy(fontScale=it))},
-       valueRange=0.8f..1.4f,steps=5,
-       colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))}
-     Spacer(Modifier.height(16.dp))
-     // Background utama aplikasi: Aurora dan DotGrid, Polos = tanpa ambient.
-     // Nilai tersimpan tetap "Gelap" supaya cadangan lama tidak pecah.
-     GroupCard(padV=12.dp){
-      // Baris ini murni label: nilai di kanan dihapus karena segmented di
-      // bawahnya sudah menunjukkan pilihan yang sama.
-      Row(Modifier.fillMaxWidth().padding(top=10.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
-       PrefIconBox(prefIcon("Background utama"));Spacer(Modifier.width(12.dp))
-       Text("Background utama",Modifier.weight(1f),
-        style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold)
-       }
-      SegmentedRow(listOf("Polos","Aurora","DotGrid"),
-       if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama){
-       onSettings(settings.copy(bgUtama=if(it=="Polos")"Gelap" else it))}}
-     SetSection("Pemutar");GroupCard(padV=12.dp){
-      // Tema: pil segmented yang sama dengan Background utama, sekarang di
-      // dalam kartu yang sama dengan Background pemutar dan Gaya Pemutar.
-      Row(Modifier.fillMaxWidth().padding(top=10.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
-       PrefIconBox(Icons.Outlined.Palette);Spacer(Modifier.width(12.dp))
-       Text("Tema",Modifier.weight(1f),
-        style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold)}
+      LabelRow("Tema")
       SegmentedRow(listOf("Sistem","Terang","Gelap"),
        when(settings.themeMode){"light"->"Terang";"system"->"Sistem";else->"Gelap"}){
        val id=when(it){"Terang"->"light";"Sistem"->"system";else->"dark"}
        onSettings(settings.copy(themeMode=id))}
-      ValueChips(prefs,"wallpaperPemutar",listOf("Sampul","Dinamis","Polos"),"Sampul",label="Background")
-      ValueChips(prefs,"gayaPemutar",listOf("Bawaan","Lingkaran"),"Bawaan",label="Gaya Pemutar")
-      PrefSwitch(prefs,"spin","Sampul berputar saat memutar",true)
-      SettingSwitch("Pertahankan Layar Tetap Aktif",settings.keepScreen){
-       onSettings(settings.copy(keepScreen=it))}
-      Row(Modifier.fillMaxWidth().padding(top=10.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
-       Text("Pemutar Mini",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
-       Text(if(settings.miniClassic)"Klasik" else "Kapsul",style=MaterialTheme.typography.bodyMedium,
-        color=MaterialTheme.colorScheme.onSurfaceVariant)}
+      LabelRow("Background utama")
+      SegmentedRow(listOf("Polos","Aurora","DotGrid"),
+       if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama){
+       onSettings(settings.copy(bgUtama=if(it=="Polos")"Gelap" else it))}
+      LabelRow("Warna")
+      SegmentedRow(listOf("Sampul","Sistem","Manual"),
+       when(settings.accentSource){"system"->"Sistem";"manual"->"Manual";else->"Sampul"}){
+       val id=when(it){"Sistem"->"system";"Manual"->"manual";else->"cover"}
+       onSettings(settings.copy(accentSource=id,dynAccent=id=="cover"))}
+      AnimatedVisibility(visible=settings.accentSource=="manual",
+       enter=expandVertically(tween(180))+fadeIn(tween(150)),
+       exit=shrinkVertically(tween(180))+fadeOut(tween(120))){
+       MaterialYouPicker(settings.accentSeed){onSettings(settings.copy(accentSeed=it))}}
+      // Ukuran font: nilai di kanan, slider tepat di bawahnya.
+      Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
+       Text("Ukuran font",Modifier.weight(1f),
+        style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold)
+       Text("${"%.1f".format(settings.fontScale).replace('.',',')}×",
+        style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}
+      Slider(settings.fontScale,{haptics.segmentTick();onSettings(settings.copy(fontScale=it))},
+       valueRange=0.8f..1.4f,steps=5,modifier=Modifier.padding(bottom=8.dp),
+       colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
+      RowSwitch("Blur",settings.materialBlur){onSettings(settings.copy(materialBlur=it))}
+      RowSwitch("Getar",settings.haptics){onSettings(settings.copy(haptics=it))}
+     }
+     SetSection("Pemutar")
+     GroupCard(padV=12.dp){
+      LabelRow("Pemutar Mini")
       SegmentedRow(listOf("Kapsul","Klasik"),if(settings.miniClassic)"Klasik" else "Kapsul"){
        onSettings(settings.copy(miniClassic=it=="Klasik"))}
-      SettingSwitch("Mode Imersi",settings.immersion){onSettings(settings.copy(immersion=it))}
-      SettingSwitch("Gestur",settings.gestures){onSettings(settings.copy(gestures=it))}
-      PrefSwitch(prefs,"gesturGeserHalaman","Geser samping",true)
-      PrefSwitch(prefs,"gesturNaikAntrean","Geser naik: antrean",true)
-      PrefSwitch(prefs,"gesturKetukDua","Ketuk dua kali: putar/jeda",true)
-      ValueChips(prefs,"gesturSensitivitas",listOf("Rendah","Sedang","Tinggi"),"Sedang",label="Sensitivitas gestur")}}
+      LabelRow("Background pemutar")
+      SegmentedRow(listOf("Sampul","Dinamis","Polos"),wallpaper){
+       wallpaper=it;prefs.edit().putString("wallpaperPemutar",it).apply()}
+      LabelRow("Gaya Pemutar")
+      SegmentedRow(listOf("Kotak","Lingkaran"),gaya){
+       gaya=it;prefs.edit().putString("gayaPemutar",it).apply()}
+      PrefRowSwitch(prefs,"spin","Sampul berputar saat memutar",true)
+      RowSwitch("Pertahankan Layar Tetap Aktif",settings.keepScreen){onSettings(settings.copy(keepScreen=it))}
+      RowSwitch("Mode Imersi",settings.immersion){onSettings(settings.copy(immersion=it))}
+      RowSwitch("Gestur",settings.gestures){onSettings(settings.copy(gestures=it))}
+      PrefRowSwitch(prefs,"gesturGeserHalaman","Geser samping",true)
+      PrefRowSwitch(prefs,"gesturNaikAntrean","Geser naik: antrean",true)
+      PrefRowSwitch(prefs,"gesturKetukDua","Ketuk dua kali: putar/jeda",true)
+      Box{
+       Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
+        .onSizeChanged{sensH=it.height}
+        .noRippleClick(haptic=YumaHaptic.Segment){sensOpen=true},
+        verticalAlignment=Alignment.CenterVertically){
+        Text("Sensitivitas gestur",Modifier.weight(1f),
+         style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold)
+        Text(sens,style=MaterialTheme.typography.bodyMedium,
+         color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Outlined.ChevronRight,null,Modifier.size(20.dp),
+         tint=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f))}
+       if(sensOpen)SmallChoicePopup(listOf("Rendah" to "Rendah","Sedang" to "Sedang","Tinggi" to "Tinggi"),
+        sens,with(dn){sensH.toDp()},
+        {v->sens=v;prefs.edit().putString("gesturSensitivitas",v).apply();sensOpen=false},
+        {sensOpen=false})}
+     }
+    }
     section=="lirik"->{
      Spacer(Modifier.height(4.dp));GroupCard{
       SettingSwitch("Aktif",settings.lyricsOn){onSettings(settings.copy(lyricsOn=it))}
