@@ -185,6 +185,19 @@ object LibraryStore {
         }
     }
 
+    // ---------- lirik (cache provider) ----------
+    fun lyrics(songId: Long): LyricsRow? = read { dao -> dao.lyrics(songId) }
+
+    fun saveLyrics(songId: Long, provider: String, format: String, body: String, durationSec: Int) {
+        runBlocking {
+            runCatching {
+                AppData.db().library().putLyrics(
+                    LyricsRow(songId, provider, format, body, durationSec, System.currentTimeMillis())
+                )
+            }
+        }
+    }
+
     // ---------- favorit ----------
     // M-player belum punya UI favorit; tabel dan DAO-nya disiapkan di
     // fondasi data supaya fitur nanti tidak perlu migrasi skema baru.
