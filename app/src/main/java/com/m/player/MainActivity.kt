@@ -5367,28 +5367,17 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       SegmentedRow(listOf("Polos","Aurora","DotGrid"),
        if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama){
        onSettings(settings.copy(bgUtama=if(it=="Polos")"Gelap" else it))}}
-     Spacer(Modifier.height(16.dp))
-     // Tema: tiga kartu utuh, label di bawah tiap kartu, ada ruang sendiri
-     // jadi tidak ketutup bar di atasnya.
-     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-      listOf("Sistem" to "system","Terang" to "light","Gelap" to "dark").forEach{(label,id)->
-       val active=settings.themeMode==id
-       Column(Modifier.weight(1f).clip(ShapeControl)
-        .glassBg(ShapeControl,useHaze=false,subtle=true)
-        .border(if(active)2.dp else 1.dp,if(active)accent else MaterialTheme.colorScheme.outline,ShapeControl)
-        .noRippleClick(haptic=YumaHaptic.Segment){onSettings(settings.copy(themeMode=id))}
-        .padding(10.dp),
-        horizontalAlignment=Alignment.CenterHorizontally){
-        Row(Modifier.fillMaxWidth().height(40.dp).clip(ShapeSmall)){
-         Box(Modifier.weight(1f).fillMaxHeight().background(if(id=="dark")Color(0xFF171A21) else Color(0xFFF4F5F7)))
-         Box(Modifier.weight(1f).fillMaxHeight().background(when(id){"light"->Color(0xFFE9EBF0);"system"->Color(0xFF171A21);else->Color(0xFF262B37)}))}
-        Spacer(Modifier.height(8.dp))
-        Text(label,Modifier.fillMaxWidth(),style=MaterialTheme.typography.labelMedium,
-         fontWeight=FontWeight.Bold,
-         color=if(active)accent else MaterialTheme.colorScheme.onSurfaceVariant,
-         maxLines=1,overflow=TextOverflow.Ellipsis,
-         textAlign=androidx.compose.ui.text.style.TextAlign.Center)}}}
      SetSection("Pemutar");GroupCard(padV=12.dp){
+      // Tema: pil segmented yang sama dengan Background utama, sekarang di
+      // dalam kartu yang sama dengan Background pemutar dan Gaya Pemutar.
+      Row(Modifier.fillMaxWidth().padding(top=10.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
+       PrefIconBox(Icons.Outlined.Palette);Spacer(Modifier.width(12.dp))
+       Text("Tema",Modifier.weight(1f),
+        style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold)}
+      SegmentedRow(listOf("Sistem","Terang","Gelap"),
+       when(settings.themeMode){"light"->"Terang";"system"->"Sistem";else->"Gelap"}){
+       val id=when(it){"Terang"->"light";"Sistem"->"system";else->"dark"}
+       onSettings(settings.copy(themeMode=id))}
       ValueChips(prefs,"wallpaperPemutar",listOf("Sampul","Dinamis","Polos"),"Sampul",label="Background")
       ValueChips(prefs,"gayaPemutar",listOf("Bawaan","Lingkaran"),"Bawaan",label="Gaya Pemutar")
       PrefSwitch(prefs,"spin","Sampul berputar saat memutar",true)
