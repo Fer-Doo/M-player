@@ -4507,10 +4507,17 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
     else->dragX}.coerceIn(-460f,460f)}
  } else Modifier
  // Belakang sheet player transparan (arahan Bos): lagu di belakang kelihatan
- // di empat pojok + strip panjang bawah, ngga kepotong band/kuping hitam.
+ // di pojok atas dan strip bawah, ngga kepotong band/kuping hitam.
+ // Celah 10dp di kiri dan kanan dihapus: celah itu memperlihatkan latar
+ // aplikasi yang lebih gelap dan kebaca sebagai pita vertikal bertulang
+ // tegas di samping lirik. Latar sheet sekarang menyentuh tepi layar kiri
+ // dan kanan. Resep latar (Sampul/Dinamis/Polos), Flowing Light, dan teks
+ // lirik tidak diubah. Isi sheet ikut melebar 10dp ke tiap sisi (padding
+ // horizontal tidak dikembalikan di kolom isi) supaya scrim lirik yang
+ // digambar di dalam kolom juga sampai tepi, bukan menyisakan pita baru.
  Box(Modifier.fillMaxSize()
   .windowInsetsPadding(WindowInsets.safeDrawing.only(
-   WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(10.dp)){
+   WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(vertical=10.dp)){
  // Aurora/DotGrid sudah pindah ke Background utama aplikasi; nilai lama
  // yang masih tersimpan di prefs jatuh ke Sampul, bukan layar kosong.
  val wallpaper=prefs.getString("wallpaperPemutar","Sampul")!!
