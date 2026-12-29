@@ -2027,35 +2027,41 @@ val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
 @Composable fun Modifier.glassBg(shape:RoundedCornerShape,useHaze:Boolean=true,subtle:Boolean=false,solid:Boolean=false):Modifier{
  // Satu sumber glass untuk semua permukaan: baris, kartu, panel, drawer,
  // miniplayer, tombol, popup, lirik, antrean. Keputusan blur cuma dari
- // satu tempat, LocalMaterialBlur (toggle Material Pemburaman): mati =
- // permukaan polos tanpa blur, nyala = glass blur. Tidak ada permukaan
- // yang memutuskan sendiri.
- // subtle = baris/kartu (alpha rendah), pekat = drawer/miniplayer,
- // solid = panel/sheet .94 supaya teks di belakang tidak tembus.
+ // satu tempat, LocalMaterialBlur (toggle Material Pemburaman).
+ // subtle = baris/kartu, pekat = drawer/miniplayer, solid = panel/sheet.
+ //
+ // Dua hal yang bikin kaca sebelumnya terasa mati dan diperbaiki di sini:
+ // 1. Tint ditumpuk dua kali (tint Haze + background alpha yang sama), jadi
+ //    alpha efektifnya 1-(1-a)^2: .32 jadi .54 dan .95 jadi .998 alias opaque.
+ //    Sekarang tint cuma sekali, yaitu di Haze saat blur nyala.
+ // 2. Isi kaca rata satu warna. Sekarang selalu Brush.verticalGradient
+ //    (atas lebih terang) supaya ada kesan cahaya dari atas seperti Yuma.
+ val dark=MaterialTheme.colorScheme.background.luminance()<.5f
  val scheme=MaterialTheme.colorScheme
  val surface=scheme.surfaceContainerLow
- // Pekat sedikit dari versi sebelumnya (.94/.26/.60 -> .95/.32/.68 dan
- // .96/.55/.78 -> .97/.62/.84) dengan blur 22dp: kaca lebih menutup tapi
- // latar masih tembus samar.
- val alpha=when{solid->.95f;subtle->.32f;else->.68f}
- val plain=when{solid->.97f;subtle->.62f;else->.84f}
- val rimTop=Color.White.copy(alpha=when{solid->.16f;subtle->.08f;else->.18f})
- val rimW=if(subtle)0.5.dp else 0.8.dp
- val rim=Brush.verticalGradient(listOf(rimTop,rimTop.copy(alpha=rimTop.alpha*.35f)))
- val state=LocalHazeState.current
- val enabled=LocalMaterialBlur.current
- return when{
-  !enabled->this.background(scheme.surfaceContainerHigh.copy(alpha=plain),shape)
-   .border(0.5.dp,scheme.outlineVariant.copy(alpha=.22f),shape)
-  useHaze&&state!=null->this.hazeChild(state,shape,HazeStyle(
-    backgroundColor=scheme.background,
-    tints=listOf(HazeTint(surface.copy(alpha=alpha))),
-    blurRadius=22.dp,noiseFactor=0.03f,
-    fallbackTint=HazeTint(surface.copy(alpha=alpha))))
-   .background(surface.copy(alpha=alpha),shape)
-   .border(rimW,rim,shape)
-  else->this.background(surface.copy(alpha=alpha),shape)
-   .border(rimW,rim,shape)}}
+ val fillA=when{solid->.92f;subtle->.50f;else->.68f}
+ val hazeState=LocalHazeState.current
+ val blurOn=useHaze&&LocalMaterialBlur.current&&hazeState!=null
+ // Blur nyala: alpha isi diturunkan karena Haze sudah memberi tint sendiri.
+ val eff=if(blurOn)fillA*.55f else fillA
+ val fill=Brush.verticalGradient(listOf(
+  surface.copy(alpha=(eff*1.28f).coerceAtMost(1f)),
+  surface.copy(alpha=eff*.82f)))
+ // Rim hairline: putih terang di tepi atas turun ke samar di bawah.
+ // Tema terang tidak bisa pakai putih (putih di atas putih hilang), jadi
+ // di sana rim pakai outlineVariant yang lebih gelap dari isinya.
+ val rim=if(dark)Brush.verticalGradient(listOf(
+   Color.White.copy(alpha=.16f),Color.White.copy(alpha=.045f)))
+  else Brush.verticalGradient(listOf(
+   scheme.outlineVariant.copy(alpha=.55f),scheme.outlineVariant.copy(alpha=.18f)))
+ val rimW=if(subtle).6.dp else .8.dp
+ var m:Modifier=this
+ if(blurOn)m=m.hazeChild(hazeState!!,shape,HazeStyle(
+   backgroundColor=scheme.background,
+   tints=listOf(HazeTint(surface.copy(alpha=eff))),
+   blurRadius=20.dp,noiseFactor=.02f,
+   fallbackTint=HazeTint(surface.copy(alpha=eff))))
+ return m.background(fill,shape).border(rimW,rim,shape)}
 
 // Sisa token/pola di bawah diadaptasi dari YumaPlayer oleh MuwMix
 // (https://github.com/MuwMx/YumaPlayer, GPL-3.0): BaseLayoutItems,
@@ -2602,8 +2608,12 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    // ada ambient, jalur lama (Flowing Light/seed) tetap seperti semula.
    if(settings.bgUtama=="Aurora"||settings.bgUtama=="DotGrid"){
     if(settings.bgUtama=="Aurora")AuroraBg(accent,true) else DotGridBg(accent,true)
-    Box(Modifier.fillMaxSize().background(
-     MaterialTheme.colorScheme.background.copy(alpha=.42f)))}
+    // Scrim lama .42 rata menutup hampir separuh ambient. Sekarang gradient:
+    // tipis di atas (aurora masih terlihat), lebih pekat di bawah tempat daftar.
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+     MaterialTheme.colorScheme.background.copy(alpha=.12f),
+     MaterialTheme.colorScheme.background.copy(alpha=.30f),
+     MaterialTheme.colorScheme.background.copy(alpha=.48f)))))}
    else if(settings.materialBlur){
     when(settings.accentSource){
      "manual"->SeedBlurBg(Color(settings.accentSeed))
@@ -2611,8 +2621,12 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
      else->if(current!=null&&!showPlayer)FlowingLightBg(current,playing)
       else if(current==null)Box(Modifier.fillMaxSize().background(Brush.radialGradient(
        listOf(accent.copy(alpha=.35f),Color.Transparent),radius=1100f)))}
-    Box(Modifier.fillMaxSize().background(
-     MaterialTheme.colorScheme.background.copy(alpha=.58f)))}}
+    // Scrim .58 di atas Flowing Light mematikan warna aksen. Gradient ini
+    // menyisakan bagian atas tetap hidup dan menggelapkan bagian bawah.
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+     MaterialTheme.colorScheme.background.copy(alpha=.16f),
+     MaterialTheme.colorScheme.background.copy(alpha=.34f),
+     MaterialTheme.colorScheme.background.copy(alpha=.52f)))))}}
   // Drawer di belakang bg panel simulasi, konten geser utuh (lebar 168, radius 28); mini stay
   val screenW=androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
   val drawerW=minOf(168.dp,screenW*0.64f)
@@ -4077,6 +4091,17 @@ fun storageRoots(sorted:List<Song>):List<String>{
    candidates.forEach{name->
     RadioRow(name,name in blocked){saveBlocked(if(name in blocked)blocked-name else blocked+name)}}}}
 }
+// Warna dasar ambient dari aksen sampul: hue sama, saturasi dan terang
+// diturunkan supaya cocok jadi latar gelap (padanan darkMuted Yuma/Salt).
+// Dipakai background pemutar supaya dasar layar tetap senada dengan sampul,
+// bukan hitam rata #141517.
+private fun darkMuted(c:Color):Color{
+ val hsv=FloatArray(3)
+ android.graphics.Color.colorToHSV(c.toArgb(),hsv)
+ hsv[1]=(hsv[1]*.55f).coerceIn(0f,1f)
+ hsv[2]=(hsv[2]*.30f).coerceIn(0f,1f)
+ return Color(android.graphics.Color.HSVToColor(hsv))}
+
 // ---------- Mini player kapsul + layar putar ----------
 @Composable fun MiniPlayer(s:Song,playing:Boolean,pos:State<Long>,dur:State<Long>,accent:Color,settings:Settings,
  actions:Actions,onOpen:()->Unit){
@@ -4485,17 +4510,16 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   // (sebelumnya daftar lagu tembus jadi ghost dobel di belakang player).
   .fillMaxSize().shadow(24.dp,ShapePlayer)
   .clip(ShapePlayer)
-  // Basis opak selalu: wallpaper Sampul cuma cover blur + overlay hitam
-  // 52%, tanpa basis ini daftar di belakang tembus ke player.
-  .background(Color(0xFF141517))
+  // Dasar selalu opak supaya daftar di belakang tidak tembus ke player.
+  // Untuk Sampul dasarnya diambil dari aksen sampul yang digelapkan
+  // (darkMuted), bukan #141517 rata, supaya warna cover tetap terasa.
+  .background(if(wallpaper=="Sampul")
+   Brush.verticalGradient(listOf(darkMuted(accent),Color(0xFF0A0B0D)))
+   else Color(0xFF141517))
   .background(if(wallpaper=="Polos")lerp(Color(0xFF141517),accent,0.12f) else Color.Transparent)
-  // Sampul: dasar gelap dari warna cover, lebih terang dari Polos.
-  .background(if(wallpaper=="Sampul")Brush.verticalGradient(listOf(
-   lerp(accent,Color.Black,.42f),Color(0xFF141517)))
-   else Brush.verticalGradient(listOf(Color.Transparent,Color.Transparent)))
-  // Dinamis: dasar tetap gelap, glow aksen cuma sedikit di belakang sampul.
+  // Glow aksen di belakang sampul: kecil untuk Polos, paling terasa di Sampul.
   .background(Brush.radialGradient(listOf(accent.copy(alpha=when(wallpaper){
-   "Polos"->.06f;"Dinamis"->.14f;else->.10f}),Color.Transparent),radius=900f))
+   "Polos"->.06f;"Dinamis"->.16f;else->.18f}),Color.Transparent),radius=900f))
   ){
   when(wallpaper){
    // Dinamis = Flowing Light gelap mengalir mengikuti warna cover.
@@ -4503,14 +4527,27 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
    // Sampul = background dari cover album (blur, lebih terang),
    // sampul albumnya sendiri tetap kotak rounded tidak berputar.
    "Sampul"->{
+    // Ambient ala Salt: cover diperkecil dulu (256) baru diblur 24dp, jadi
+    // warnanya tetap pekat dan tidak "banding" seperti bitmap 1024 + blur 34.
+    // Drift 34 detik bikin latar terasa hidup tanpa menarik perhatian.
+    val drift by rememberInfiniteTransition(label="ambientDrift").animateFloat(
+     initialValue=0f,targetValue=1f,
+     animationSpec=infiniteRepeatable(tween(34000,easing=LinearEasing),RepeatMode.Reverse),
+     label="ambientDriftValue")
     Crossfade(targetState=s,animationSpec=tween(600),label="ambientBg"){song->
-     // Bitmap 1024 + blur 34dp: cover tidak lagi pecah/pixelated.
-     // Overlay gelap tipis cuma buat kontras teks dan tombol.
-     Cover(song,Modifier.fillMaxSize().graphicsLayer{scaleX=1.6f;scaleY=1.6f}
-      .blur(34.dp),0.dp,true,1024)}
+     Cover(song,Modifier.fillMaxSize().graphicsLayer{
+      val k=1.14f+drift*.04f
+      scaleX=k;scaleY=k
+      translationX=(drift-.5f)*26f
+      translationY=(drift-.5f)*-20f}.blur(24.dp),0.dp,true,256)}
+    // Vignette radial: tengah bersih, tepi gelap. Menggantikan overlay hitam
+    // rata .30/.24/.46 yang bikin cover jadi abu kecoklatan.
+    Box(Modifier.fillMaxSize().background(Brush.radialGradient(
+     0f to Color.Transparent,0.55f to Color.Transparent,
+     1f to Color.Black.copy(alpha=.45f))))
+    // Scrim tipis di bawah saja, buat kontras tombol dan progres.
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-     listOf(Color.Black.copy(alpha=.30f),Color.Black.copy(alpha=.24f),
-      Color.Black.copy(alpha=.46f)))))}
+     listOf(Color.Transparent,Color.Transparent,Color.Black.copy(alpha=.34f)))))}
    // Polos = background gelap rata, tanpa glow dan tanpa piringan.
    else->{}
   }
