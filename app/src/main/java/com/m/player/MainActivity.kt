@@ -1367,13 +1367,18 @@ fun appTypography():Typography{val d=Typography()
  labelSmall=st(d.labelSmall,11f,15f,0.5f))}
 // Skala huruf: 6 langkah untuk semua teks di layar. Sebelumnya ada 14 nilai
 // berbeda (11,5 sampai 23) yang bikin hierarki kabur dan tiap layar punya
-// ukuran sendiri. Nilai di bawah dipilih dari ukuran yang paling sering dipakai.
-val TsDisplay=23f   // angka besar, judul statistik
-val TsTitle=19f     // judul kartu
-val TsBody=16f      // teks utama baris
-val TsRow=14.5f     // nama daftar, menu, tombol
-val TsLabel=13f     // label sekunder
-val TsCaption=12f   // caption kecil
+// ukuran sendiri.
+// Nilai di bawah sudah dikoreksi untuk metrik Neue Einstellung: cap height-nya
+// 0,700 em dan x-height 0,467 em, sedangkan Plus Jakarta Sans 0,745 dan 0,536.
+// Di ukuran nominal yang sama huruf baru tampak sekitar 6% lebih kecil (huruf
+// kecil sampai 13% lebih pendek), jadi tiap langkah dinaikkan 1sp supaya
+// ukuran optisnya sama dengan yang lama.
+val TsDisplay=24f   // angka besar, judul statistik
+val TsTitle=20f     // judul kartu
+val TsBody=17f      // teks utama baris
+val TsRow=15.5f     // nama daftar, menu, tombol
+val TsLabel=14f     // label sekunder
+val TsCaption=13f   // caption kecil
 // Durasi animasi: 4 langkah. Sebelumnya 120/150/180/280/380/480/600/680
 // bercampur tanpa pola.
 val DurPress=60     // umpan balik tekan
