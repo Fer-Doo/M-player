@@ -4587,10 +4587,17 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
      fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis,
      textAlign=androidx.compose.ui.text.style.TextAlign.Center,
      modifier=Modifier.fillMaxWidth().clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null){sa.goArtist(s)})}}
-  Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal=24.dp)
+  Box(Modifier.weight(1f).fillMaxWidth()
    .clipToBounds()
    .offset{IntOffset(pageDrag.roundToInt(),0)},
    contentAlignment=Alignment.Center){
+   // Halaman lirik digambar selebar panel: scrim-nya jadi menyentuh tepi
+   // kiri dan kanan, tidak ada pita 24dp yang lebih terang di sisinya.
+   // Halaman lain tetap memakai padding 24dp, dan teks lirik tetap 24dp
+   // dari tepi lewat contentPadding LazyColumn.
+   Box(Modifier.fillMaxSize().then(
+    if(page==2&&settings.lyricsOn)Modifier else Modifier.padding(horizontal=24.dp)),
+    contentAlignment=Alignment.Center){
    when(page){
     0->Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
      verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -4661,6 +4668,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
      }
      }
      }
+   }
    }
   }
   Row(Modifier.padding(top=2.dp),horizontalArrangement=Arrangement.spacedBy(7.dp),
@@ -5062,11 +5070,11 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
   // (Sampul/Dinamis/Polos), jadi kaca pekat di sini cuma jadi kotak terang
   // di layar gelap: di tema terang malah lavender dan teks putihnya hilang.
   // Salt juga begini, lirik langsung di atas ambient dengan scrim tipis.
-  list==null->Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
+  list==null->Box(Modifier.fillMaxSize()
    .lyricScrim()
    .padding(horizontal=24.dp,vertical=24.dp),contentAlignment=Alignment.Center){
    YumaShimmerLines(Modifier.fillMaxWidth(),5)}
-  list.isEmpty()->Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
+  list.isEmpty()->Box(Modifier.fillMaxSize()
    .lyricScrim().padding(horizontal=24.dp),
    contentAlignment=Alignment.Center){
    Text("Lirik tidak tersedia",
@@ -5114,7 +5122,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
     // LyricsTextWrapping tetap: teks membungkus di padding 24, baris
     // sekunder alpha bertahap. Panelnya sekarang transparan (tanpa kaca),
     // cuma scrim tipis, jadi lirik duduk langsung di ambient pemutar.
-    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))){
+    Box(Modifier.fillMaxSize()){
     // Scrim gradient tanpa tepi: penjaga kontras kalau cover sangat terang,
     // bukan kartu. Fade atas-bawah tetap dari DstIn di LazyColumn.
     Box(Modifier.fillMaxSize().lyricScrim())
@@ -5125,7 +5133,9 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
        0f to Color.Transparent,0.16f to Color.Black,
        0.84f to Color.Black,1f to Color.Transparent),
        blendMode=BlendMode.DstIn)},
-     contentPadding=PaddingValues(vertical=if(center)lyricViewportHeight/2 else 16.dp)){
+     contentPadding=PaddingValues(start=24.dp,end=24.dp,
+      top=if(center)lyricViewportHeight/2 else 16.dp,
+      bottom=if(center)lyricViewportHeight/2 else 16.dp)){
      itemsIndexed(list,key={i,line->"$i-${line.time}"}){i,line->
       val dist=if(curIdx<0)0 else abs(i-curIdx)
       val active=i==curIdx
