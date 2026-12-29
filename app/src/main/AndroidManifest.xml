@@ -12,6 +12,7 @@
 <uses-permission android:name="android.permission.WAKE_LOCK"/>
 <uses-permission android:name="android.permission.VIBRATE"/>
 <application android:label="Mplayer" android:enableOnBackInvokedCallback="true" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@style/Theme.MPlayer" android:allowBackup="true" android:dataExtractionRules="@xml/data_extraction_rules" android:fullBackupContent="@xml/backup_rules" android:largeHeap="true">
+<meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
 <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden|uiMode|screenLayout|fontScale">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 <!-- Pemutar musik: file lagu dari file manager atau unduhan bisa
@@ -55,7 +56,16 @@
 <data android:mimeType="audio/aac"/>
 </intent-filter>
 </activity>
+<!-- Sesi pemutaran: MediaLibraryService (turunan MediaSessionService) supaya
+     satu sesi dipakai notifikasi, tombol media, dan Android Auto. -->
 <service android:name=".PlaybackService" android:exported="true" android:foregroundServiceType="mediaPlayback">
 <intent-filter><action android:name="androidx.media3.session.MediaSessionService"/></intent-filter>
+<intent-filter><action android:name="androidx.media3.session.MediaLibraryService"/></intent-filter>
+<intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter>
 </service>
+<!-- Widget pemutar (Glance). Tanpa pembaruan berkala; digambar ulang dari layanan. -->
+<receiver android:name=".widget.PlayerWidgetReceiver" android:exported="true" android:label="Pemutar Mplayer">
+<intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+<meta-data android:name="android.appwidget.provider" android:resource="@xml/player_widget_info"/>
+</receiver>
 </application></manifest>

@@ -25,6 +25,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import com.m.player.data.AppData
+import com.m.player.auto.AutoLibrary
+import com.m.player.data.AutoEqOnline
+import com.m.player.widget.NowPlayingWidget
 import com.m.player.data.LibraryStore
 import com.m.player.data.LyricsMulti
 import sh.calvin.reorderable.ReorderableItem
@@ -121,7 +124,9 @@ import android.view.View
 import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import androidx.media3.session.LibraryResult
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaNotification
@@ -805,8 +810,12 @@ object PlayerHolder{
     .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_LOCAL).build()
   }.also{instance=it}}
 }
-class PlaybackService:MediaSessionService(){
- private var session:MediaSession?=null
+class PlaybackService:MediaLibraryService(){
+ // Tahap 4: MediaLibraryService (turunan MediaSessionService) supaya satu
+ // sesi dipakai bersama oleh notifikasi, tombol media, dan Android Auto.
+ // Sesi yang sama tetap dibangun di atas PlayerHolder, jadi jalur putar
+ // tidak berubah.
+ private var session:MediaLibrarySession?=null
  private val handler=android.os.Handler(android.os.Looper.getMainLooper())
  private var lastNotifKey=""
  private var promoted=false
@@ -831,13 +840,38 @@ class PlaybackService:MediaSessionService(){
   if(songsById?.containsKey(id)!=true){
    if(!songsLoading){songsLoading=true
     scope.launch{val loaded=withContext(Dispatchers.IO){loadSongs(this@PlaybackService).associateBy{it.id}}
-     songsById=loaded;songsLoading=false;lastNotifKey="";refreshNotification();scheduleLoop()}}
+     songsById=loaded;songsLoading=false;lastNotifKey="";refreshNotification();scheduleLoop();pushWidget()}}
    return null}
   return songsById?.get(id)}
  // Notifikasi UI BAWAAN Media3/Android (DefaultMediaNotificationProvider
  // di onCreate): panel media sistem, sampul, seekbar, kontrol, warna dari
  // sampul. Tidak ada builder custom yang menimpa id 1001 lagi.
  private fun refreshNotification(){ /* provider bawaan sinkron sendiri */ }
+ // Widget pemutar: hanya ditulis/digambar ulang saat keadaan berubah.
+ // Sampul 256 px dibuat sekali per lagu, jadi widget tidak pernah membuka
+ // berkas audio dan tidak ada polling.
+ private var widgetKey=""
+ private var widgetCoverSong=-1L
+ private fun pushWidget(){
+  try{
+   val player=PlayerHolder.get(this)
+   val song=songOf(player)
+   val key="${song?.id}|${player.isPlaying}"
+   if(key==widgetKey)return
+   widgetKey=key
+   if(song==null){NowPlayingWidget.clear(this);scope.launch{NowPlayingWidget.refresh(this@PlaybackService)}
+    return}
+   NowPlayingWidget.write(this,song.title,song.artist,player.isPlaying)
+   if(widgetCoverSong!=song.id){
+    widgetCoverSong=song.id
+    scope.launch{
+     val bmp=withContext(Dispatchers.IO){runCatching{Covers.bitmap(this@PlaybackService,song,256)}.getOrNull()}
+     if(bmp!=null)withContext(Dispatchers.IO){runCatching{
+      java.io.FileOutputStream(java.io.File(cacheDir,NowPlayingWidget.COVER_FILE)).use{bmp.compress(
+       android.graphics.Bitmap.CompressFormat.JPEG,85,it)}}}
+     NowPlayingWidget.refresh(this@PlaybackService)}}
+   else scope.launch{NowPlayingWidget.refresh(this@PlaybackService)}
+  }catch(e:Exception){}}
  private val lyricCmd=SessionCommand("com.m.player.LYRICS",Bundle.EMPTY)
  private val closeCmd=SessionCommand("com.m.player.CLOSE",Bundle.EMPTY)
  private var lastBtnKey=""
@@ -854,7 +888,37 @@ class PlaybackService:MediaSessionService(){
   val prefs=getSharedPreferences("mplayer",0)
   val key="${prefs.getBoolean("notifLyricBtn",true)}|${prefs.getBoolean("notifCloseBtn",true)}"
   if(key!=lastBtnKey){lastBtnKey=key;try{session?.setMediaButtonPreferences(mediaButtons())}catch(e:Exception){}}}
- private inner class NotifCallback:MediaSession.Callback{
+ private inner class NotifCallback:MediaLibrarySession.Callback{
+  // ---------- Android Auto: browse album/artis/daftar putar dari Room ----------
+  override fun onGetLibraryRoot(session:MediaLibrarySession,
+   browser:MediaSession.ControllerInfo,params:MediaLibraryService.LibraryParams?)=
+   Futures.immediateFuture(LibraryResult.ofItem(AutoLibrary.root(),params))
+  override fun onGetItem(session:MediaLibrarySession,
+   browser:MediaSession.ControllerInfo,mediaId:String):ListenableFuture<LibraryResult<MediaItem>>{
+   val item=AutoLibrary.item(this@PlaybackService,mediaId)
+    ?:return Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE))
+   return Futures.immediateFuture(LibraryResult.ofItem(item,null))}
+  override fun onGetChildren(session:MediaLibrarySession,
+   browser:MediaSession.ControllerInfo,parentId:String,page:Int,pageSize:Int,
+   params:MediaLibraryService.LibraryParams?):
+   ListenableFuture<LibraryResult<com.google.common.collect.ImmutableList<MediaItem>>> =
+   Futures.immediateFuture(LibraryResult.ofItemList(
+    AutoLibrary.children(this@PlaybackService,parentId),params))
+  // Auto bisa menekan "putar" pada album/artis/daftar putar: isinya dijabarkan
+  // jadi lagu nyata dengan media item yang sama seperti di aplikasi.
+  override fun onSetMediaItems(session:MediaSession,controller:MediaSession.ControllerInfo,
+   mediaItems:MutableList<MediaItem>,startIndex:Int,startPositionMs:Long):
+   ListenableFuture<MediaSession.MediaItemsWithStartPosition>{
+   val resolved=AutoLibrary.resolve(this@PlaybackService,mediaItems)
+   if(resolved.isEmpty())return Futures.immediateFuture(
+    MediaSession.MediaItemsWithStartPosition(mediaItems,startIndex,startPositionMs))
+   return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(
+    resolved,startIndex.coerceIn(0,resolved.size-1),startPositionMs))}
+  override fun onAddMediaItems(session:MediaSession,controller:MediaSession.ControllerInfo,
+   mediaItems:MutableList<MediaItem>):ListenableFuture<MutableList<MediaItem>>{
+   val resolved=AutoLibrary.resolve(this@PlaybackService,mediaItems)
+   return Futures.immediateFuture((if(resolved.isEmpty())mediaItems else resolved).toMutableList())}
+
   override fun onConnect(session:MediaSession,controller:MediaSession.ControllerInfo)=
    MediaSession.ConnectionResult.AcceptedResultBuilder(session)
     .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
@@ -970,18 +1034,18 @@ class PlaybackService:MediaSessionService(){
    Intent(this,MainActivity::class.java).putExtra("openPlayer",true)
     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
    android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
-  session=MediaSession.Builder(this,PlayerHolder.get(this)).setSessionActivity(pi)
-   .setCallback(NotifCallback()).setMediaButtonPreferences(mediaButtons()).build()
+  session=MediaLibrarySession.Builder(this,PlayerHolder.get(this),NotifCallback())
+   .setSessionActivity(pi).setMediaButtonPreferences(mediaButtons()).build()
   addSession(session!!)}
   PlayerHolder.get(this).addListener(object:Player.Listener{
    override fun onIsPlayingChanged(v:Boolean){
     // Ikon play/pause notifikasi wajib ikut berubah saat jeda/putar dari
     // mana pun; dulu hanya promosi saat play sehingga ikon bisa basi.
-    lastNotifKey="";refreshNotification();scheduleLoop()}
+    lastNotifKey="";refreshNotification();scheduleLoop();pushWidget()}
    override fun onPositionDiscontinuity(oldPosition:Player.PositionInfo,
     newPosition:Player.PositionInfo,reason:Int){scheduleLoop()}
    override fun onMediaItemTransition(item:MediaItem?,reason:Int){
-    lastNotifKey="";refreshNotification();scheduleLoop()
+    lastNotifKey="";refreshNotification();scheduleLoop();pushWidget()
     // Cover notif: artworkUri albumart sering kosong/gagal di Android baru,
     // tanam artworkData lagu aktif saja supaya panel media besar ada covernya.
     val player=PlayerHolder.get(this@PlaybackService)
@@ -1007,7 +1071,7 @@ class PlaybackService:MediaSessionService(){
    "com.m.player.NEXT"->player.seekToNext()
    "com.m.player.PREV"->player.seekToPrevious()}
   return super.onStartCommand(intent,flags,startId)}
- override fun onGetSession(controllerInfo:MediaSession.ControllerInfo)=session
+ override fun onGetSession(controllerInfo:MediaSession.ControllerInfo):MediaLibrarySession?=session
  override fun onDestroy(){handler.removeCallbacks(loop);loopScheduled=false
   getSharedPreferences("mplayer",0).unregisterOnSharedPreferenceChangeListener(prefListener)
   removeOverlay(false);removeOverlay(true)
@@ -1349,7 +1413,8 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
  // Engine Garam: transport asli di Rust/AAudio, ExoPlayer jadi cermin
  // bisu (volume 0, repeat-one) buat MediaSession/notifikasi/lirik.
  // Gagal open = failover ExoPlayer normal, pola Garam Player asli.
- fun garamToast(msg:String){try{android.widget.Toast.makeText(ctx,msg,android.widget.Toast.LENGTH_SHORT).show()}catch(e:Exception){}}
+ // Tahap 4: fallback Garam tidak lagi memberi notifikasi/toast. Pindah ke
+ // jalur ExoPlayer cukup dicatat di log; status di layar Engine tetap ada.
  fun playList(list:List<Song>,i:Int){
   if(list.isEmpty())return
   fadeInStart=0
@@ -1362,11 +1427,9 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
    try{player.volume=0f}catch(e:Exception){}
    playing=true
   }else{
-   if(s.garamEngine){Log.w("MplayerGaram","failover ExoPlayer: ${Garam.lastError}")
-    // Format yang tidak didukung engine bukan kegagalan: lagu tetap jalan
-    // lewat jalur biasa, jadi pesannya netral.
-    garamToast(if(Garam.unsupportedFormat)"Garam: tidak mendukung format ini, memakai jalur biasa"
-     else "Engine Garam gagal, pakai ExoPlayer")}
+   // Codec/format yang tidak didukung engine: langsung jalur biasa, tanpa
+   // toast atau notifikasi apa pun.
+   if(s.garamEngine)Log.w("MplayerGaram","failover ExoPlayer: ${Garam.lastError}")
    Garam.stop()
    player.repeatMode=s.repeat;player.shuffleModeEnabled=s.shuffle
    try{player.volume=1f}catch(e:Exception){}
@@ -1511,7 +1574,7 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
    if(Garam.active){
     val p=Garam.positionMs();val was=Garam.playing
     Log.w("MplayerGaram","error tengah lagu, failover ExoPlayer di $p: $msg")
-    Garam.stop();garamToast("Engine Garam error, pakai ExoPlayer")
+    Garam.stop()
     player.repeatMode=settingsRef.value.repeat
     player.shuffleModeEnabled=settingsRef.value.shuffle
     try{player.volume=1f}catch(e:Exception){}
@@ -1527,8 +1590,7 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
      rgDbForSong(ctx,song,settingsRef.value),p)){
     player.repeatMode=Player.REPEAT_MODE_ONE;player.shuffleModeEnabled=false
     try{player.volume=0f}catch(e:Exception){};playing=true
-   }else garamToast(if(Garam.unsupportedFormat)"Garam: tidak mendukung format ini, memakai jalur biasa"
-     else "Engine Garam gagal, pakai ExoPlayer")}
+   }else Log.w("MplayerGaram","toggle Garam gagal, tetap di ExoPlayer: ${Garam.lastError}")}
   else if(!settings.garamEngine&&Garam.active){
    val p=Garam.positionMs();val was=Garam.playing;Garam.stop()
    player.repeatMode=settingsRef.value.repeat
@@ -5523,6 +5585,15 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
  var openReverb by remember{mutableStateOf(false)}
  var openRack by remember{mutableStateOf(false)}
  var devQuery by remember{mutableStateOf("")}
+ // AutoEq online: indeks + preset diambil dari repo AutoEq saat dicari,
+ // tidak ada database yang dibundel di APK.
+ var openOnline by remember{mutableStateOf(false)}
+ var onlineQuery by remember{mutableStateOf("")}
+ var onlineResults by remember{mutableStateOf<List<AutoEqOnline.Entry>>(emptyList())}
+ var onlineBusy by remember{mutableStateOf(false)}
+ var onlineStatus by remember{mutableStateOf("")}
+ var onlineRig by remember{mutableStateOf("")}
+ val onlineScope=rememberCoroutineScope()
  val stages=listOf(settings.replayGain,settings.eqOn||settings.autoEqOn,settings.convName.isNotBlank(),
   settings.reverbPreset>=0,settings.limiter)
  var openRg by remember{mutableStateOf(false)}
@@ -5740,7 +5811,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
       colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
      Text("${signedDb(gain)} dB",Modifier.width(62.dp),style=MaterialTheme.typography.labelMedium)}}}
   FoldCard("Preset perangkat (AutoEQ)",
-   if(settings.autoEqOn&&settings.presetName in devicePresetNames)settings.presetName else "AutoEQ mati",
+   if(settings.autoEqOn)settings.presetName else "AutoEQ mati",
    openDevice,dspOn,{openDevice=!openDevice}){
    SimTextField(devQuery,{devQuery=it},Modifier.fillMaxWidth(),
     label={Text("Cari perangkat…")},singleLine=true,enabled=dspOn)
@@ -5751,6 +5822,49 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
      RadioRow(name,settings.autoEqOn&&settings.presetName==name,"$type · AutoEQ · preamp ${signedDb(preamp)} dB"){
       if(dspOn)onSettings(settings.copy(presetName=name,preamp=preamp,
        eqGains=resample(anchors,settings.eqBands),eqOn=false,autoEqOn=true))}}}
+  FoldCard("AutoEq online (jaakkopasanen)",
+   when{onlineBusy->"mencari…";settings.autoEqOn&&onlineRig.isNotBlank()->settings.presetName
+    else->"database AutoEq"},openOnline,dspOn,{openOnline=!openOnline}){
+   SimTextField(onlineQuery,{onlineQuery=it},Modifier.fillMaxWidth(),
+    label={Text("Cari headphone…")},singleLine=true,enabled=dspOn&&!onlineBusy)
+   Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically){
+    Button(onClick={haptics.click();onlineBusy=true;onlineStatus="Mengambil indeks AutoEq…"
+      val q=onlineQuery
+      onlineScope.launch{
+       val res=withContext(Dispatchers.IO){runCatching{AutoEqOnline.search(ctx,q)}.getOrNull()}
+       onlineBusy=false
+       onlineResults=res?:emptyList()
+       onlineStatus=when{res==null->"Tidak bisa menghubungi AutoEq. Coba lagi."
+        res.isEmpty()->"Tidak ada model yang cocok."
+        else->"${res.size} model ditemukan."}}},
+     enabled=dspOn&&!onlineBusy&&onlineQuery.trim().length>=2,shape=ShapePill,
+     modifier=Modifier.height(44.dp)){Text("Cari di AutoEq")}
+    Spacer(Modifier.weight(1f))
+    if(onlineBusy)CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=accent)}
+   if(onlineStatus.isNotBlank())Text(onlineStatus,Modifier.padding(top=8.dp),
+    style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   onlineResults.forEach{e->
+    RadioRow(e.name,settings.autoEqOn&&settings.presetName==e.name,
+     "${e.rig} · ${e.rigDetail} · AutoEq"){
+     if(!dspOn)return@RadioRow
+     haptics.click();onlineBusy=true;onlineStatus="Mengunduh ${e.name}…"
+     onlineScope.launch{
+      val preset=withContext(Dispatchers.IO){runCatching{AutoEqOnline.preset(e)}.getOrNull()}
+      onlineBusy=false
+      if(preset==null){onlineStatus="Preset ${e.name} tidak bisa diunduh.";return@launch}
+      onSettings(settings.copy(presetName=preset.name,preamp=preset.preampDb,
+       eqGains=AutoEqOnline.gains(preset,settings.eqBands),eqOn=false,autoEqOn=true))
+      onlineRig="${preset.rig} ${preset.rigDetail}"
+      onlineStatus="Aktif: ${preset.name} · ${preset.filters.size} filter · " +
+       "preamp ${signedDb(preset.preampDb)} dB · pengukuran ${preset.rig} ${preset.rigDetail}"}}}
+   if(onlineResults.isEmpty()&&!onlineBusy)
+    Text("Model diambil dari database AutoEq saat dicari, tidak disimpan di aplikasi.",
+     Modifier.padding(top=8.dp),style=MaterialTheme.typography.labelMedium,
+     color=MaterialTheme.colorScheme.onSurfaceVariant)
+   Text("Sumber preset: AutoEq oleh jaakkopasanen (MIT). Atribusi pengukuran " +
+    "mengikuti folder hasil AutoEq; kurva diterapkan ke EQ parametrik yang sudah ada.",
+    Modifier.padding(top=10.dp),style=MaterialTheme.typography.labelSmall,
+    color=MaterialTheme.colorScheme.onSurfaceVariant)}
   FoldCard("Rak pemrosesan","${stages.count{it}} dari 5 aktif",openRack,dspOn,{openRack=!openRack}){
    Text("Berurutan dari atas.",style=MaterialTheme.typography.labelMedium,
     color=MaterialTheme.colorScheme.onSurfaceVariant)

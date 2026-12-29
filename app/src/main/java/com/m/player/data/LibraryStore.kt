@@ -185,6 +185,9 @@ object LibraryStore {
         }
     }
 
+    // ---------- lagu (dibaca pohon pustaka Android Auto) ----------
+    fun songs(): List<Song> = read { dao -> dao.songs().map { it.toSong() } }
+
     // ---------- lirik (cache provider) ----------
     fun lyrics(songId: Long): LyricsRow? = read { dao -> dao.lyrics(songId) }
 
