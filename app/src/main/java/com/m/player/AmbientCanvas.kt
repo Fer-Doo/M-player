@@ -24,11 +24,13 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 // ---------- YumaAmbientCanvas: Aurora & DotGrid ----------
-// Dua background ambient tambahan untuk pemutar. Aturannya sama dengan
-// ambient lain di app ini: dasar gelap, warna ikut aksen cover/dynamic
-// color, gerak pelan (satu putaran puluhan detik), tanpa partikel ramai
-// atau kilau terang. Animasi berhenti saat lagu dijeda, seperti Flowing
-// Light, jadi tidak ada kerja gambar saat diam.
+// Dua background ambient untuk latar utama aplikasi (layar daftar dan
+// pengaturan), dipilih di Pengaturan > Tampilan > Background utama.
+// Aturannya sama dengan ambient lain di app ini: dasar gelap, warna ikut
+// aksen cover/dynamic color, gerak pelan (satu putaran puluhan detik),
+// tanpa partikel ramai atau kilau terang. Pemanggil boleh menghentikan
+// animasi dengan playing=false; untuk latar layar nilainya selalu true
+// supaya latar tetap hidup walau lagu dijeda.
 
 private val AmbientBase = Color(0xFF121316)
 
