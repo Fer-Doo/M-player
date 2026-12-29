@@ -1,9 +1,15 @@
-plugins{id("com.android.application");id("org.jetbrains.kotlin.android");id("org.jetbrains.kotlin.plugin.compose");id("com.google.devtools.ksp")}
+plugins{id("com.android.application");id("org.jetbrains.kotlin.android");id("org.jetbrains.kotlin.plugin.compose");id("com.google.devtools.ksp");id("org.jetbrains.kotlin.plugin.serialization")}
 android{namespace="com.m.player";compileSdk=35
-defaultConfig{applicationId="com.m.player";minSdk=26;targetSdk=34;versionCode=231;versionName="11.53"}
+defaultConfig{applicationId="com.m.player";minSdk=26;targetSdk=34;versionCode=232;versionName="11.54"}
 buildTypes{release{isMinifyEnabled=true;isShrinkResources=true;proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"),"proguard-rules.pro")}}
 compileOptions{sourceCompatibility=JavaVersion.VERSION_17;targetCompatibility=JavaVersion.VERSION_17}
-kotlinOptions{jvmTarget="17"};buildFeatures{compose=true}}
+kotlinOptions{jvmTarget="17"
+ // io.github.kyant0:taglib dibangun dengan Kotlin 2.2 sedangkan proyek ini
+ // dipin di Kotlin 2.0.21. API-nya cuma object + data class + external fun,
+ // jadi metadata yang lebih baru aman dibaca; pemeriksaan versi dilewati.
+ freeCompilerArgs+="-Xskip-metadata-version-check"}
+buildFeatures{compose=true}
+sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("rustJni"))}
 ksp{arg("room.schemaLocation","$projectDir/schemas")}
 dependencies{
 implementation("androidx.core:core-ktx:1.13.1")
@@ -32,4 +38,70 @@ implementation("sh.calvin.reorderable:reorderable:2.5.1")
 // 1.7 (BOM 2024.12.01) dan compileSdk 35. MediaLibraryService untuk
 // Android Auto sudah ada di media3-session 1.5.1, tanpa dependensi baru.
 implementation("androidx.glance:glance-appwidget:1.1.1")
+// Tahap 5: backup JSON. kotlinx-serialization-json 1.7.3 adalah rilis yang
+// dibangun untuk Kotlin 2.0.x (plugin serialization 2.0.21 di root).
+implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+// Tahap 5: pelengkap jaudiotagger. TagLib (Kyant0, Apache-2.0) untuk
+// OGG/Opus/WAV/AIFF/APE/WavPack/DSF/MPC; 1.0.5 dipilih karena aar-metadata
+// 1.0.6 menuntut compileSdk 37 sedangkan proyek ini di compileSdk 35.
+implementation("io.github.kyant0:taglib:1.0.5")
 }
+
+// ---------- Tahap 5: pustaka tag Rust (lofty) ----------
+// native/tags dibangun jadi libmplayer_tags.so untuk arm64-v8a memakai
+// NDK + cargo yang sudah dipakai jalur DSP. Dijalankan Gradle sendiri
+// supaya tidak perlu mengubah alur CI; kalau NDK atau cargo tidak ada
+// (mis. mesin pengembang tanpa NDK), tugas ini dilewati dan APK tetap
+// dibangun — backend lofty jadi tidak tersedia, TagLib/jaudiotagger tetap.
+val rustTagsOutput = layout.buildDirectory.dir("rustJni")
+val buildTagsLibrary by tasks.registering {
+    group = "build"
+    description = "Bangun libmplayer_tags.so (lofty) untuk arm64-v8a"
+    outputs.dir(rustTagsOutput)
+    doLast {
+        val outDir = rustTagsOutput.get().dir("arm64-v8a").asFile
+        fun tool(vararg cmd: String): Boolean = try {
+            project.exec {
+                commandLine(*cmd)
+                isIgnoreExitValue = true
+            }
+            true
+        } catch (e: Exception) {
+            false
+        }
+        val sdk = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
+        val ndk = System.getenv("ANDROID_NDK_HOME")?.let { file(it) }
+            ?: sdk?.let { file(it).resolve("ndk") }?.takeIf { it.isDirectory }
+                ?.listFiles()?.sortedBy { it.name }?.lastOrNull()
+        if (!tool("cargo", "--version") || ndk == null) {
+            logger.lifecycle("native/tags: cargo atau NDK tidak ada, pustaka lofty dilewati")
+            return@doLast
+        }
+        val clang = ndk.resolve(
+            "toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+        )
+        val manifest = rootProject.file("native/tags/Cargo.toml")
+        try {
+            project.exec {
+                commandLine(
+                    "cargo", "build", "--release", "--target", "aarch64-linux-android",
+                    "--manifest-path", manifest.absolutePath
+                )
+                environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", clang.absolutePath)
+                environment("CC_aarch64_linux_android", clang.absolutePath)
+            }
+        } catch (e: Exception) {
+            logger.lifecycle("native/tags: build Rust gagal, pustaka lofty dilewati: ${e.message}")
+            return@doLast
+        }
+        val so = rootProject.file(
+            "native/tags/target/aarch64-linux-android/release/libmplayer_tags.so"
+        )
+        if (so.isFile) {
+            outDir.mkdirs()
+            so.copyTo(outDir.resolve("libmplayer_tags.so"), overwrite = true)
+            logger.lifecycle("native/tags: libmplayer_tags.so disalin ke ${outDir.path}")
+        }
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(buildTagsLibrary) }

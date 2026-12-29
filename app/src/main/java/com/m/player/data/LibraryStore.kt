@@ -126,6 +126,16 @@ object LibraryStore {
         dao.playCounts().associate { it.songId to it.plays }
     }
 
+    /** Dipakai pemulihan backup: tulis jumlah putar langsung, bukan +1. */
+    fun setPlayCounts(map: Map<Long, Int>) {
+        if (map.isEmpty()) return
+        runBlocking {
+            runCatching {
+                AppData.db().library().putPlayCounts(map.map { PlayCountRow(it.key, it.value) })
+            }
+        }
+    }
+
     fun bumpPlay(songId: Long) {
         AppData.scope.launchWrite { AppData.db().library().bumpPlay(songId) }
     }
