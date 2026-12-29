@@ -1342,18 +1342,20 @@ data class SongActions(
  val hide:(Song)->Unit,val delete:(Song)->Unit,val goAlbum:(Song)->Unit,val goArtist:(Song)->Unit,
  val removeFromPlaylist:((Song)->Unit)?=null,val bulkDelete:(List<Song>)->Unit={})
 
-val JakartaFamily=FontFamily(
- Font(R.font.plus_jakarta_regular,FontWeight.Normal),
- Font(R.font.plus_jakarta_medium,FontWeight.Medium),
- Font(R.font.plus_jakarta_semibold,FontWeight.SemiBold),
- Font(R.font.plus_jakarta_bold,FontWeight.Bold),
- Font(R.font.plus_jakarta_extrabold,FontWeight.ExtraBold))
+// Font aplikasi: Neue Einstellung (geometric sans, file di res/font).
+// Sebelumnya Plus Jakarta Sans. Bundel 5 bobot saja karena skala di bawah
+// cuma memakai Normal, Medium, SemiBold, Bold, ExtraBold.
+val AppFontFamily=FontFamily(
+ Font(R.font.neue_einstellung_regular,FontWeight.Normal),
+ Font(R.font.neue_einstellung_medium,FontWeight.Medium),
+ Font(R.font.neue_einstellung_semibold,FontWeight.SemiBold),
+ Font(R.font.neue_einstellung_bold,FontWeight.Bold),
+ Font(R.font.neue_einstellung_extrabold,FontWeight.ExtraBold))
 // Skala tipografi 11.19: token Material3, ukuran = ukuran dominan lama (visual nyaris sama).
-fun jakartaTypography():Typography{val d=Typography()
- // Token Type Yuma (letterSpacing) di atas Plus Jakarta yang sudah ada;
- // Mplayer tidak punya pilihan font, jadi font Yuma tidak ditambah.
+fun appTypography():Typography{val d=Typography()
+ // Token Type Yuma (letterSpacing) di atas Neue Einstellung.
  fun st(t:androidx.compose.ui.text.TextStyle,size:Float,lh:Float,ls:Float=0f)=
- t.copy(fontFamily=JakartaFamily,fontSize=size.sp,lineHeight=lh.sp,letterSpacing=ls.sp)
+ t.copy(fontFamily=AppFontFamily,fontSize=size.sp,lineHeight=lh.sp,letterSpacing=ls.sp)
  return Typography(
  displayLarge=st(d.displayLarge,23f,28f),displayMedium=st(d.displayMedium,22f,27f),
  displaySmall=st(d.displaySmall,20f,25f),headlineLarge=st(d.headlineLarge,20f,25f),
@@ -1802,7 +1804,7 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
  // Manual: skema Material You dari seed dipertahankan utuh, tidak
  // ditimpa campuran cBg/cSurf. Glass-nya Haze di atas skema ini.
  val scheme=if(settings.accentSource=="manual")manualScheme else customScheme
- MaterialTheme(typography=remember{jakartaTypography()},colorScheme=scheme,
+ MaterialTheme(typography=remember{appTypography()},colorScheme=scheme,
   shapes=remember{Shapes(extraSmall=ShapeSmall,small=ShapeControl,medium=ShapeCard,large=ShapeLarge,extraLarge=ShapeSheet)}){
   val density=androidx.compose.ui.platform.LocalDensity.current
   val hapticsView=androidx.compose.ui.platform.LocalView.current
