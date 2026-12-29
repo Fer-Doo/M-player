@@ -1,0 +1,26 @@
+[package]
+name = "mplayer-tags"
+version = "0.1.0"
+edition = "2021"
+description = "Baca/tulis tag dan sampul lewat lofty untuk Mplayer: pelengkap jaudiotagger dan TagLib di format yang tidak mereka tangani"
+license = "Apache-2.0"
+
+[lib]
+name = "mplayer_tags"
+crate-type = ["cdylib", "rlib"]
+
+# lofty (Serial-ATA/lofty-rs, MIT/Apache-2.0) menangani APE, WavPack, AIFF,
+# WAV, Opus/Speex/FLAC, MP4, MP3, MPC, DSF, dan AAC ADTS tanpa kode C.
+# Kotlin memanggilnya hanya kalau jaudiotagger dan TagLib tidak bisa, dan
+# setiap penulisan tetap lewat jalur backup-temp-verify di sisi Kotlin.
+[dependencies]
+jni = "0.21"
+lofty = "0.26"
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+# Panic tetap unwind supaya batas JNI bisa catch_unwind (tidak abort proses).
+strip = true

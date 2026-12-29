@@ -25,6 +25,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import com.m.player.data.AppData
+import com.m.player.data.BackupCodec
+import com.m.player.data.BackupDoc
+import com.m.player.data.EqPresetDoc
+import com.m.player.data.PlayCountDoc
+import com.m.player.data.PlaylistDoc
+import com.m.player.data.QueueDoc
+import com.m.player.data.SongRef
+import com.m.player.data.TagEngine
+import com.m.player.data.TagOverrideDoc
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import com.m.player.auto.AutoLibrary
 import com.m.player.data.AutoEqOnline
 import com.m.player.widget.NowPlayingWidget
@@ -454,6 +465,7 @@ fun sortedSongs(list:List<Song>,sort:String):List<Song> = when(sort){
 }
 
 // ---------- Settings ----------
+@kotlinx.serialization.Serializable
 data class Settings(
  val themeMode:String="dark",val dynAccent:Boolean=true,val accentSource:String="cover",val accentName:String="Oranye",
  val accentSeed:Int=0xFFE08A5A.toInt(),val materialBlur:Boolean=true,
@@ -474,6 +486,18 @@ data class Settings(
  val dacControl:Boolean=true,val revSize:Float=40f,val revTime:Float=1.8f,
  val scanMedia:Boolean=true,val waveOn:Boolean=false,val rustDsp:Boolean=false,val garamEngine:Boolean=false,
  val autoEqOn:Boolean=false,val haptics:Boolean=true)
+// Nilai dari cadangan tidak dipercaya mentah: rentang yang sama dengan
+// settingsFromJson dipakai lagi supaya cadangan lama/rusak tidak
+// menghasilkan pengaturan mustahil.
+fun Settings.sanitized():Settings{
+ val b=eqBands.let{if(it in listOf(10,15,31))it else 10}
+ return copy(
+  eqBands=b,eqGains=resample(eqGains,b),
+  gridCols=gridCols.coerceIn(2,4),crossfadeSec=crossfadeSec.coerceIn(2f,12f),
+  fontScale=fontScale.coerceIn(0.7f,1.6f),repeat=repeat.takeIf{it in listOf(0,1,2)}?:0,
+  rgMode=if(rgMode=="album")"album" else "track",
+  accentSource=accentSource.takeIf{it=="cover"||it=="system"||it=="manual"}?:"cover")
+}
 // Pengaturan sekarang disimpan di DataStore (SettingsStore). Fungsi lama
 // di bawah tetap utuh sebagai pembaca migrasi sekali jalan untuk instal
 // yang belum punya DataStore.
@@ -3064,8 +3088,16 @@ fun searchLyricsInternet(title:String,artist:String):String?{
 fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:String,
  year:String,track:String?,lyrics:String?,cover:ByteArray?):String{
  val ext=extOf(song)
- if(ext !in setOf("mp3","flac","m4a"))
-  throw IllegalStateException("Format .$ext belum didukung, file tidak disentuh. Yang bisa MP3, FLAC, M4A.")
+ if(ext !in setOf("mp3","flac","m4a")){
+  // MP3/FLAC/M4A tetap di jaudiotagger di bawah. Format lain dilayani
+  // TagLib lalu lofty lewat TagEngine, dengan disiplin yang sama: salinan
+  // sementara, tulis, verifikasi baca-balik, backup, ganti atomik.
+  val used=TagEngine.writeFile(ctx,song,
+   TagEngine.Patch(title=title,artist=artist,album=album,year=year,track=track,
+    lyrics=lyrics?.let{normalizeEditedLyrics(it)}),cover)
+  return "Tersimpan ke file .$ext lewat ${used.label}. " +
+   "Backup sebelum edit ada di folder backup-metadata."
+ }
  val src=File(song.path)
  if(!src.isFile)throw IllegalStateException("File lagu tidak ditemukan di ${song.path}")
  // Salinan kerja di folder yang sama bila bisa, biar ganti file atomik (rename).
@@ -3169,7 +3201,10 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
  var saved by remember(song.id){mutableStateOf(false)}
  LaunchedEffect(song.id){
   val raw0=withContext(Dispatchers.IO){
-   embeddedLyrics(ctx,song)?:loadLyricDocCached(ctx,song).lines.joinToString("\n"){line->
+   // Format di luar MP3/FLAC/M4A dibaca TagLib/lofty (TagEngine); untuk
+   // tiga format itu TagEngine mengembalikan null dan jalur lama tetap.
+   embeddedLyrics(ctx,song)?:TagEngine.lyrics(song.path)
+    ?:loadLyricDocCached(ctx,song).lines.joinToString("\n"){line->
     if(line.time>=0)"[%02d:%05.2f]%s".format(line.time/60000,(line.time%60000)/1000.0,line.text)
     else line.text}}
   val rawLines=normalizeEditedLyrics(raw0).lines()
@@ -3181,9 +3216,11 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
   lyricsLoaded=true
   val existingTrack=withContext(Dispatchers.IO){runCatching{
    val f=File(song.path);val ext=extOf(song)
-   val t=if(ext=="m4a")org.jaudiotagger.audio.mp4.Mp4TagReader().read(f.toPath())
-    else org.jaudiotagger.audio.AudioFileIO.read(f).tag
-   t?.getFirst(org.jaudiotagger.tag.FieldKey.TRACK)?.trim()}.getOrNull()}
+   if(TagEngine.handlesExt(ext))TagEngine.read(song.path)?.track
+   else{
+    val t=if(ext=="m4a")org.jaudiotagger.audio.mp4.Mp4TagReader().read(f.toPath())
+     else org.jaudiotagger.audio.AudioFileIO.read(f).tag
+    t?.getFirst(org.jaudiotagger.tag.FieldKey.TRACK)?.trim()}}.getOrNull()}
   if(!trackTouched&&!existingTrack.isNullOrBlank())
    track=existingTrack.filter{c->c.isDigit()}
   trackLoaded=true}
@@ -5354,6 +5391,9 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
 // yang berubah saat pindah HP/rescan. Impor format lama (ids) tetap dibaca.
 fun songRefJson(sg:Song)=JSONObject().put("path",sg.path).put("title",sg.title)
  .put("artist",sg.artist).put("album",sg.album).put("duration",sg.duration)
+fun matchSongRef(r:SongRef,songs:List<Song>):Song?=
+ matchSongRef(JSONObject().put("path",r.path).put("title",r.title).put("artist",r.artist)
+  .put("album",r.album).put("duration",r.duration),songs)
 fun matchSongRef(o:JSONObject,songs:List<Song>):Song?{
  val path=o.optString("path");val title=o.optString("title")
  val artist=o.optString("artist");val dur=o.optLong("duration",-1)
@@ -5436,6 +5476,58 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
   revSize=d("revSize",base.revSize),revTime=d("revTime",base.revTime),
   scanMedia=so.optBoolean("scanMedia",base.scanMedia),waveOn=so.optBoolean("waveOn",base.waveOn),
   rustDsp=so.optBoolean("rustDsp",base.rustDsp)&&!so.optBoolean("garamEngine",base.garamEngine),garamEngine=so.optBoolean("garamEngine",base.garamEngine))}
+// Penerap cadangan versi 3. Semua bagian opsional: bagian yang tidak ada
+// di berkas dibiarkan seperti sekarang. Identitas lagu dicocokkan lewat
+// matchSongRef (path, judul+artis, durasi, nama berkas), jadi cadangan
+// tetap berguna setelah pustaka dipindai ulang.
+fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Settings):Settings{
+ val songs=loadSongs(ctx)
+ fun song(r:SongRef):Song?=matchSongRef(r,songs)
+ // Daftar putar
+ runCatching{
+  storePlaylists(prefs,doc.playlists.map{pl->
+   Playlist(pl.name,pl.songs.mapNotNull{song(it)?.id?.toString()}.distinct())})
+ }
+ // Favorit: disamakan persis dengan isi cadangan.
+ runCatching{
+  val want=doc.favorites.mapNotNull{song(it)?.id}.toSet()
+  val have=LibraryStore.favorites()
+  (want-have).forEach{LibraryStore.setFavorite(it,true)}
+  (have-want).forEach{LibraryStore.setFavorite(it,false)}
+ }
+ // Antrean: disimpan ke Room, dipakai lagi saat aplikasi dibuka berikutnya.
+ doc.queue?.let{q->
+  val list=q.songs.mapNotNull{song(it)}
+  if(list.isNotEmpty())runCatching{
+   LibraryStore.saveQueue(list,q.index.coerceIn(0,list.size-1),q.positionMs.coerceAtLeast(0L),false)}
+ }
+ // Lagu tersembunyi
+ runCatching{
+  LibraryStore.saveHidden(doc.hiddenSongs.mapNotNull{song(it)?.id?.toString()}.toSet())}
+ // Jumlah putar
+ if(doc.playCounts.isNotEmpty())runCatching{
+  LibraryStore.setPlayCounts(doc.playCounts.mapNotNull{d->
+   song(d.song)?.let{it.id to d.count}}.toMap())}
+ // Folder kustom/terblokir
+ if(doc.customFolders.isNotEmpty())
+  prefs.edit().putStringSet("customFolders",doc.customFolders.toSet()).apply()
+ if(doc.blockedFolders.isNotEmpty())
+  prefs.edit().putStringSet("blockedFolders",doc.blockedFolders.toSet()).apply()
+ // Override tag
+ if(doc.tagOverrides.isNotEmpty())runCatching{
+  val ov=JSONObject()
+  doc.tagOverrides.forEach{d->song(d.song)?.let{ov.put(it.id.toString(),JSONObject(d.fields.toString()))}}
+  prefs.edit().putString("tagOverrides",ov.toString()).apply()}
+ // Pengaturan + preset EQ
+ var out=(doc.settings?.sanitized()?:base)
+ doc.eqPresets.firstOrNull()?.let{p->
+  if(p.gains.isNotEmpty()){
+   val bands=p.bands.let{if(it in listOf(10,15,31))it else 10}
+   out=out.copy(eqBands=bands,eqGains=resample(p.gains,bands),preamp=p.preamp,
+    presetName=p.name.ifBlank{out.presetName},autoEqOn=p.autoEq,eqOn=!p.autoEq)}
+ }
+ return out
+}
 @Composable fun BackupSection(ctx:Context,prefs:SharedPreferences,settings:Settings,
  onSettings:(Settings)->Unit,onImported:()->Unit,snackbar:SnackbarHostState){
  val scope=rememberCoroutineScope()
@@ -5445,28 +5537,29 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
   if(uri!=null)scope.launch{
    val ok=withContext(Dispatchers.IO){try{
     val songs=loadSongs(ctx);val byId=songs.associateBy{it.id.toString()}
-    val root=JSONObject();root.put("app","mplayer").put("version",2)
-    root.put("settings",settingsToJson(settings))
-    run{
-     val pa=JSONArray();loadPlaylists(prefs).forEach{pl->
-      val ids=JSONArray();val refs=JSONArray()
-      pl.ids.forEach{id->ids.put(id);byId[id]?.let{refs.put(songRefJson(it))}}
-      pa.put(JSONObject().put("name",pl.name).put("ids",ids).put("songs",refs))}
-     root.put("playlists",pa)}
-    val hiddenIds=prefs.getStringSet("hidden",emptySet())!!.toList()
-    root.put("hidden",JSONArray(hiddenIds))
-    root.put("hiddenSongs",JSONArray().apply{hiddenIds.forEach{id->byId[id]?.let{put(songRefJson(it))}}})
-    root.put("customFolders",JSONArray(prefs.getStringSet("customFolders",emptySet())!!.toList()))
-    root.put("blockedFolders",JSONArray(prefs.getStringSet("blockedFolders",emptySet())!!.toList()))
-    // Play count & override tag ikut, dengan identitas portabel.
-    val pc=try{JSONObject(prefs.getString("playCounts","{}"))}catch(e:Exception){JSONObject()}
-    root.put("playCounts",JSONArray().apply{pc.keys().forEach{id->
-     byId[id]?.let{put(songRefJson(it).put("count",pc.optInt(id,0)))}}})
-    val ov=try{JSONObject(prefs.getString("tagOverrides","{}"))}catch(e:Exception){JSONObject()}
-    root.put("tagOverrides",JSONArray().apply{ov.keys().forEach{id->
-     val sg=byId[id];val o=ov.optJSONObject(id)
-     if(sg!=null&&o!=null)put(songRefJson(sg).put("override",o))}})
-    ctx.contentResolver.openOutputStream(uri)?.use{it.write(root.toString(2).toByteArray())}!=null
+    fun ref(sg:Song)=SongRef(sg.path,sg.title,sg.artist,sg.album,sg.duration)
+    val overrides=runCatching{JSONObject(prefs.getString("tagOverrides","{}"))}.getOrDefault(JSONObject())
+    val doc=BackupDoc(
+     createdAt=java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX",java.util.Locale.US)
+      .format(java.util.Date()),
+     settings=settings,
+     playlists=loadPlaylists(prefs).map{pl->PlaylistDoc(pl.name,
+      pl.ids.mapNotNull{byId[it]}.map(::ref))},
+     favorites=LibraryStore.favorites().sorted().mapNotNull{id->songs.firstOrNull{it.id==id}}.map(::ref),
+     queue=LibraryStore.queueSnapshot()?.let{q->
+      QueueDoc(q.ids.mapNotNull{byId[it.toString()]}.map(::ref),q.index,q.positionMs,settings.shuffle)},
+     eqPresets=listOf(EqPresetDoc(settings.presetName,settings.eqBands,settings.eqGains,
+      settings.preamp,settings.autoEqOn,if(settings.autoEqOn)"AutoEQ" else "manual")),
+     hiddenSongs=LibraryStore.hidden().mapNotNull{byId[it]}.map(::ref),
+     customFolders=prefs.getStringSet("customFolders",emptySet())!!.toList(),
+     blockedFolders=prefs.getStringSet("blockedFolders",emptySet())!!.toList(),
+     playCounts=LibraryStore.playCounts().mapNotNull{(id,n)->
+      songs.firstOrNull{it.id==id}?.let{PlayCountDoc(ref(it),n)}},
+     tagOverrides=overrides.keys().asSequence().mapNotNull{id->
+      val sg=byId[id]?:return@mapNotNull null
+      val f=overrides.optJSONObject(id)?:return@mapNotNull null
+      TagOverrideDoc(ref(sg),Json.parseToJsonElement(f.toString()).jsonObject)}.toList())
+    ctx.contentResolver.openOutputStream(uri)?.use{it.write(BackupCodec.encode(doc).toByteArray())}!=null
    }catch(e:Exception){false}}
    if(ok){last=java.text.SimpleDateFormat("dd MMM yyyy HH:mm",java.util.Locale("id"))
      .format(java.util.Date());prefs.edit().putString("backupTerakhir",last).apply()}
@@ -5477,6 +5570,11 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
    val ok=withContext(Dispatchers.IO){try{
     val text=ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
      ?:return@withContext false
+    // Cadangan versi 3 dibaca kotlinx.serialization. Kalau bukan versi 3
+    // (cadangan lama 1/2), pembaca lama di bawah yang mengurus.
+    BackupCodec.decode(text)?.let{doc->
+     imported=applyBackupV3(ctx,prefs,doc,settings)
+     return@withContext true}
     // Atomik: parse & validasi SEMUA dulu, baru terapkan sekali.
     // Gagal di tengah = tidak ada yang berubah.
     val root=JSONObject(text)
