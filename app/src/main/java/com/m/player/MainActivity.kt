@@ -5039,15 +5039,19 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
  LaunchedEffect(s.id){if(doc==null)doc=withContext(Dispatchers.IO){loadLyricDocCached(ctx,s)}}
  val list=doc?.lines
  when{
+  // Panel lirik tidak lagi pakai kartu kaca. Latar pemutar selalu gelap
+  // (Sampul/Dinamis/Polos), jadi kaca pekat di sini cuma jadi kotak terang
+  // di layar gelap: di tema terang malah lavender dan teks putihnya hilang.
+  // Salt juga begini, lirik langsung di atas ambient dengan scrim tipis.
   list==null->Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
-   .panelBg(RoundedCornerShape(24.dp))
+   .background(Color.Black.copy(alpha=.14f))
    .padding(horizontal=24.dp,vertical=24.dp),contentAlignment=Alignment.Center){
    YumaShimmerLines(Modifier.fillMaxWidth(),5)}
   list.isEmpty()->Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
-   .panelBg(RoundedCornerShape(24.dp)).padding(horizontal=24.dp),
+   .background(Color.Black.copy(alpha=.14f)).padding(horizontal=24.dp),
    contentAlignment=Alignment.Center){
    Text("Lirik tidak tersedia",
-    color=MaterialTheme.colorScheme.onSurfaceVariant,
+    color=Color.White.copy(alpha=.75f),
     textAlign=androidx.compose.ui.text.style.TextAlign.Center)}
   else->{
    val timed=list.any{it.time>=0}
@@ -5088,12 +5092,13 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
      "Biasa"->FontWeight.Medium;"Sangat Tebal"->FontWeight.ExtraBold;else->FontWeight.Bold}
     val blurOn=prefs.getBoolean("lirikBlur",true)
     val karaoke=prefs.getBoolean("lirikKaraoke",true)
-    // LyricsGlassStyle frosted + LyricsTextWrapping: kartu kaca radius 24,
-    // teks membungkus di padding 24, baris sekunder alpha bertahap.
-    // Panel lirik: glass pekat mengisi panel tepi ke tepi, radius sama,
-    // tanpa lapisan kedua yang lebih kecil di dalamnya.
-    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
-     .panelBg(RoundedCornerShape(24.dp))){
+    // LyricsTextWrapping tetap: teks membungkus di padding 24, baris
+    // sekunder alpha bertahap. Panelnya sekarang transparan (tanpa kaca),
+    // cuma scrim tipis, jadi lirik duduk langsung di ambient pemutar.
+    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))){
+    // Scrim tipis 14% saja: penjaga kontras kalau cover sangat terang,
+    // bukan kartu. Fade atas-bawah tetap dari DstIn di LazyColumn.
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.14f)))
     LazyColumn(state=state,modifier=Modifier.fillMaxSize()
      .graphicsLayer{alpha=0.99f}
      .drawWithContent{drawContent()
