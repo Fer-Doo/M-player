@@ -2309,7 +2309,10 @@ val DiscHoleShape=GenericShape{size,_->
     maxLines=1,overflow=TextOverflow.Ellipsis)}}}
 @Composable fun SegmentedRow(options:List<String>,selected:String,enabled:Boolean=true,onPick:(String)->Unit){
  val accent=MaterialTheme.colorScheme.primary
- Row(Modifier.fillMaxWidth().height(48.dp).graphicsLayer{alpha=if(enabled)1f else .38f}
+ // Jarak bawah 8dp sama dengan pill baris lain (SettingSwitch, ValueChips,
+ // PrefSlider), jadi tidak ada kontrol yang nempel ke elemen berikutnya.
+ Row(Modifier.fillMaxWidth().padding(bottom=8.dp).height(48.dp)
+  .graphicsLayer{alpha=if(enabled)1f else .38f}
   .clip(ShapePill).glassBg(ShapePill,useHaze=false,subtle=true)
   .padding(4.dp),
   horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -4102,6 +4105,13 @@ private fun darkMuted(c:Color):Color{
  hsv[2]=(hsv[2]*.30f).coerceIn(0f,1f)
  return Color(android.graphics.Color.HSVToColor(hsv))}
 
+// Scrim panel lirik: gradasi yang hilang mulus di atas dan bawah. Kotak
+// hitam rata .14 sebelumnya kebaca sebagai persegi lebih gelap dari ambient,
+// jadi kelihatan seperti bug. Gradasi tidak punya tepi, jadi tidak ada garis.
+fun Modifier.lyricScrim():Modifier=background(Brush.verticalGradient(listOf(
+ Color.Transparent,Color.Black.copy(alpha=.16f),
+ Color.Black.copy(alpha=.16f),Color.Transparent)))
+
 // ---------- Mini player kapsul + layar putar ----------
 @Composable fun MiniPlayer(s:Song,playing:Boolean,pos:State<Long>,dur:State<Long>,accent:Color,settings:Settings,
  actions:Actions,onOpen:()->Unit){
@@ -5046,11 +5056,11 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
   // di layar gelap: di tema terang malah lavender dan teks putihnya hilang.
   // Salt juga begini, lirik langsung di atas ambient dengan scrim tipis.
   list==null->Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
-   .background(Color.Black.copy(alpha=.14f))
+   .lyricScrim()
    .padding(horizontal=24.dp,vertical=24.dp),contentAlignment=Alignment.Center){
    YumaShimmerLines(Modifier.fillMaxWidth(),5)}
   list.isEmpty()->Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
-   .background(Color.Black.copy(alpha=.14f)).padding(horizontal=24.dp),
+   .lyricScrim().padding(horizontal=24.dp),
    contentAlignment=Alignment.Center){
    Text("Lirik tidak tersedia",
     color=Color.White.copy(alpha=.75f),
@@ -5098,9 +5108,9 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
     // sekunder alpha bertahap. Panelnya sekarang transparan (tanpa kaca),
     // cuma scrim tipis, jadi lirik duduk langsung di ambient pemutar.
     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))){
-    // Scrim tipis 14% saja: penjaga kontras kalau cover sangat terang,
+    // Scrim gradient tanpa tepi: penjaga kontras kalau cover sangat terang,
     // bukan kartu. Fade atas-bawah tetap dari DstIn di LazyColumn.
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.14f)))
+    Box(Modifier.fillMaxSize().lyricScrim())
     LazyColumn(state=state,modifier=Modifier.fillMaxSize()
      .graphicsLayer{alpha=0.99f}
      .drawWithContent{drawContent()
@@ -5307,7 +5317,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
        when(settings.accentSource){"system"->"Sistem";"manual"->"Manual";else->"Sampul"}){
        val id=when(it){"Sistem"->"system";"Manual"->"manual";else->"cover"}
        onSettings(settings.copy(accentSource=id,dynAccent=id=="cover"))}
-      Spacer(Modifier.height(8.dp))
+      // Spacer 8dp dihapus: SegmentedRow sudah punya jarak bawah 8dp sendiri.
       // Manual: color picker Material You, hasilnya seed skema dinamis.
       // AnimatedVisibility expand/shrink: tinggi kartu bergerak bareng picker,
       // picker ter-clip saat nutup, tidak nabrak kartu di bawahnya.
@@ -5317,7 +5327,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
        MaterialYouPicker(settings.accentSeed){onSettings(settings.copy(accentSeed=it))}}
       SettingSwitch("Material Pemburaman",settings.materialBlur){onSettings(settings.copy(materialBlur=it))}
       SettingSwitch("Getar (Haptics)",settings.haptics){onSettings(settings.copy(haptics=it))}
-      Row(Modifier.padding(top=10.dp),verticalAlignment=Alignment.CenterVertically){
+      Row(Modifier.padding(top=10.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
        PrefIconBox(prefIcon("Ukuran tampilan"));Spacer(Modifier.width(12.dp))
        Text("Ukuran tampilan",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
         fontWeight=FontWeight.SemiBold)
@@ -5330,13 +5340,13 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
      // Background utama aplikasi: Aurora dan DotGrid, Polos = tanpa ambient.
      // Nilai tersimpan tetap "Gelap" supaya cadangan lama tidak pecah.
      GroupCard(padV=12.dp){
-      Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+      // Baris ini murni label: nilai di kanan dihapus karena segmented di
+      // bawahnya sudah menunjukkan pilihan yang sama.
+      Row(Modifier.fillMaxWidth().padding(top=10.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
        PrefIconBox(prefIcon("Background utama"));Spacer(Modifier.width(12.dp))
        Text("Background utama",Modifier.weight(1f),
         style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold)
-       Text(if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama,
-        style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,
-        color=MaterialTheme.colorScheme.onSurfaceVariant)}
+       }
       SegmentedRow(listOf("Polos","Aurora","DotGrid"),
        if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama){
        onSettings(settings.copy(bgUtama=if(it=="Polos")"Gelap" else it))}}
@@ -5367,7 +5377,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       PrefSwitch(prefs,"spin","Sampul berputar saat memutar",true)
       SettingSwitch("Pertahankan Layar Tetap Aktif",settings.keepScreen){
        onSettings(settings.copy(keepScreen=it))}
-      Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+      Row(Modifier.fillMaxWidth().padding(top=10.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
        Text("Pemutar Mini",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
        Text(if(settings.miniClassic)"Klasik" else "Kapsul",style=MaterialTheme.typography.bodyMedium,
         color=MaterialTheme.colorScheme.onSurfaceVariant)}
