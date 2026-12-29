@@ -1,7 +1,11 @@
-plugins{id("com.android.application");id("org.jetbrains.kotlin.android");id("org.jetbrains.kotlin.plugin.compose");id("com.google.devtools.ksp");id("org.jetbrains.kotlin.plugin.serialization")}
+plugins{id("com.android.application");id("org.jetbrains.kotlin.android");id("org.jetbrains.kotlin.plugin.compose");id("com.google.devtools.ksp");id("org.jetbrains.kotlin.plugin.serialization");id("androidx.baselineprofile")}
 android{namespace="com.m.player";compileSdk=35
-defaultConfig{applicationId="com.m.player";minSdk=26;targetSdk=34;versionCode=233;versionName="11.55"}
-buildTypes{release{isMinifyEnabled=true;isShrinkResources=true;proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"),"proguard-rules.pro")}}
+defaultConfig{applicationId="com.m.player";minSdk=26;targetSdk=34;versionCode=234;versionName="11.56"}
+buildTypes{release{isMinifyEnabled=true;isShrinkResources=true;proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"),"proguard-rules.pro")}
+ // Varian untuk macrobenchmark: sama seperti release (R8 aktif) tapi
+ // ditandatangani debug supaya bisa dipasang di perangkat uji.
+ create("benchmark"){initWith(getByName("release"));signingConfig=signingConfigs.getByName("debug")
+  matchingFallbacks+=listOf("release")}}
 compileOptions{sourceCompatibility=JavaVersion.VERSION_17;targetCompatibility=JavaVersion.VERSION_17}
 kotlinOptions{jvmTarget="17"
  // io.github.kyant0:taglib dibangun dengan Kotlin 2.2 sedangkan proyek ini
@@ -45,6 +49,12 @@ implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 // OGG/Opus/WAV/AIFF/APE/WavPack/DSF/MPC; 1.0.5 dipilih karena aar-metadata
 // 1.0.6 menuntut compileSdk 37 sedangkan proyek ini di compileSdk 35.
 implementation("io.github.kyant0:taglib:1.0.5")
+// Tahap 6: profileinstaller memasang baseline profile di perangkat, dan
+// modul :baselineprofile yang menghasilkan profilnya sekaligus berisi
+// macrobenchmark cold start dan scroll daftar. add() dipakai karena nama
+// konfigurasi "baselineProfile" bertabrakan dengan extension baselineProfile{}.
+implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+add("baselineProfile",project(":baselineprofile"))
 }
 
 // ---------- Tahap 5: pustaka tag Rust (lofty) ----------
