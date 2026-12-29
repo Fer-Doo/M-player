@@ -485,7 +485,10 @@ data class Settings(
  val eqSystem:Boolean=false,val dspSpeed:Float=1f,val usbExclusive:Boolean=false,
  val dacControl:Boolean=true,val revSize:Float=40f,val revTime:Float=1.8f,
  val scanMedia:Boolean=true,val waveOn:Boolean=false,val rustDsp:Boolean=false,val garamEngine:Boolean=false,
- val autoEqOn:Boolean=false,val haptics:Boolean=true)
+ val autoEqOn:Boolean=false,val haptics:Boolean=true,
+ // Background utama aplikasi (layar daftar dan pengaturan), bukan
+ // background pemutar. Gelap = perilaku lama tanpa ambient.
+ val bgUtama:String="Gelap")
 // Nilai dari cadangan tidak dipercaya mentah: rentang yang sama dengan
 // settingsFromJson dipakai lagi supaya cadangan lama/rusak tidak
 // menghasilkan pengaturan mustahil.
@@ -496,7 +499,8 @@ fun Settings.sanitized():Settings{
   gridCols=gridCols.coerceIn(2,4),crossfadeSec=crossfadeSec.coerceIn(2f,12f),
   fontScale=fontScale.coerceIn(0.7f,1.6f),repeat=repeat.takeIf{it in listOf(0,1,2)}?:0,
   rgMode=if(rgMode=="album")"album" else "track",
-  accentSource=accentSource.takeIf{it=="cover"||it=="system"||it=="manual"}?:"cover")
+  accentSource=accentSource.takeIf{it=="cover"||it=="system"||it=="manual"}?:"cover",
+  bgUtama=bgUtama.takeIf{it=="Aurora"||it=="DotGrid"}?:"Gelap")
 }
 // Pengaturan sekarang disimpan di DataStore (SettingsStore). Fungsi lama
 // di bawah tetap utuh sebagai pembaca migrasi sekali jalan untuk instal
@@ -2031,8 +2035,11 @@ val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
  // solid = panel/sheet .94 supaya teks di belakang tidak tembus.
  val scheme=MaterialTheme.colorScheme
  val surface=scheme.surfaceContainerLow
- val alpha=when{solid->.94f;subtle->.26f;else->.60f}
- val plain=when{solid->.96f;subtle->.55f;else->.78f}
+ // Pekat sedikit dari versi sebelumnya (.94/.26/.60 -> .95/.32/.68 dan
+ // .96/.55/.78 -> .97/.62/.84) dengan blur 22dp: kaca lebih menutup tapi
+ // latar masih tembus samar.
+ val alpha=when{solid->.95f;subtle->.32f;else->.68f}
+ val plain=when{solid->.97f;subtle->.62f;else->.84f}
  val rimTop=Color.White.copy(alpha=when{solid->.16f;subtle->.08f;else->.18f})
  val rimW=if(subtle)0.5.dp else 0.8.dp
  val rim=Brush.verticalGradient(listOf(rimTop,rimTop.copy(alpha=rimTop.alpha*.35f)))
@@ -2044,7 +2051,7 @@ val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
   useHaze&&state!=null->this.hazeChild(state,shape,HazeStyle(
     backgroundColor=scheme.background,
     tints=listOf(HazeTint(surface.copy(alpha=alpha))),
-    blurRadius=16.dp,noiseFactor=0.03f,
+    blurRadius=22.dp,noiseFactor=0.03f,
     fallbackTint=HazeTint(surface.copy(alpha=alpha))))
    .background(surface.copy(alpha=alpha),shape)
    .border(rimW,rim,shape)
@@ -2583,7 +2590,16 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
   // konten (daftar lagu dll) di bawah, bukan lapisan ini, supaya
   // baris di belakang pemutar mini kelihatan lewat kaca.
   Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)){
-   if(settings.materialBlur){
+   // Background utama aplikasi: Aurora atau DotGrid (YumaAmbientCanvas)
+   // untuk semua layar daftar dan pengaturan. Dasar gelap, warna ikut
+   // aksen cover/dynamic color, gerak pelan, dan tetap hidup walau lagu
+   // dijeda karena ini latar layar, bukan bagian pemutar. Gelap = tidak
+   // ada ambient, jalur lama (Flowing Light/seed) tetap seperti semula.
+   if(settings.bgUtama=="Aurora"||settings.bgUtama=="DotGrid"){
+    if(settings.bgUtama=="Aurora")AuroraBg(accent,true) else DotGridBg(accent,true)
+    Box(Modifier.fillMaxSize().background(
+     MaterialTheme.colorScheme.background.copy(alpha=.42f)))}
+   else if(settings.materialBlur){
     when(settings.accentSource){
      "manual"->SeedBlurBg(Color(settings.accentSeed))
      "system"->SeedBlurBg(accent)
@@ -4457,7 +4473,10 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  Box(Modifier.fillMaxSize()
   .windowInsetsPadding(WindowInsets.safeDrawing.only(
    WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(10.dp)){
+ // Aurora/DotGrid sudah pindah ke Background utama aplikasi; nilai lama
+ // yang masih tersimpan di prefs jatuh ke Sampul, bukan layar kosong.
  val wallpaper=prefs.getString("wallpaperPemutar","Sampul")!!
+  .let{if(it in listOf("Sampul","Dinamis","Polos"))it else "Sampul"}
  Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}
   // Tarik turun: sheet geser apa adanya, tanpa alpha/skala memudar
   // (sebelumnya daftar lagu tembus jadi ghost dobel di belakang player).
@@ -4478,10 +4497,6 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   when(wallpaper){
    // Dinamis = Flowing Light gelap mengalir mengikuti warna cover.
    "Dinamis"->FlowingLightBg(s,playing)
-   // Aurora & DotGrid = ambient YumaAmbientCanvas: dasar gelap, warna
-   // dari aksen cover, gerak pelan, diam saat dijeda.
-   "Aurora"->AuroraBg(accent,playing)
-   "DotGrid"->DotGridBg(accent,playing)
    // Sampul = background dari cover album (blur, lebih terang),
    // sampul albumnya sendiri tetap kotak rounded tidak berputar.
    "Sampul"->{
@@ -5290,9 +5305,32 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
         Spacer(Modifier.height(6.dp))
         Text(label,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold,
          color=if(active)accent else MaterialTheme.colorScheme.onSurfaceVariant,
-         maxLines=1,overflow=TextOverflow.Ellipsis)}}}}
+         maxLines=1,overflow=TextOverflow.Ellipsis)}}}
+      // Background utama aplikasi: Aurora dan DotGrid pindah dari
+      // Background pemutar ke sini, jadi semua layar daftar dan
+      // pengaturan ikut. Gelap = tanpa ambient.
+      Spacer(Modifier.height(16.dp))
+      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+       Text("Background utama",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,
+        fontWeight=FontWeight.SemiBold)
+       Text(settings.bgUtama,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,
+        color=MaterialTheme.colorScheme.onSurfaceVariant)}
+      Spacer(Modifier.height(8.dp))
+      Row(Modifier.fillMaxWidth().clip(ShapePill)
+       .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
+       horizontalArrangement=Arrangement.spacedBy(4.dp)){
+       listOf("Gelap","Aurora","DotGrid").forEach{id->
+        val active=settings.bgUtama==id
+        Box(Modifier.weight(1f).height(36.dp).clip(ShapePill)
+         .background(if(active)accent else Color.Transparent)
+         .noRippleClick(haptic=YumaHaptic.Segment){onSettings(settings.copy(bgUtama=id))},
+         contentAlignment=Alignment.Center){
+         Text(id,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold,
+          color=if(active)(if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)
+           else MaterialTheme.colorScheme.onSurfaceVariant)}}}
+     }
      SetSection("Pemutar");GroupCard{
-      ValueChips(prefs,"wallpaperPemutar",listOf("Sampul","Dinamis","Polos","Aurora","DotGrid"),"Sampul",label="Background")
+      ValueChips(prefs,"wallpaperPemutar",listOf("Sampul","Dinamis","Polos"),"Sampul",label="Background")
       ValueChips(prefs,"gayaPemutar",listOf("Bawaan","Lingkaran"),"Bawaan",label="Gaya Pemutar")
       PrefSwitch(prefs,"spin","Sampul berputar saat memutar",true)
       SettingSwitch("Pertahankan Layar Tetap Aktif",settings.keepScreen){
@@ -5414,6 +5452,7 @@ fun settingsToJson(s:Settings):JSONObject{
  val o=JSONObject()
  o.put("themeMode",s.themeMode).put("dynAccent",s.dynAccent).put("accentSource",s.accentSource)
   .put("accentName",s.accentName).put("accentSeed",s.accentSeed).put("materialBlur",s.materialBlur).put("haptics",s.haptics)
+  .put("bgUtama",s.bgUtama)
   .put("showCover",s.showCover).put("showFileName",s.showFileName)
   .put("showNext",s.showNext).put("gestures",s.gestures).put("gridCols",s.gridCols)
   .put("sort",s.sort).put("minDurSec",s.minDurSec).put("lang",s.lang)
@@ -5456,6 +5495,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
   sort=so.optString("sort",base.sort),minDurSec=so.optInt("minDurSec",base.minDurSec),
   lang=so.optString("lang",base.lang),eqOn=if(autoImported)false else so.optBoolean("eqOn",base.eqOn),autoEqOn=autoImported,eqBands=bands,
   haptics=so.optBoolean("haptics",base.haptics),
+  bgUtama=so.optString("bgUtama",base.bgUtama).takeIf{it=="Aurora"||it=="DotGrid"}?:"Gelap",
   eqGains=resample(gains,bands),presetName=so.optString("presetName",base.presetName),
   preamp=d("preamp",base.preamp),bass=d("bass",base.bass),virt=d("virt",base.virt),
   reverbPreset=so.optInt("reverbPreset",base.reverbPreset),loudnessDb=d("loudnessDb",base.loudnessDb),
