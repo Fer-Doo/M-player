@@ -4464,6 +4464,8 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  val fpConfig=androidx.compose.ui.platform.LocalConfiguration.current
  val queuePanelHdp=minOf(540f,fpConfig.screenHeightDp*0.62f).dp
  val queuePanelHpx=with(fpDensityTop){queuePanelHdp.toPx()}
+ // Tinggi layar dalam px untuk menghitung progres tarik sheet (radius sudut atas).
+ val fpScreenHpx=fpConfig.screenHeightDp.toFloat()*fpDensityTop.density
  val sheetScope=rememberCoroutineScope()
  var showSleep by remember{mutableStateOf(false)}
  val act=LocalContext.current as? Activity
@@ -4548,6 +4550,14 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}
   // Tarik turun: latar geser apa adanya, tanpa alpha/skala memudar.
   .fillMaxSize()
+  // Sudut atas membulat hanya saat sheet ditarik ke bawah: radius tumbuh
+  // mengikuti jarak tarik (0 saat diam, maksimal 28dp saat sheet penuh turun),
+  // jadi sudut atas tidak terlihat sebagai kotak kaku. Sudut bawah tidak
+  // dibulatkan karena sheet menembus tepi bawah layar.
+  .graphicsLayer{
+   val prog=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)
+   val r=with(fpDensityTop){28.dp.toPx()}*prog
+   shape=RoundedCornerShape(r);clip=r>0.5f}
   // Dasar selalu opak supaya daftar di belakang tidak tembus ke player.
   // Untuk Sampul dasarnya diambil dari aksen sampul yang digelapkan
   // (darkMuted), bukan #141517 rata, supaya warna cover tetap terasa.
