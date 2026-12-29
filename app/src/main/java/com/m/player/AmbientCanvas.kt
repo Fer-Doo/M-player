@@ -8,8 +8,6 @@ import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -34,15 +32,7 @@ import kotlin.math.sin
 // animasi dengan playing=false; untuk latar layar nilainya selalu true
 // supaya latar tetap hidup walau lagu dijeda.
 
-private val AmbientBaseDark = Color(0xFF121316)
-
-/**
- * Dasar ambient mengikuti tema. Dulu selalu #121316, jadi di tema Terang
- * latar jadi abu gelap kusam di belakang kartu kaca terang, dan header
- * gelap hampir hilang. Terang: pastel dari aksen. Gelap: tetap gelap.
- */
-private fun ambientBase(accent: Color, dark: Boolean): Color =
-    if (dark) AmbientBaseDark else lerp(Color.White, accent, 0.10f)
+private val AmbientBase = Color(0xFF121316)
 
 /**
  * Geser hue aksen sedikit tanpa keluar dari keluarga warnanya, supaya
@@ -86,15 +76,11 @@ fun AuroraBg(accent: Color, playing: Boolean) {
     val clock = ambientPhase(playing, 32f)
     val tintA = remember(accent) { hueShift(accent, -24f) }
     val tintB = remember(accent) { hueShift(accent, 26f) }
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val base = remember(accent, dark) { ambientBase(accent, dark) }
-    // Terang butuh pita lebih pekat supaya terbaca di atas dasar pastel.
-    val gain = if (dark) 1f else 1.45f
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
         val phase = clock.floatValue
-        drawRect(base)
+        drawRect(AmbientBase)
 
         fun band(turn: Float, yBase: Float, radiusF: Float, color: Color, alpha: Float) {
             val ang = turn * 2f * PI.toFloat()
@@ -113,28 +99,27 @@ fun AuroraBg(accent: Color, playing: Boolean) {
             )
         }
 
-        band(phase, 0.30f, 0.82f, tintA, (0.30f * gain).coerceAtMost(0.6f))
-        band(phase + 0.33f, 0.46f, 0.70f, accent, (0.26f * gain).coerceAtMost(0.6f))
-        band(phase + 0.66f, 0.36f, 0.60f, tintB, (0.21f * gain).coerceAtMost(0.6f))
+        band(phase, 0.30f, 0.82f, tintA, 0.26f)
+        band(phase + 0.33f, 0.46f, 0.70f, accent, 0.22f)
+        band(phase + 0.66f, 0.36f, 0.60f, tintB, 0.18f)
 
-        // Satu lapis penjaga kontras, bukan dua. Dulu gradasi bawah .34 dan
-        // vignette .30 ditumpuk lagi dengan scrim tema, jadi aksen tenggelam
-        // dan latar butek. Gelap: vignette tipis .16. Terang: kabut putih.
-        if (dark) {
-            drawRect(
-                Brush.radialGradient(
-                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.16f)),
-                    center = Offset(w / 2f, h * 0.45f),
-                    radius = h * 0.78f
+        // Sheen tipis di atas + pekat di bawah: teks dan tombol tetap terbaca.
+        drawRect(
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.04f),
+                    Color.Transparent,
+                    Color.Black.copy(alpha = 0.34f)
                 )
             )
-        } else {
-            drawRect(
-                Brush.verticalGradient(
-                    listOf(Color.Transparent, Color.White.copy(alpha = 0.22f))
-                )
+        )
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.30f)),
+                center = Offset(w / 2f, h * 0.45f),
+                radius = h * 0.78f
             )
-        }
+        )
     }
 }
 
@@ -145,12 +130,7 @@ fun DotGridBg(accent: Color, playing: Boolean) {
     val density = LocalDensity.current
     val step = with(density) { 22.dp.toPx() }
     val dotWidth = with(density) { 2.6.dp.toPx() }
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val base = remember(accent, dark) { ambientBase(accent, dark) }
-    // Titik: terang di latar gelap, aksen gelap di latar pastel.
-    val dotColor = remember(accent, dark) {
-        if (dark) lerp(Color.White, accent, 0.32f) else lerp(Color.Black, accent, 0.55f)
-    }
+    val dotColor = remember(accent) { lerp(Color.White, accent, 0.32f) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wPx = with(density) { maxWidth.toPx() }
         val hPx = with(density) { maxHeight.toPx() }
@@ -171,7 +151,7 @@ fun DotGridBg(accent: Color, playing: Boolean) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            drawRect(base)
+            drawRect(AmbientBase)
             val ang = clock.floatValue * 2f * PI.toFloat()
             val gx = w * (0.5f + 0.28f * sin(ang))
             val gy = h * (0.42f + 0.14f * cos(ang))
@@ -179,7 +159,7 @@ fun DotGridBg(accent: Color, playing: Boolean) {
             val glow = Offset(gx, gy)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(accent.copy(alpha = if (dark) 0.22f else 0.30f), Color.Transparent),
+                    colors = listOf(accent.copy(alpha = 0.18f), Color.Transparent),
                     center = glow,
                     radius = gr
                 ),
@@ -195,12 +175,12 @@ fun DotGridBg(accent: Color, playing: Boolean) {
                 strokeWidth = dotWidth,
                 cap = StrokeCap.Round
             )
-            // Cuma satu lapis tipis di bawah, bukan .34 hitam.
             drawRect(
                 Brush.verticalGradient(
                     listOf(
+                        Color.White.copy(alpha = 0.03f),
                         Color.Transparent,
-                        if (dark) Color.Black.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.18f)
+                        Color.Black.copy(alpha = 0.34f)
                     )
                 )
             )
