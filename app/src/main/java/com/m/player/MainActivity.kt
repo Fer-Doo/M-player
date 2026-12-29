@@ -1915,8 +1915,8 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
  val accent=MaterialTheme.colorScheme.primary
  val shape=ShapePill
  Row(modifier.height(36.dp).graphicsLayer{alpha=if(enabled)1f else .38f}.clip(shape)
-  .background(if(selected)accent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.55f))
-  .border(0.5.dp,if(selected)accent.copy(alpha=.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),shape)
+  .then(if(selected)Modifier.background(accent) else Modifier.glassBg(shape,useHaze=false,subtle=true))
+  .border(0.5.dp,if(selected)accent.copy(alpha=.5f) else Color.Transparent,shape)
   .noRippleClick(enabled=enabled,haptic=YumaHaptic.Segment){onClick()}.padding(horizontal=14.dp),
   verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
   if(leadingIcon!=null){leadingIcon();Spacer(Modifier.width(6.dp))}
@@ -1977,8 +1977,7 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
      .then(if(sel)Modifier.border(2.dp,MaterialTheme.colorScheme.primary,CircleShape) else Modifier)
      .noRippleClick(label="Warna preset"){onSeed(c.toInt())})}}
   Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(ShapePill)
-   .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.55f))
-   .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),ShapePill)
+   .glassBg(ShapePill,useHaze=false,subtle=true)
    .padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
    val cur=hexText.toLongOrNull(16)?.toInt() ?: (seed and 0xFFFFFF)
    Box(Modifier.size(20.dp).clip(CircleShape)
@@ -2126,10 +2125,15 @@ fun Modifier.yumaFadingEdge(bottom:Dp=12.dp,scrolled:Boolean=true):Modifier=
    alpha=if(enabled)1f else .38f},label=label,singleLine=singleLine,
   minLines=minLines,maxLines=maxLines,enabled=enabled,
   shape=ShapePill,
+  // Wadah kolom teks ikut tombol Material Pemburaman: blur nyala = tembus
+  // samar seperti kaca lain, blur mati = pekat seperti permukaan polos.
   colors=OutlinedTextFieldDefaults.colors(
-   focusedContainerColor=MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.72f),
-   unfocusedContainerColor=MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.55f),
-   disabledContainerColor=MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.38f),
+   focusedContainerColor=MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+    alpha=if(LocalMaterialBlur.current).72f else .97f),
+   unfocusedContainerColor=MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+    alpha=if(LocalMaterialBlur.current).55f else .97f),
+   disabledContainerColor=MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+    alpha=if(LocalMaterialBlur.current).38f else .60f),
    focusedBorderColor=MaterialTheme.colorScheme.primary,
    unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f),
    focusedTextColor=MaterialTheme.colorScheme.onSurface,
@@ -2399,8 +2403,9 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
     Triple("Berikutnya",Icons.Outlined.PlaylistPlay,MaterialTheme.colorScheme.surfaceContainer) to onNext,
     Triple("Hapus",Icons.Outlined.Delete,MaterialTheme.colorScheme.surfaceContainer) to onDelete)
     .forEach{(t,act)->
-     Row(Modifier.weight(1f).heightIn(min=46.dp).clip(RoundedCornerShape(16.dp)).background(t.third)
-      .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(16.dp))
+     Row(Modifier.weight(1f).heightIn(min=46.dp).clip(RoundedCornerShape(16.dp))
+      .then(if(t.first=="Putar")Modifier.background(accent,RoundedCornerShape(16.dp))
+       else Modifier.glassBg(RoundedCornerShape(16.dp),useHaze=false,subtle=true))
       .graphicsLayer{alpha=if(count>0)1f else .38f}
       .noRippleClick(enabled=count>0){act()}.padding(vertical=12.dp,horizontal=8.dp),
       horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
@@ -2783,12 +2788,11 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
         Button(onClick=onRequestPerm){Text("Izinkan Akses Audio")}}
        else if(sorted.isEmpty())Box(Modifier.fillMaxSize().padding(24.dp),contentAlignment=Alignment.Center){
         Column(Modifier.clip(RoundedCornerShape(24.dp))
-         .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha=.55f))
-         .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(24.dp))
+         .glassBg(RoundedCornerShape(24.dp),useHaze=false)
          .padding(horizontal=24.dp,vertical=48.dp),
          horizontalAlignment=Alignment.CenterHorizontally){
          Box(Modifier.size(56.dp).clip(CircleShape)
-          .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.72f))
+          .glassBg(CircleShape,useHaze=false,subtle=true)
           .padding(12.dp),contentAlignment=Alignment.Center){
           Icon(Icons.Outlined.MusicNote,null,tint=MaterialTheme.colorScheme.onSurfaceVariant,
            modifier=Modifier.size(28.dp))}
@@ -2831,7 +2835,8 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
   SnackbarHost(snackbar,Modifier.align(Alignment.BottomCenter)
    .windowInsetsPadding(WindowInsets.safeDrawing)
    .padding(start=14.dp,end=14.dp,bottom=if(current!=null&&!drawerOpen)100.dp else 24.dp)){data->
-   Snackbar(data,containerColor=MaterialTheme.colorScheme.surfaceContainer,contentColor=MaterialTheme.colorScheme.onSurface,actionColor=accent,shape=ShapePill)}
+   Snackbar(data,modifier=Modifier.glassBg(ShapePill,useHaze=false,solid=true),
+    containerColor=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface,actionColor=accent,shape=ShapePill)}
  }
  }
  if(showSort)FloatSheet("",{showSort=false},compact=true,showClose=false){
@@ -2845,8 +2850,8 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
       row.forEach{(id,label)->
        Box(Modifier.weight(1f).height(40.dp)
         .clip(ShapePill)
-        .background(if(settings.sort==id)accent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.55f))
-        .border(0.5.dp,if(settings.sort==id)accent.copy(alpha=.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),ShapePill)
+        .then(if(settings.sort==id)Modifier.background(accent) else Modifier.glassBg(ShapePill,useHaze=false,subtle=true))
+        .border(0.5.dp,if(settings.sort==id)accent.copy(alpha=.55f) else Color.Transparent,ShapePill)
         .noRippleClick{onSettings(settings.copy(sort=id))}
         .padding(horizontal=6.dp),contentAlignment=Alignment.Center){
         Text(label,style=MaterialTheme.typography.bodyMedium,lineHeight=16.sp,
@@ -3057,8 +3062,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
     "Diubah" to if(song.dateModified>0)java.text.SimpleDateFormat("dd MMM yyyy",java.util.Locale("id")).format(java.util.Date(song.dateModified*1000)) else "-"
    ).plus(extra).forEach{(k,v)->Row(Modifier.fillMaxWidth().padding(bottom=3.dp)
      .clip(RoundedCornerShape(18.dp))
-     .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.45f))
-     .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.18f),RoundedCornerShape(18.dp))
+     .glassBg(RoundedCornerShape(18.dp),useHaze=false,subtle=true)
      .padding(horizontal=18.dp,vertical=12.dp),
      verticalAlignment=Alignment.CenterVertically){
      Text(k,Modifier.weight(1f),color=MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3300,7 +3304,7 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
   candidates.forEach{cand->
    Spacer(Modifier.height(8.dp))
    Column(Modifier.fillMaxWidth().clip(ShapeControl)
-    .background(MaterialTheme.colorScheme.surfaceContainer)
+    .glassBg(ShapeControl,useHaze=false,subtle=true)
     .noRippleClick(enabled=!busy){
      busy=true;status="Mengambil metadata…"
      scope.launch{try{
@@ -3610,7 +3614,7 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
      .clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null){open(name)}
      .padding(horizontal=8.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
      if(name=="Artis Tidak Diketahui")
-      Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+      Box(Modifier.size(48.dp).clip(CircleShape).glassBg(CircleShape,useHaze=false,subtle=true),
        contentAlignment=Alignment.Center){YumaIcon(R.drawable.yuma_person,MaterialTheme.colorScheme.onSurfaceVariant,22.dp)}
      else Cover(list.first(),Modifier.size(48.dp),24.dp,true)
      Spacer(Modifier.width(12.dp))
@@ -3697,8 +3701,7 @@ fun storageRoots(sorted:List<Song>):List<String>{
     Text("Buat Baru",fontSize=14.5.sp,fontWeight=FontWeight.ExtraBold,
      color=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)}
    Row(Modifier.weight(1f).clip(ShapePill)
-    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha=.72f))
-    .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),ShapePill)
+    .glassBg(ShapePill,useHaze=false,subtle=true)
     .noRippleClick{onImport()}.padding(vertical=13.dp),horizontalArrangement=Arrangement.Center,
     verticalAlignment=Alignment.CenterVertically){
     Icon(Icons.Outlined.FileDownload,null,Modifier.size(19.dp))
@@ -3729,7 +3732,7 @@ fun storageRoots(sorted:List<Song>):List<String>{
     verticalAlignment=Alignment.CenterVertically){
     if(list.isNotEmpty())CoverSize(list.first(),48.dp,12.dp,true)
     else Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
-     .background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center){
+     .glassBg(CircleShape,useHaze=false,subtle=true),contentAlignment=Alignment.Center){
      YumaIcon(R.drawable.yuma_queue_music,MaterialTheme.colorScheme.onSurfaceVariant,24.dp)}
     Spacer(Modifier.width(12.dp))
     Column(Modifier.weight(1f)){
@@ -3748,8 +3751,9 @@ fun storageRoots(sorted:List<Song>):List<String>{
     {if(list.isNotEmpty())actions.play(list.shuffled(),0)}).forEach{(t,act)->
    Row(Modifier.weight(1f).height(52.dp)
     .graphicsLayer{alpha=if(list.isNotEmpty())1f else .38f}
-    .clip(ShapePill).background(t.third)
-    .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),ShapePill)
+    .clip(ShapePill)
+    .then(if(t.first=="Putar Semua")Modifier.background(accent)
+     else Modifier.glassBg(ShapePill,useHaze=false,subtle=true))
     .noRippleClick(enabled=list.isNotEmpty()){act()}.padding(vertical=12.dp,horizontal=20.dp),
     horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
     val onAccent=t.first=="Putar Semua"&&accent.luminance()>0.45f
@@ -3801,7 +3805,7 @@ fun storageRoots(sorted:List<Song>):List<String>{
     "artist"->{
      Column(Modifier.fillMaxWidth().padding(top=18.dp,start=16.dp,end=16.dp,bottom=4.dp),horizontalAlignment=Alignment.CenterHorizontally){
       if(value=="Artis Tidak Diketahui"||list.isEmpty())
-       Box(Modifier.size(134.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+       Box(Modifier.size(134.dp).clip(CircleShape).glassBg(CircleShape,useHaze=false,subtle=true),
         contentAlignment=Alignment.Center){Icon(Icons.Outlined.MusicNote,null,Modifier.size(52.dp))}
       else Cover(list.first(),Modifier.size(134.dp),67.dp,true,384)
       Spacer(Modifier.height(18.dp))
@@ -5163,8 +5167,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
      fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
     Spacer(Modifier.height(4.dp))
     Row(Modifier.clip(ShapePill)
-     .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.55f))
-     .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),ShapePill)
+     .glassBg(ShapePill,useHaze=false,subtle=true)
      .padding(horizontal=10.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
      Text(v,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,
       color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -5185,8 +5188,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
  var v by remember(key){mutableFloatStateOf(prefs.getFloat(key,def))}
  val haptics=LocalYumaHaptics.current
  Column(Modifier.fillMaxWidth().padding(bottom=8.dp).clip(RoundedCornerShape(20.dp))
-  .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.45f))
-  .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.18f),RoundedCornerShape(20.dp))
+  .glassBg(RoundedCornerShape(20.dp),useHaze=false,subtle=true)
   .padding(horizontal=12.dp,vertical=10.dp)){
  Row(verticalAlignment=Alignment.CenterVertically){
   PrefIconBox(prefIcon(label));Spacer(Modifier.width(12.dp))
@@ -5248,8 +5250,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
           fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
          if(t.third.isNotBlank()){Spacer(Modifier.height(4.dp))
           Text(t.third,Modifier.clip(ShapePill)
-           .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha=.55f))
-           .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),ShapePill)
+           .glassBg(ShapePill,useHaze=false,subtle=true)
            .padding(horizontal=10.dp,vertical=4.dp),
            style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,
            color=MaterialTheme.colorScheme.onSurfaceVariant)}}
@@ -5262,7 +5263,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
      GroupCard{
       Spacer(Modifier.height(8.dp))
       Row(Modifier.fillMaxWidth().clip(ShapePill)
-       .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
+       .glassBg(ShapePill,useHaze=false,subtle=true).padding(4.dp),
        horizontalArrangement=Arrangement.spacedBy(4.dp)){
        listOf("Sampul" to "cover","Sistem" to "system","Manual" to "manual").forEach{(label,id)->
         val active=settings.accentSource==id
@@ -5295,7 +5296,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       listOf("Sistem" to "system","Terang" to "light","Gelap" to "dark").forEach{(label,id)->
        val active=settings.themeMode==id
        Column(Modifier.weight(1f).clip(ShapeControl)
-        .background(MaterialTheme.colorScheme.surface)
+        .glassBg(ShapeControl,useHaze=false,subtle=true)
         .border(if(active)2.dp else 1.dp,if(active)accent else MaterialTheme.colorScheme.outline,ShapeControl)
         .noRippleClick(haptic=YumaHaptic.Segment){onSettings(settings.copy(themeMode=id))}.padding(8.dp),
         horizontalAlignment=Alignment.CenterHorizontally){
@@ -5317,7 +5318,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
         color=MaterialTheme.colorScheme.onSurfaceVariant)}
       Spacer(Modifier.height(8.dp))
       Row(Modifier.fillMaxWidth().clip(ShapePill)
-       .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
+       .glassBg(ShapePill,useHaze=false,subtle=true).padding(4.dp),
        horizontalArrangement=Arrangement.spacedBy(4.dp)){
        listOf("Gelap","Aurora","DotGrid").forEach{id->
         val active=settings.bgUtama==id
@@ -5385,7 +5386,8 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       Text("Mode Ulang",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
       listOf(0 to "Mati",2 to "Semua",1 to "Satu").forEach{(id,label)->
        Text(label,Modifier.clip(ShapePill)
-        .background(if(settings.repeat==id)accent else MaterialTheme.colorScheme.surfaceContainer)
+        .then(if(settings.repeat==id)Modifier.background(accent)
+         else Modifier.glassBg(ShapePill,useHaze=false,subtle=true))
         .noRippleClick{onSettings(settings.copy(repeat=id))}
         .padding(horizontal=12.dp,vertical=7.dp),style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold,
         color=if(settings.repeat==id)Color(0xFF171310) else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -5424,7 +5426,8 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
   }
  }
  SnackbarHost(snackbar,Modifier.align(Alignment.BottomCenter).padding(bottom=96.dp)){data->
-   Snackbar(data,containerColor=MaterialTheme.colorScheme.surfaceContainer,contentColor=MaterialTheme.colorScheme.onSurface,shape=ShapePill)}
+   Snackbar(data,modifier=Modifier.glassBg(ShapePill,useHaze=false,solid=true),
+    containerColor=Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface,shape=ShapePill)}
  }
 }
 
@@ -5917,7 +5920,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
        eqGains=resample(anchors,settings.eqBands),eqOn=true,autoEqOn=false))},label={Text(name)})}}
    Spacer(Modifier.height(10.dp))
    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(92.dp)
-    .clip(ShapeControl).background(MaterialTheme.colorScheme.surfaceVariant)){
+    .clip(ShapeControl).glassBg(ShapeControl,useHaze=false,subtle=true)){
     val gains=resample(settings.eqGains,48)
     val path=androidx.compose.ui.graphics.Path()
     gains.forEachIndexed{i,g->
@@ -6078,8 +6081,8 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
       pair.forEach{(name,desc,detik)->
        val active=settings.convName==name
        Column(Modifier.weight(1f).clip(ShapeControl)
-        .background(if(active)accent.copy(alpha=.18f)
-         else MaterialTheme.colorScheme.surfaceContainer)
+        .then(if(active)Modifier.background(accent.copy(alpha=.18f))
+         else Modifier.glassBg(ShapeControl,useHaze=false,subtle=true))
         .border(1.dp,if(active)accent else Color.Transparent,ShapeControl)
         .noRippleClick(enabled=dspOn){onSettings(settings.copy(convName=name,
          reverbPreset=when(name){
@@ -6129,7 +6132,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
     listOf("Sedang diputar" to current,"Berikutnya" to next).forEach{(label,song)->
      Column(Modifier.weight(1f).clip(ShapeControl)
-      .background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp)){
+      .glassBg(ShapeControl,useHaze=false,subtle=true).padding(12.dp)){
       Text(label,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold,
        color=MaterialTheme.colorScheme.onSurfaceVariant)
       Text(song?.title?:"—",fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
