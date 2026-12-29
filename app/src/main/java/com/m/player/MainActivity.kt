@@ -4513,9 +4513,11 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   // Dasar selalu opak supaya daftar di belakang tidak tembus ke player.
   // Untuk Sampul dasarnya diambil dari aksen sampul yang digelapkan
   // (darkMuted), bukan #141517 rata, supaya warna cover tetap terasa.
+  // Dua cabang ini harus sama-sama Brush: kalau satu Brush satu Color,
+  // tipe gabungannya Any dan Modifier.background tidak punya kandidat.
   .background(if(wallpaper=="Sampul")
    Brush.verticalGradient(listOf(darkMuted(accent),Color(0xFF0A0B0D)))
-   else Color(0xFF141517))
+   else SolidColor(Color(0xFF141517)))
   .background(if(wallpaper=="Polos")lerp(Color(0xFF141517),accent,0.12f) else Color.Transparent)
   // Glow aksen di belakang sampul: kecil untuk Polos, paling terasa di Sampul.
   .background(Brush.radialGradient(listOf(accent.copy(alpha=when(wallpaper){
