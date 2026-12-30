@@ -125,7 +125,7 @@ fun AuroraBg(accent: Color, playing: Boolean) {
 
 /** Kisi titik halus dengan cahaya aksen yang bergerak pelan di belakangnya. */
 @Composable
-fun DotGridBg(accent: Color, playing: Boolean) {
+fun DotGridBg(accent: Color, playing: Boolean, dark: Int = 100) {
     val clock = ambientPhase(playing, 18f)
     val density = LocalDensity.current
     val step = with(density) { 22.dp.toPx() }
@@ -151,7 +151,7 @@ fun DotGridBg(accent: Color, playing: Boolean) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            drawRect(Color.Black)
+            drawRect(lerp(Color(0xFF2A2C33), Color.Black, (dark.coerceIn(2, 100) - 2) / 98f))
             val ang = clock.floatValue * 2f * PI.toFloat()
             val gx = w * (0.5f + 0.30f * sin(ang * 0.71f) + 0.16f * sin(ang * 1.93f + 1.3f))
             val gy = h * (0.45f + 0.26f * cos(ang * 0.53f + 0.7f) + 0.13f * sin(ang * 1.47f))

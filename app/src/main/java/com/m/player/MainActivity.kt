@@ -500,7 +500,7 @@ data class Settings(
  val autoEqOn:Boolean=false,val haptics:Boolean=true,
  // Background utama aplikasi (layar daftar dan pengaturan), bukan
  // background pemutar. Gelap = perilaku lama tanpa ambient.
- val bgUtama:String="Gelap")
+ val bgUtama:String="Gelap",val dotDark:Int=100)
 // Nilai dari cadangan tidak dipercaya mentah: rentang yang sama dengan
 // settingsFromJson dipakai lagi supaya cadangan lama/rusak tidak
 // menghasilkan pengaturan mustahil.
@@ -512,7 +512,7 @@ fun Settings.sanitized():Settings{
   fontScale=fontScale.coerceIn(0.7f,1.6f),repeat=repeat.takeIf{it in listOf(0,1,2)}?:0,
   rgMode=if(rgMode=="album")"album" else "track",
   accentSource=accentSource.takeIf{it=="cover"||it=="system"||it=="manual"}?:"cover",
-  bgUtama=bgUtama.takeIf{it=="Aurora"||it=="DotGrid"}?:"Gelap")
+  bgUtama=bgUtama.takeIf{it=="Aurora"||it=="DotGrid"}?:"Gelap",dotDark=dotDark.coerceIn(2,100))
 }
 // Pengaturan sekarang disimpan di DataStore (SettingsStore). Fungsi lama
 // di bawah tetap utuh sebagai pembaca migrasi sekali jalan untuk instal
@@ -2645,9 +2645,9 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    // dijeda karena ini latar layar, bukan bagian pemutar. Gelap = tidak
    // ada ambient, jalur lama (Flowing Light/seed) tetap seperti semula.
    if(settings.bgUtama=="Aurora"||settings.bgUtama=="DotGrid"){
-    if(settings.bgUtama=="Aurora")AuroraBg(accent,true) else DotGridBg(accent,true)
+    if(settings.bgUtama=="Aurora")AuroraBg(accent,true) else DotGridBg(accent,true,settings.dotDark)
     // Scrim lama .42 rata menutup hampir separuh ambient. Sekarang gradient:
-    // tipis di atas (aurora masih terlihat), lebih pekat di bawah tempat daftar.
+    if(settings.bgUtama=="Aurora")// Scrim hanya Aurora: tipis di atas, lebih pekat di bawah.
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
      MaterialTheme.colorScheme.background.copy(alpha=.12f),
      MaterialTheme.colorScheme.background.copy(alpha=.30f),
@@ -5419,7 +5419,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       SegmentedRow(listOf("Polos","Aurora","DotGrid"),
        if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama){
        onSettings(settings.copy(bgUtama=if(it=="Polos")"Gelap" else it))}
-      LabelRow("Warna")
+      if(settings.bgUtama=="DotGrid"&&settings.themeMode=="dark"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Kegelapan",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);Text("${settings.dotDark}%",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)};Slider(settings.dotDark.toFloat(),{onSettings(settings.copy(dotDark=it.toInt()))},valueRange=2f..100f,modifier=Modifier.padding(bottom=8.dp),colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))} LabelRow("Warna")
       SegmentedRow(listOf("Sampul","Sistem","Manual"),
        when(settings.accentSource){"system"->"Sistem";"manual"->"Manual";else->"Sampul"}){
        val id=when(it){"Sistem"->"system";"Manual"->"manual";else->"cover"}
@@ -5582,7 +5582,7 @@ fun settingsToJson(s:Settings):JSONObject{
  val o=JSONObject()
  o.put("themeMode",s.themeMode).put("dynAccent",s.dynAccent).put("accentSource",s.accentSource)
   .put("accentName",s.accentName).put("accentSeed",s.accentSeed).put("materialBlur",s.materialBlur).put("haptics",s.haptics)
-  .put("bgUtama",s.bgUtama)
+  .put("bgUtama",s.bgUtama).put("dotDark",s.dotDark)
   .put("showCover",s.showCover).put("showFileName",s.showFileName)
   .put("showNext",s.showNext).put("gestures",s.gestures).put("gridCols",s.gridCols)
   .put("sort",s.sort).put("minDurSec",s.minDurSec).put("lang",s.lang)
@@ -5625,7 +5625,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
   sort=so.optString("sort",base.sort),minDurSec=so.optInt("minDurSec",base.minDurSec),
   lang=so.optString("lang",base.lang),eqOn=if(autoImported)false else so.optBoolean("eqOn",base.eqOn),autoEqOn=autoImported,eqBands=bands,
   haptics=so.optBoolean("haptics",base.haptics),
-  bgUtama=so.optString("bgUtama",base.bgUtama).takeIf{it=="Aurora"||it=="DotGrid"}?:"Gelap",
+  bgUtama=so.optString("bgUtama",base.bgUtama).takeIf{it=="Aurora"||it=="DotGrid"}?:"Gelap",dotDark=so.optInt("dotDark",base.dotDark).coerceIn(2,100),
   eqGains=resample(gains,bands),presetName=so.optString("presetName",base.presetName),
   preamp=d("preamp",base.preamp),bass=d("bass",base.bass),virt=d("virt",base.virt),
   reverbPreset=so.optInt("reverbPreset",base.reverbPreset),loudnessDb=d("loudnessDb",base.loudnessDb),
