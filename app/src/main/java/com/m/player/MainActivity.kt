@@ -2930,12 +2930,15 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
      savePlaylists(playlists+Playlist(nm,emptyList()));showCreatePlaylist=false;openDetail("playlist",nm)}},
     enabled=name.isNotBlank(),modifier=Modifier.fillMaxWidth().height(48.dp),
     shape=ShapePill){Text("Buat",fontWeight=FontWeight.Bold)}}}
+ // Tab terakhir sheet pemutar diingat di sini, di luar key(tick), supaya
+ // tab tidak balik ke sampul tiap sheet dibuka lagi.
+ val playerPageState=remember{mutableIntStateOf(1)}
  AnimatedVisibility(visible=showPlayer&&current!=null,
   enter=slideInVertically(tween(380)){it}+fadeIn(tween(220)),
   exit=slideOutVertically(tween(340)){it}+fadeOut(tween(200))){
   current?.let{cur->key(PlayerOpenRequest.tick){FullPlayer(cur,playing,pos,dur,accent,settings,onSettings,actions,prefs,
    sleepEnd,sleepEndOfTrack,songActions(),songs,queue,currentIndex,
-   onClose={showPlayer=false},onQueue={showQueue=true})}}}
+   onClose={showPlayer=false},onQueue={showQueue=true},pageState=playerPageState)}}}
  if(showQueue){
   // Antrean persis simulasi: panel bawah ngambang, judul kiri,
   // jumlah + chevron kanan, titik tiga tiap lagu (bukan X).
@@ -4460,8 +4463,8 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  settings:Settings,onSettings:(Settings)->Unit,actions:Actions,prefs:SharedPreferences,
  sleepEnd:Long,sleepEndOfTrack:Boolean,sa:SongActions,allSongs:List<Song>,
  queue:List<Song>,currentIndex:Int,
- onClose:()->Unit,onQueue:()->Unit){
- var page by remember{mutableIntStateOf(1)} //0 info 1 sampul 2 lirik
+ onClose:()->Unit,onQueue:()->Unit,pageState:MutableIntState){
+ var page by pageState //0 info 1 sampul 2 lirik, ikut tab terakhir
  var coverAngle by remember(s.id){mutableFloatStateOf(0f)}
  var dragX by remember{mutableFloatStateOf(0f)}
  var pageDrag by remember{mutableFloatStateOf(0f)}
@@ -4584,12 +4587,12 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   // Tarik turun: latar geser apa adanya, tanpa alpha/skala memudar.
   .fillMaxSize()
   // Sudut atas membulat hanya saat sheet ditarik ke bawah: radius tumbuh
-  // mengikuti jarak tarik (0 saat diam, maksimal 28dp saat sheet penuh turun),
+  // mengikuti jarak tarik (0 saat diam, maksimal 36dp saat sheet penuh turun),
   // jadi sudut atas tidak terlihat sebagai kotak kaku. Sudut bawah tidak
   // dibulatkan karena sheet menembus tepi bawah layar.
   .graphicsLayer{
    val prog=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)
-   val r=with(fpDensityTop){28.dp.toPx()}*prog
+   val r=with(fpDensityTop){36.dp.toPx()}*prog
    shape=RoundedCornerShape(r);clip=r>0.5f}
   // Dasar selalu opak supaya daftar di belakang tidak tembus ke player.
   // Untuk Sampul dasarnya diambil dari aksen sampul yang digelapkan
@@ -4642,7 +4645,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   // membulat terlihat utuh dan tidak ada isi yang menonjol di luar sudut.
   .graphicsLayer{
    val prog=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)
-   val r=with(fpDensityTop){28.dp.toPx()}*prog
+   val r=with(fpDensityTop){36.dp.toPx()}*prog
    shape=RoundedCornerShape(r);clip=r>0.5f}
   .windowInsetsPadding(WindowInsets.safeDrawing.only(
    WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(vertical=10.dp)){
@@ -5266,7 +5269,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
         .graphicsLayer{scaleX=scale;scaleY=scale}
         .blur(blurDp)
         .clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null,enabled=line.time>=0){actions.seek(line.time)}
-        .padding(horizontal=24.dp,vertical=12.dp))}}
+        .padding(horizontal=24.dp,vertical=16.dp))}}
     // EM pojok bawah: diklik keluar panel setting lirik.
     if(doc!!.source.isNotBlank())Text(
      if(doc!!.source=="EMBEDDED")"EM" else doc!!.source,style=MaterialTheme.typography.labelSmall,lineHeight=11.sp,
