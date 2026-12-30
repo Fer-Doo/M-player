@@ -2630,6 +2630,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    cat=="settings"&&settingsSection!="home"->settingsBack()
    cat=="aurora"->engineBack()
    else->cat="songs"}}
+ val sheetProgState=remember{mutableFloatStateOf(0f)}
  val hazeState=remember{HazeState()}
  CompositionLocalProvider(LocalHazeState provides if(settings.materialBlur)hazeState else null){
  Box(Modifier.fillMaxSize()){
@@ -2877,7 +2878,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
      change.consume();drag+=d
      scope.launch{drawerAnim.snapTo(with(density){drag.toDp()}.coerceIn(0.dp,drawerW))}}})
   }
-  val sheetProgState=remember{mutableFloatStateOf(0f)}
+  // sheetProgState dideklarasikan di awal MainScreen
   // Mini player di luar konten bergeser: stay saat drawer dibuka/ditutup,
   // dan tetap di atas navigasi bawah pil.
   if(current!=null&&(!showPlayer||sheetProgState.floatValue>0.25f))Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
