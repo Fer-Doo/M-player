@@ -4143,9 +4143,16 @@ private fun darkMuted(c:Color):Color{
 // Scrim panel lirik: gradasi yang hilang mulus di atas dan bawah. Kotak
 // hitam rata .14 sebelumnya kebaca sebagai persegi lebih gelap dari ambient,
 // jadi kelihatan seperti bug. Gradasi tidak punya tepi, jadi tidak ada garis.
-fun Modifier.lyricScrim():Modifier=background(Brush.verticalGradient(listOf(
- Color.Transparent,Color.Black.copy(alpha=.16f),
- Color.Black.copy(alpha=.16f),Color.Transparent)))
+// Fade kiri-kanan juga, biar batas halaman pager tidak jadi garis hitam.
+fun Modifier.lyricScrim():Modifier=graphicsLayer{alpha=0.99f}
+ .background(Brush.verticalGradient(listOf(
+  Color.Transparent,Color.Black.copy(alpha=.16f),
+  Color.Black.copy(alpha=.16f),Color.Transparent)))
+ .drawWithContent{drawContent()
+  drawRect(brush=Brush.horizontalGradient(
+   0f to Color.Transparent,0.10f to Color.Black,
+   0.90f to Color.Black,1f to Color.Transparent),
+   blendMode=BlendMode.DstIn)}
 
 // ---------- Mini player kapsul + layar putar ----------
 @Composable fun MiniPlayer(s:Song,playing:Boolean,pos:State<Long>,dur:State<Long>,accent:Color,settings:Settings,
