@@ -5155,6 +5155,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
    val timed=list.any{it.time>=0}
    val pos=posState.value
    val curIdx=if(timed)list.indexOfLast{it.time in 0..pos} else -1
+   val focusIdx=if(timed)maxOf(curIdx,0) else -1
    val state=rememberLazyListState()
    // Manual hanya dari tarikan jari user. Scroll program (animateScrollToItem)
    // dulu ikut menandai manual 4 detik, baris berikutnya ke-skip lalu loncat.
@@ -5172,15 +5173,15 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
     val lyricViewportHeight=maxHeight
     // Tengah presisi dari ukuran baris aktif yang terukur, bukan offset
     // tebakan: geser selisih pusat baris ke pusat viewport.
-    LaunchedEffect(curIdx,center,lyricViewportHeight){
-     if(curIdx>=0&&prefs.getBoolean("lirikSinkron",true)&&
+    LaunchedEffect(focusIdx,center,lyricViewportHeight){
+     if(focusIdx>=0&&prefs.getBoolean("lirikSinkron",true)&&
       System.currentTimeMillis()>manualUntil)
       try{
-       if(!center){state.animateScrollToItem(curIdx,-40);return@LaunchedEffect}
-       if(!synced){state.scrollToItem(curIdx);synced=true;delay(50)}
+       if(!center){state.animateScrollToItem(focusIdx,-40);return@LaunchedEffect}
+       if(!synced){state.scrollToItem(focusIdx);synced=true;delay(50)}
        val info=state.layoutInfo
-       val item=info.visibleItemsInfo.firstOrNull{it.index==curIdx}
-       if(item==null)state.animateScrollToItem(curIdx)
+       val item=info.visibleItemsInfo.firstOrNull{it.index==focusIdx}
+       if(item==null)state.animateScrollToItem(focusIdx)
        else{
         val viewportCenter=(info.viewportStartOffset+info.viewportEndOffset)/2f
         val delta=(item.offset+item.size/2f)-viewportCenter
@@ -5208,8 +5209,8 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       top=if(center)lyricViewportHeight/2 else 16.dp,
       bottom=if(center)lyricViewportHeight/2 else 16.dp)){
      itemsIndexed(list,key={i,line->"$i-${line.time}"}){i,line->
-      val dist=if(curIdx<0)0 else abs(i-curIdx)
-      val active=i==curIdx
+      val dist=if(focusIdx<0)0 else abs(i-focusIdx)
+      val active=i==focusIdx
       // Ukuran/alpha/blur/geser beranimasi, tidak loncat saat baris berganti.
       val scale by animateFloatAsState(if(active)1.03f else 1f,
        tween(480,easing=FastOutSlowInEasing),label="lyricScale")
@@ -5223,7 +5224,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       // lewat putih tebal, kata yang sedang jalan menyapu putih
       // kiri-ke-kanan, kata sesudahnya coklat dynamic tipis. Putih
       // hanya sebaris aktif; pindah baris, baris lama balik coklat.
-      val shown=if(karaoke&&active&&line.words.isNotEmpty())
+      val shown=if(karaoke&&active&&curIdx>=0&&line.words.isNotEmpty())
        buildAnnotatedString{
         line.words.forEachIndexed{wi,w->
          val next=line.words.getOrNull(wi+1)?.time?:(w.time+600)
