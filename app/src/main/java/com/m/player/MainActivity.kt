@@ -4467,7 +4467,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  var pageDrag by remember{mutableFloatStateOf(0f)}
  var sheetY by remember{mutableFloatStateOf(0f)}
  var queueFrac by remember{mutableFloatStateOf(0f)}
- var dragVel by remember{mutableFloatStateOf(0f)}
+ var dragVel by remember{mutableFloatStateOf(0f)};var lastDragT by remember{mutableLongStateOf(0L)}
  var sheetAnimating by remember{mutableStateOf(false)}
  val fpDensityTop=androidx.compose.ui.platform.LocalDensity.current
  val fpConfig=androidx.compose.ui.platform.LocalConfiguration.current
