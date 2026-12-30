@@ -5248,14 +5248,14 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
         .padding(horizontal=24.dp,vertical=8.dp))}}
     // EM pojok bawah: diklik keluar panel setting lirik.
     if(doc!!.source.isNotBlank())Text(
-     if(doc!!.source=="EMBEDDED")"EM" else doc!!.source,style=MaterialTheme.typography.labelSmall,lineHeight=11.sp,
+     if(doc!!.source=="EMBEDDED")"EM" else doc!!.source,style=MaterialTheme.typography.labelMedium,lineHeight=13.sp,
      fontWeight=FontWeight.ExtraBold,color=Color.White,
-     modifier=Modifier.align(Alignment.BottomEnd).padding(end=24.dp,bottom=6.dp)
-      .clip(ShapePill)
+     modifier=Modifier.align(Alignment.BottomEnd).offset(y=20.dp).padding(end=24.dp)
+      .clip(RoundedCornerShape(6.dp))
       .background(Color.Black.copy(alpha=.28f))
-      .border(0.5.dp,Color.White.copy(alpha=.14f),ShapePill)
+      .border(0.5.dp,Color.White.copy(alpha=.14f),RoundedCornerShape(6.dp))
       .noRippleClick{showLyricSettings=true}
-      .padding(horizontal=5.dp,vertical=2.dp))}}
+      .padding(horizontal=8.dp,vertical=3.dp))}}
   }
  }
  // Tanpa X: tutup lewat tarik turun, ketuk luar, atau tombol kembali.
