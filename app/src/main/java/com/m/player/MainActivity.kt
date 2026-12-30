@@ -51,6 +51,8 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.Orientation
@@ -4465,9 +4467,10 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  queue:List<Song>,currentIndex:Int,
  onClose:()->Unit,onQueue:()->Unit,pageState:MutableIntState){
  var page by pageState //0 info 1 sampul 2 lirik, ikut tab terakhir
+ // Pager 1:1 ala Salt: halaman tetangga ikut gerak mengikuti jari.
+ val pagerState=rememberPagerState(initialPage=page.coerceIn(0,2)){3}
+ LaunchedEffect(pagerState){snapshotFlow{pagerState.currentPage}.collect{page=it}}
  var coverAngle by remember(s.id){mutableFloatStateOf(0f)}
- var dragX by remember{mutableFloatStateOf(0f)}
- var pageDrag by remember{mutableFloatStateOf(0f)}
  var sheetY by remember{mutableFloatStateOf(0f)}
  var queueFrac by remember{mutableFloatStateOf(0f)}
  var dragVel by remember{mutableFloatStateOf(0f)};var lastDragT by remember{mutableLongStateOf(0L)}
@@ -4504,15 +4507,6 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
    Animatable(queueFrac).animateTo(if(open)1f else 0f,
     spring(dampingRatio=0.86f,stiffness=240f),
     initialVelocity=(-dragVel/queuePanelHpx).coerceIn(-3f,3f)){queueFrac=value}}}
- // Pager ngikut jari: halaman geser 1:1 saat ditarik, lepas meluncur pelan
- // keluar lalu halaman tujuan masuk dari sisi berlawanan (compare Salt).
- fun slidePage(dir:Int){val target=(page+dir).coerceIn(0,2)
-  if(target==page){snapJob?.cancel();snapJob=sheetScope.launch{
-   Animatable(pageDrag).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){pageDrag=value}};return}
-  snapJob?.cancel();snapJob=sheetScope.launch{
-   Animatable(pageDrag).animateTo(-dir*460f,tween(280,easing=FastOutSlowInEasing)){pageDrag=value}
-   page=target;pageDrag=dir*460f
-   Animatable(pageDrag).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){pageDrag=value}}}
  var dragMode by remember{mutableIntStateOf(0)} //0 belum,1 sheet,2 antrean
  // Sumbu tegak dibaca Modifier.draggable, jadi slop bawaan Compose yang
  // memutuskan sumbu; tidak ada lagi ambang 4px buatan. Arah ditentukan sekali
@@ -4553,19 +4547,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
     if(dragMode==2){dragVel=v;snapQueue(queueFrac>0.32f||v<-700f)}
     else snapSheet(sheetY>fpScreenHpx*0.25f,v)
     dragMode=0})
-  .then(if(prefs.getBoolean("gesturGeserHalaman",true))
-   Modifier.pointerInput(page,sens){detectHorizontalDragGestures(
-    onDragStart={snapJob?.cancel();dragX=0f;pageDrag=0f},
-    onDragEnd={when{dragX<-90*sens->slidePage(1);dragX>90*sens->slidePage(-1);else->slidePage(0)}
-     dragX=0f;pageDrag=0f},
-    onDragCancel={slidePage(0);dragX=0f;pageDrag=0f}){change,dx->
-    change.consume();dragX+=dx
-    pageDrag=when{
-     page==0&&dragX>0->dragX*0.35f
-     page==2&&dragX<0->dragX*0.35f
-     else->dragX}.coerceIn(-460f,460f)}}
-   else Modifier)
- else Modifier
+  else Modifier
  // Belakang sheet player transparan (arahan Bos): lagu di belakang kelihatan
  // di pojok atas dan strip bawah, ngga kepotong band/kuping hitam.
  // Celah 10dp di kiri dan kanan dihapus: celah itu memperlihatkan latar
@@ -4673,17 +4655,19 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
    // karena gestur ini tidak dipasang di sana. Daftar lirik tetap menang
    // untuk scroll-nya, sisanya diteruskan ke sheet lewat nested scroll.
    .then(sheetDragMod)
-   .nestedScroll(sheetNested)
-   .offset{IntOffset(pageDrag.roundToInt(),0)},
+   .nestedScroll(sheetNested),
    contentAlignment=Alignment.Center){
    // Halaman lirik digambar selebar panel: scrim-nya jadi menyentuh tepi
    // kiri dan kanan, tidak ada pita 24dp yang lebih terang di sisinya.
    // Halaman lain tetap memakai padding 24dp, dan teks lirik tetap 24dp
    // dari tepi lewat contentPadding LazyColumn.
+   HorizontalPager(state=pagerState,
+    userScrollEnabled=settings.gestures&&prefs.getBoolean("gesturGeserHalaman",true),
+    modifier=Modifier.fillMaxSize()){pg->
    Box(Modifier.fillMaxSize().then(
-    if(page==2&&settings.lyricsOn)Modifier else Modifier.padding(horizontal=24.dp)),
+    if(pg==2&&settings.lyricsOn)Modifier else Modifier.padding(horizontal=24.dp)),
     contentAlignment=Alignment.Center){
-   when(page){
+   when(pg){
     0->Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
      verticalArrangement=Arrangement.spacedBy(12.dp)){
      Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
@@ -4736,8 +4720,8 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
      // lama "Piringan" tidak lagi membocorkan piringan ke mode lain.
      val round=prefs.getString("gayaPemutar","Bawaan")=="Lingkaran"
      val spinOn=prefs.getBoolean("spin",true)
-     LaunchedEffect(playing,round,spinOn,pageDrag,sheetY){
-      while(playing&&round&&spinOn&&pageDrag==0f&&sheetY==0f){
+     LaunchedEffect(playing,round,spinOn,pagerState.isScrollInProgress,sheetY){
+      while(playing&&round&&spinOn&&!pagerState.isScrollInProgress&&sheetY==0f){
        coverAngle=(coverAngle+0.4f)%360f;delay(16)}}
      BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
       val coverSize=minOf(368.dp,maxWidth*0.92f,maxHeight*0.94f)
@@ -4755,11 +4739,12 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
      }
    }
    }
+   }
   }
   Row(Modifier.padding(top=2.dp),horizontalArrangement=Arrangement.spacedBy(7.dp),
    verticalAlignment=Alignment.CenterVertically){
    (0..2).forEach{pg->
-    Box(Modifier.width(26.dp).height(22.dp).noRippleClick{page=pg},contentAlignment=Alignment.Center){
+    Box(Modifier.width(26.dp).height(22.dp).noRippleClick{sheetScope.launch{pagerState.animateScrollToPage(pg)}},contentAlignment=Alignment.Center){
      val dotW by animateDpAsState(if(page==pg)18.dp else 7.dp,tween(380,easing=FastOutSlowInEasing),label="dot")
      Box(Modifier.width(dotW).height(7.dp).clip(ShapePill)
       .background(if(page==pg)accent else Color.White.copy(alpha=.3f)))}}}
