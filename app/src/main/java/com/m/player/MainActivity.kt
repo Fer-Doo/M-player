@@ -5250,7 +5250,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
     if(doc!!.source.isNotBlank())Text(
      if(doc!!.source=="EMBEDDED")"EM" else doc!!.source,style=MaterialTheme.typography.labelMedium,lineHeight=13.sp,
      fontWeight=FontWeight.ExtraBold,color=Color.White,
-     modifier=Modifier.align(Alignment.BottomEnd).offset(y=20.dp).padding(end=24.dp)
+     modifier=Modifier.align(Alignment.BottomEnd).padding(end=24.dp,bottom=2.dp)
       .clip(RoundedCornerShape(6.dp))
       .background(Color.Black.copy(alpha=.28f))
       .border(0.5.dp,Color.White.copy(alpha=.14f),RoundedCornerShape(6.dp))
