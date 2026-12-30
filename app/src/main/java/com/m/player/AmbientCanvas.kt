@@ -151,7 +151,7 @@ fun DotGridBg(accent: Color, playing: Boolean) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            drawRect(Color(0xFF0A0B0D))
+            drawRect(Color(0xFF050607))
             val ang = clock.floatValue * 2f * PI.toFloat()
             val gx = w * (0.5f + 0.28f * sin(ang))
             val gy = h * (0.42f + 0.14f * cos(ang))
