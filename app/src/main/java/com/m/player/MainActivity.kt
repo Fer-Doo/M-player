@@ -5249,7 +5249,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
     if(doc!!.source.isNotBlank())Text(
      if(doc!!.source=="EMBEDDED")"EM" else doc!!.source,style=MaterialTheme.typography.labelSmall,lineHeight=11.sp,
      fontWeight=FontWeight.ExtraBold,color=Color.White,
-     modifier=Modifier.align(Alignment.BottomEnd).padding(end=16.dp,bottom=6.dp)
+     modifier=Modifier.align(Alignment.BottomEnd).padding(end=24.dp,bottom=6.dp)
       .clip(ShapePill)
       .background(Color.Black.copy(alpha=.28f))
       .border(0.5.dp,Color.White.copy(alpha=.14f),ShapePill)
