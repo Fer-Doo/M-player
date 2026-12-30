@@ -4578,8 +4578,8 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   .graphicsLayer{
    val prog=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)
    val r=with(fpDensityTop){36.dp.toPx()}*prog
-   val sc=1f-0.05f*prog;scaleX=sc;scaleY=sc
-   transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0.5f,0f)
+   val sc=1f-0.18f*prog;scaleX=sc;scaleY=sc
+   transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0.5f,1f)
    shape=RoundedCornerShape(r);clip=r>0.5f}
   // Dasar selalu opak supaya daftar di belakang tidak tembus ke player.
   // Untuk Sampul dasarnya diambil dari aksen sampul yang digelapkan
@@ -4633,8 +4633,8 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   .graphicsLayer{
    val prog=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)
    val r=with(fpDensityTop){36.dp.toPx()}*prog
-   val sc=1f-0.05f*prog;scaleX=sc;scaleY=sc
-   transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0.5f,0f)
+   val sc=1f-0.18f*prog;scaleX=sc;scaleY=sc
+   transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0.5f,1f)
    shape=RoundedCornerShape(r);clip=r>0.5f}
   .windowInsetsPadding(WindowInsets.safeDrawing.only(
    WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(vertical=10.dp)){
