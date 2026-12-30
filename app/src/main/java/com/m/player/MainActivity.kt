@@ -4568,19 +4568,19 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  // Lapisan latar pemutar: penuh sampai tepi layar, tanpa radius sudut dan
  // tanpa shadow, jadi tidak ada celah atau sudut yang memperlihatkan latar
  // aplikasi. Resep latar Sampul/Dinamis/Polos tidak diubah.
- Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}
+ Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}.fillMaxSize().graphicsLayer{
+val prog=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)
+val r=with(fpDensityTop){36.dp.toPx()}*prog
+val sc=1f-0.18f*prog;scaleX=sc;scaleY=sc
+transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0.5f,1f)
+shape=RoundedCornerShape(r);clip=r>0.5f}){
+Box(Modifier
   // Tarik turun: latar geser apa adanya, tanpa alpha/skala memudar.
   .fillMaxSize()
   // Sudut atas membulat hanya saat sheet ditarik ke bawah: radius tumbuh
   // mengikuti jarak tarik (0 saat diam, maksimal 36dp saat sheet penuh turun),
   // jadi sudut atas tidak terlihat sebagai kotak kaku. Sudut bawah tidak
   // dibulatkan karena sheet menembus tepi bawah layar.
-  .graphicsLayer{
-   val prog=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)
-   val r=with(fpDensityTop){36.dp.toPx()}*prog
-   val sc=1f-0.18f*prog;scaleX=sc;scaleY=sc
-   transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0.5f,1f)
-   shape=RoundedCornerShape(r);clip=r>0.5f}
   // Dasar selalu opak supaya daftar di belakang tidak tembus ke player.
   // Untuk Sampul dasarnya diambil dari aksen sampul yang digelapkan
   // (darkMuted), bukan #141517 rata, supaya warna cover tetap terasa.
@@ -4627,15 +4627,10 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  // Isi pemutar tetap di posisi lama (inset safe area atas/kiri/kanan dan
  // padding vertikal 10dp), jadi play, prev, next, sampul, judul, progres,
  // dan baris tombol bawah tidak bergeser.
- Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}.fillMaxSize()
+ }
+Box(Modifier.fillMaxSize()
   // Isi ikut ter-clip radius yang sama dengan lapisan latar, jadi sudut atas
   // membulat terlihat utuh dan tidak ada isi yang menonjol di luar sudut.
-  .graphicsLayer{
-   val prog=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)
-   val r=with(fpDensityTop){36.dp.toPx()}*prog
-   val sc=1f-0.18f*prog;scaleX=sc;scaleY=sc
-   transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0.5f,1f)
-   shape=RoundedCornerShape(r);clip=r>0.5f}
   .windowInsetsPadding(WindowInsets.safeDrawing.only(
    WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(vertical=10.dp)){
  Column(Modifier.fillMaxSize().padding(bottom=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
