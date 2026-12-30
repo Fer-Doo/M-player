@@ -4516,6 +4516,10 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   object:NestedScrollConnection{
    override fun onPreScroll(available:androidx.compose.ui.geometry.Offset,source:NestedScrollSource):androidx.compose.ui.geometry.Offset{
     if(source!=NestedScrollSource.UserInput)return androidx.compose.ui.geometry.Offset.Zero
+    if(queueFrac>0f&&available.y>0f){
+     val dy=minOf(available.y,queueFrac*queuePanelHpx)
+     queueFrac=(queueFrac-dy/queuePanelHpx).coerceIn(0f,1f)
+     return androidx.compose.ui.geometry.Offset(0f,dy)}
     if(sheetY>0f&&available.y<0f){
      val dy=if(sheetY+available.y<0f)-sheetY else available.y
      sheetY=(sheetY+dy).coerceAtLeast(0f)
@@ -4525,12 +4529,16 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
     if(source!=NestedScrollSource.UserInput)return androidx.compose.ui.geometry.Offset.Zero
     if(available.y>0f){sheetY+=available.y
      return androidx.compose.ui.geometry.Offset(0f,available.y)}
+    if(available.y<0f&&prefs.getBoolean("gesturNaikAntrean",true)){
+     queueFrac=(queueFrac-available.y/queuePanelHpx).coerceIn(0f,1f)
+     return androidx.compose.ui.geometry.Offset(0f,available.y)}
     return androidx.compose.ui.geometry.Offset.Zero}
    override suspend fun onPreFling(available:Velocity):Velocity{
     if(sheetY>0f){snapSheet(sheetY>fpScreenHpx*0.25f,available.y);return available}
     return Velocity.Zero}
    override suspend fun onPostFling(consumed:Velocity,available:Velocity):Velocity{
-    if(sheetY>0f)snapSheet(sheetY>fpScreenHpx*0.25f,available.y)
+    if(queueFrac>0f&&queueFrac<1f){dragVel=available.y;snapQueue(queueFrac>0.32f||available.y<-700f)}
+    else if(sheetY>0f)snapSheet(sheetY>fpScreenHpx*0.25f,available.y)
     return Velocity.Zero}}}
  val sheetDragMod=if(settings.gestures)Modifier
   .draggable(state=sheetDrag,orientation=Orientation.Vertical,enabled=true,
