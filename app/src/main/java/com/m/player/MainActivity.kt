@@ -52,6 +52,8 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -4491,8 +4493,8 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  fun snapSheet(close:Boolean,velocity:Float=0f){snapJob?.cancel();snapJob=sheetScope.launch{
    sheetAnimating=true
    val v=velocity.coerceIn(-6000f,6000f)
-   if(close){Animatable(sheetY).animateTo(1100f,spring(dampingRatio=1f,stiffness=500f),initialVelocity=v){sheetY=value};onClose()}
-   else Animatable(sheetY).animateTo(0f,spring(dampingRatio=1f,stiffness=500f),initialVelocity=v){sheetY=value}
+   if(close){Animatable(sheetY).animateTo(1100f,spring(dampingRatio=1f,stiffness=250f),initialVelocity=v){sheetY=value};onClose()}
+   else Animatable(sheetY).animateTo(0f,spring(dampingRatio=1f,stiffness=250f),initialVelocity=v){sheetY=value}
    sheetAnimating=false}}
  // Panel antrean asli: fraksi ikut jari, lepas spring nerusin velocity jari.
  // Tidak ada hard-stop -460 dan tidak ada dialog yang muncul ngagetin.
@@ -4576,6 +4578,8 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   .graphicsLayer{
    val prog=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)
    val r=with(fpDensityTop){36.dp.toPx()}*prog
+   val sc=1f-0.05f*prog;scaleX=sc;scaleY=sc
+   transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0.5f,0f)
    shape=RoundedCornerShape(r);clip=r>0.5f}
   // Dasar selalu opak supaya daftar di belakang tidak tembus ke player.
   // Untuk Sampul dasarnya diambil dari aksen sampul yang digelapkan
@@ -4629,6 +4633,8 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   .graphicsLayer{
    val prog=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)
    val r=with(fpDensityTop){36.dp.toPx()}*prog
+   val sc=1f-0.05f*prog;scaleX=sc;scaleY=sc
+   transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0.5f,0f)
    shape=RoundedCornerShape(r);clip=r>0.5f}
   .windowInsetsPadding(WindowInsets.safeDrawing.only(
    WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(vertical=10.dp)){
@@ -4663,6 +4669,8 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
    // Halaman lain tetap memakai padding 24dp, dan teks lirik tetap 24dp
    // dari tepi lewat contentPadding LazyColumn.
    HorizontalPager(state=pagerState,
+ flingBehavior=PagerDefaults.flingBehavior(state=pagerState,
+  snapAnimationSpec=spring(stiffness=Spring.StiffnessMediumLow)),
     userScrollEnabled=settings.gestures&&prefs.getBoolean("gesturGeserHalaman",true),
     modifier=Modifier.fillMaxSize()){pg->
    Box(Modifier.fillMaxSize().then(
