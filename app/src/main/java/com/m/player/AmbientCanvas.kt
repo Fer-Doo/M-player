@@ -159,7 +159,7 @@ fun DotGridBg(accent: Color, playing: Boolean) {
             val glow = Offset(gx, gy)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(accent.copy(alpha = 0.22f), Color.Transparent),
+                    colors = listOf(accent.copy(alpha = 0.30f), Color.Transparent),
                     center = glow,
                     radius = gr
                 ),
@@ -168,13 +168,15 @@ fun DotGridBg(accent: Color, playing: Boolean) {
             )
             // Satu panggilan untuk semua titik; alfa bernapas pelan.
             val breathe = 0.08f + 0.04f * (0.5f + 0.5f * sin(ang * 0.5f))
-            drawPoints(
-                points = dots,
-                pointMode = PointMode.Points,
-                color = dotColor.copy(alpha = breathe),
-                strokeWidth = dotWidth,
-                cap = StrokeCap.Round
-            )
+            for (d in dots) {
+                val dx = d.x - gx; val dy = d.y - gy
+                val k = kotlin.math.exp(-(dx * dx + dy * dy) / (gr * gr * 0.35f))
+                drawCircle(
+                    color = lerp(dotColor, accent, k).copy(alpha = (breathe + 0.55f * k).coerceIn(0f, 1f)),
+                    radius = dotWidth * (0.5f + 0.5f * k),
+                    center = d
+                )
+            }
             drawRect(
                 Brush.verticalGradient(
                     listOf(
