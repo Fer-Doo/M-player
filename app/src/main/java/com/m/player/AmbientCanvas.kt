@@ -126,7 +126,7 @@ fun AuroraBg(accent: Color, playing: Boolean) {
 /** Kisi titik halus dengan cahaya aksen yang bergerak pelan di belakangnya. */
 @Composable
 fun DotGridBg(accent: Color, playing: Boolean) {
-    val clock = ambientPhase(playing, 38f)
+    val clock = ambientPhase(playing, 18f)
     val density = LocalDensity.current
     val step = with(density) { 22.dp.toPx() }
     val dotWidth = with(density) { 2.6.dp.toPx() }
@@ -151,7 +151,7 @@ fun DotGridBg(accent: Color, playing: Boolean) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            drawRect(AmbientBase)
+            drawRect(Color(0xFF0A0B0D))
             val ang = clock.floatValue * 2f * PI.toFloat()
             val gx = w * (0.5f + 0.28f * sin(ang))
             val gy = h * (0.42f + 0.14f * cos(ang))
@@ -159,7 +159,7 @@ fun DotGridBg(accent: Color, playing: Boolean) {
             val glow = Offset(gx, gy)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(accent.copy(alpha = 0.18f), Color.Transparent),
+                    colors = listOf(accent.copy(alpha = 0.22f), Color.Transparent),
                     center = glow,
                     radius = gr
                 ),
@@ -167,7 +167,7 @@ fun DotGridBg(accent: Color, playing: Boolean) {
                 center = glow
             )
             // Satu panggilan untuk semua titik; alfa bernapas pelan.
-            val breathe = 0.13f + 0.05f * (0.5f + 0.5f * sin(ang * 0.5f))
+            val breathe = 0.08f + 0.04f * (0.5f + 0.5f * sin(ang * 0.5f))
             drawPoints(
                 points = dots,
                 pointMode = PointMode.Points,
