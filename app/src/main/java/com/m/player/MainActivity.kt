@@ -2877,9 +2877,13 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
      change.consume();drag+=d
      scope.launch{drawerAnim.snapTo(with(density){drag.toDp()}.coerceIn(0.dp,drawerW))}}})
   }
+  val sheetProgState=remember{mutableFloatStateOf(0f)}
   // Mini player di luar konten bergeser: stay saat drawer dibuka/ditutup,
   // dan tetap di atas navigasi bawah pil.
-  if(current!=null&&!showPlayer)Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+  if(current!=null&&(!showPlayer||sheetProgState.floatValue>0.25f))Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+   .graphicsLayer{
+    val p=if(showPlayer)((sheetProgState.floatValue-0.25f)/0.5f).coerceIn(0f,1f) else 1f
+    alpha=p;translationY=(1f-p)*60f}
    .windowInsetsPadding(WindowInsets.safeDrawing)){
     MiniPlayer(current,playing,pos,dur,accent,settings,actions,
      onOpen={showPlayer=true})}
@@ -2942,7 +2946,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
   exit=slideOutVertically(tween(340)){it}+fadeOut(tween(200))){
   current?.let{cur->key(PlayerOpenRequest.tick){FullPlayer(cur,playing,pos,dur,accent,settings,onSettings,actions,prefs,
    sleepEnd,sleepEndOfTrack,songActions(),songs,queue,currentIndex,
-   onClose={showPlayer=false},onQueue={showQueue=true},pageState=playerPageState)}}}
+   onClose={showPlayer=false},onQueue={showQueue=true},pageState=playerPageState,sheetProgState=sheetProgState)}}}
  if(showQueue){
   // Antrean persis simulasi: panel bawah ngambang, judul kiri,
   // jumlah + chevron kanan, titik tiga tiap lagu (bukan X).
@@ -4460,7 +4464,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  settings:Settings,onSettings:(Settings)->Unit,actions:Actions,prefs:SharedPreferences,
  sleepEnd:Long,sleepEndOfTrack:Boolean,sa:SongActions,allSongs:List<Song>,
  queue:List<Song>,currentIndex:Int,
- onClose:()->Unit,onQueue:()->Unit,pageState:MutableIntState){
+ onClose:()->Unit,onQueue:()->Unit,pageState:MutableIntState,sheetProgState:androidx.compose.runtime.MutableFloatState){
  var page by pageState //0 info 1 sampul 2 lirik, ikut tab terakhir
  // Pager 1:1 ala Salt: halaman tetangga ikut gerak mengikuti jari.
  val pagerState=rememberPagerState(initialPage=page.coerceIn(0,2)){3}
@@ -4476,6 +4480,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  val queuePanelHpx=with(fpDensityTop){queuePanelHdp.toPx()}
  // Tinggi layar dalam px untuk menghitung progres tarik sheet (radius sudut atas).
  val fpScreenHpx=fpConfig.screenHeightDp.toFloat()*fpDensityTop.density
+ LaunchedEffect(sheetY){sheetProgState.floatValue=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)}
  val sheetScope=rememberCoroutineScope()
  var showSleep by remember{mutableStateOf(false)}
  val act=LocalContext.current as? Activity
