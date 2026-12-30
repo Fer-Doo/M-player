@@ -4763,23 +4763,16 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=6.dp),
    verticalAlignment=Alignment.CenterVertically){
    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-    GlassIconBtn(size=48.dp,iconSize=22.dp,label="Ulangi",
-     tint=if(settings.repeat>0)accent else Color.White,
-     icon=if(settings.repeat==1)Icons.Outlined.RepeatOne else Icons.Outlined.Repeat){
-     onSettings(settings.copy(repeat=when(settings.repeat){0->2;2->1;else->0}))}}
+    Box(Modifier.size(48.dp).noRippleClick(label="Ulangi"){onSettings(settings.copy(repeat=when(settings.repeat){0->2;2->1;else->0}))},contentAlignment=Alignment.Center){Icon(if(settings.repeat==1)Icons.Outlined.RepeatOne else Icons.Outlined.Repeat,null,tint=if(settings.repeat>0)accent else Color.White,modifier=Modifier.size(22.dp))}}
    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-    GlassIconBtn(size=48.dp,iconSize=22.dp,label="Timer tidur",
-     tint=if(sleepEnd>0||sleepEndOfTrack)accent else Color.White,
-     icon=Icons.Outlined.Timer){showSleep=true}
+    Box(Modifier.size(48.dp).noRippleClick(label="Timer tidur"){showSleep=true},contentAlignment=Alignment.Center){Icon(Icons.Outlined.Timer,null,tint=if(sleepEnd>0||sleepEndOfTrack)accent else Color.White,modifier=Modifier.size(22.dp))}
     if(sleepEnd>0)Box(Modifier.align(Alignment.TopEnd).padding(end=18.dp,top=2.dp)
      .clip(ShapePill).background(accent).padding(horizontal=6.dp,vertical=1.dp)){
      Text("${((sleepEnd-System.currentTimeMillis())/60000).coerceAtLeast(1)}",
       style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.ExtraBold,
       color=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)}}
    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-    GlassIconBtn(size=48.dp,iconSize=22.dp,label="Gelombang audio",
-     tint=if(settings.waveOn)accent else Color.White,
-     icon=Icons.Outlined.GraphicEq){onSettings(settings.copy(waveOn=!settings.waveOn))}}
+    Box(Modifier.size(48.dp).noRippleClick(label="Gelombang audio"){onSettings(settings.copy(waveOn=!settings.waveOn))},contentAlignment=Alignment.Center){Icon(Icons.Outlined.GraphicEq,null,tint=if(settings.waveOn)accent else Color.White,modifier=Modifier.size(22.dp))}}
    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){PlayerMenu(s,sa,settings)}}
   Spacer(Modifier.height(6.dp))
  }
