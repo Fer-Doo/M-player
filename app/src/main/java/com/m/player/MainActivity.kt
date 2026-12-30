@@ -5115,9 +5115,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
  val pos=posState.value
  val line=lines.lastOrNull{it.first in 0..pos}?.second?:""
  if(line.isNotBlank())Text(line,color=accent,fontWeight=FontWeight.SemiBold,
-  modifier=Modifier.clip(ShapePill).background(Color.Black.copy(alpha=.24f))
-   .border(0.5.dp,Color.White.copy(alpha=.14f),ShapePill)
-   .padding(horizontal=14.dp,vertical=6.dp),
+  modifier=Modifier.padding(horizontal=14.dp,vertical=6.dp),
   lineHeight=18.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,
   style=MaterialTheme.typography.bodyMedium.copy(shadow=when{
    prefs.getBoolean("lyricGlow",false)->androidx.compose.ui.graphics.Shadow(accent,
