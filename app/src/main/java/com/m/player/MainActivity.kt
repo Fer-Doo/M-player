@@ -51,6 +51,9 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.rotate
@@ -4460,11 +4463,12 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  onClose:()->Unit,onQueue:()->Unit){
  var page by remember{mutableIntStateOf(1)} //0 info 1 sampul 2 lirik
  var coverAngle by remember(s.id){mutableFloatStateOf(0f)}
- var dragX by remember{mutableFloatStateOf(0f)};var dragY by remember{mutableFloatStateOf(0f)}
+ var dragX by remember{mutableFloatStateOf(0f)}
  var pageDrag by remember{mutableFloatStateOf(0f)}
  var sheetY by remember{mutableFloatStateOf(0f)}
  var queueFrac by remember{mutableFloatStateOf(0f)}
- var dragVel by remember{mutableFloatStateOf(0f)};var lastDragT by remember{mutableLongStateOf(0L)}
+ var dragVel by remember{mutableFloatStateOf(0f)}
+ var sheetAnimating by remember{mutableStateOf(false)}
  val fpDensityTop=androidx.compose.ui.platform.LocalDensity.current
  val fpConfig=androidx.compose.ui.platform.LocalConfiguration.current
  val queuePanelHdp=minOf(540f,fpConfig.screenHeightDp*0.62f).dp
@@ -4485,9 +4489,12 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   onDispose{act?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
    if(Build.VERSION.SDK_INT>=30)act?.window?.insetsController?.show(android.view.WindowInsets.Type.statusBars())}}
  val sens=when(prefs.getString("gesturSensitivitas","Sedang")){"Rendah"->1.5f;"Tinggi"->0.6f;else->1f}
- fun snapSheet(close:Boolean){snapJob?.cancel();snapJob=sheetScope.launch{
-   if(close){Animatable(sheetY).animateTo(1100f,tween(280,easing=FastOutSlowInEasing)){sheetY=value};onClose()}
-   else Animatable(sheetY).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){sheetY=value}}}
+ fun snapSheet(close:Boolean,velocity:Float=0f){snapJob?.cancel();snapJob=sheetScope.launch{
+   sheetAnimating=true
+   val v=velocity.coerceIn(-6000f,6000f)
+   if(close){Animatable(sheetY).animateTo(1100f,spring(dampingRatio=1f,stiffness=500f),initialVelocity=v){sheetY=value};onClose()}
+   else Animatable(sheetY).animateTo(0f,spring(dampingRatio=1f,stiffness=500f),initialVelocity=v){sheetY=value}
+   sheetAnimating=false}}
  // Panel antrean asli: fraksi ikut jari, lepas spring nerusin velocity jari.
  // Tidak ada hard-stop -460 dan tidak ada dialog yang muncul ngagetin.
  fun snapQueue(open:Boolean){snapJob?.cancel();snapJob=sheetScope.launch{
@@ -4503,61 +4510,59 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
    Animatable(pageDrag).animateTo(-dir*460f,tween(280,easing=FastOutSlowInEasing)){pageDrag=value}
    page=target;pageDrag=dir*460f
    Animatable(pageDrag).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){pageDrag=value}}}
- var dragAxis by remember{mutableIntStateOf(0)} //0 belum,1 vertikal,2 horizontal
- // Tab lirik: daftar lirik tetap menang saat masih bisa di-scroll. Sisa geser
- // yang tidak dipakai daftar (misal sudah di puncak) diteruskan ke sheet, jadi
- // tarik ke bawah dari lirik tetap menutup sheet, bukan balik ke cover.
+ var dragMode by remember{mutableIntStateOf(0)} //0 belum,1 sheet,2 antrean
+ // Sumbu tegak dibaca Modifier.draggable, jadi slop bawaan Compose yang
+ // memutuskan sumbu; tidak ada lagi ambang 4px buatan. Arah ditentukan sekali
+ // dari delta pertama: ke bawah menarik sheet, ke atas membuka antrean.
+ val sheetDrag=rememberDraggableState{delta->
+  if(dragMode==0)dragMode=if(delta>=0f)1
+   else if(prefs.getBoolean("gesturNaikAntrean",true))2 else 1
+  if(dragMode==1)sheetY=(sheetY+delta).coerceIn(0f,fpScreenHpx)
+  else queueFrac=(queueFrac-delta/queuePanelHpx).coerceIn(0f,1f)}
+ // Tab lirik: jari naik, sheet naik dulu baru lirik scroll. Jari turun, lirik
+ // scroll ke puncak dulu baru sheet turun. Scroll programatik tidak menarik
+ // sheet. Fling diserahkan dengan aturan yang sama.
  val sheetNested=remember{
   object:NestedScrollConnection{
    override fun onPreScroll(available:androidx.compose.ui.geometry.Offset,source:NestedScrollSource):androidx.compose.ui.geometry.Offset{
+    if(source!=NestedScrollSource.UserInput)return androidx.compose.ui.geometry.Offset.Zero
     if(sheetY>0f&&available.y<0f){
      val dy=if(sheetY+available.y<0f)-sheetY else available.y
      sheetY=(sheetY+dy).coerceAtLeast(0f)
      return androidx.compose.ui.geometry.Offset(0f,dy)}
     return androidx.compose.ui.geometry.Offset.Zero}
    override fun onPostScroll(consumed:androidx.compose.ui.geometry.Offset,available:androidx.compose.ui.geometry.Offset,source:NestedScrollSource):androidx.compose.ui.geometry.Offset{
+    if(source!=NestedScrollSource.UserInput)return androidx.compose.ui.geometry.Offset.Zero
     if(available.y>0f){sheetY+=available.y
      return androidx.compose.ui.geometry.Offset(0f,available.y)}
     return androidx.compose.ui.geometry.Offset.Zero}
+   override suspend fun onPreFling(available:Velocity):Velocity{
+    if(sheetY>0f){snapSheet(sheetY>fpScreenHpx*0.25f,available.y);return available}
+    return Velocity.Zero}
    override suspend fun onPostFling(consumed:Velocity,available:Velocity):Velocity{
-    if(sheetY>0f)snapSheet(sheetY>fpScreenHpx*0.25f)
+    if(sheetY>0f)snapSheet(sheetY>fpScreenHpx*0.25f,available.y)
     return Velocity.Zero}}}
- val gestureMod=if(settings.gestures)Modifier.pointerInput(sens){
-  detectDragGestures(onDragStart={snapJob?.cancel();dragAxis=0;dragX=0f;dragY=0f;dragVel=0f;lastDragT=0L},
-   onDragEnd={
-   if(dragAxis==1){
-    if(dragY<0f){
-     if(prefs.getBoolean("gesturNaikAntrean",true))
-      snapQueue(queueFrac>0.32f||dragVel<-700f)
-     else snapQueue(false)}
-    // Tarik turun menutup sheet dari tab mana pun, termasuk lirik.
-    else snapSheet(dragY>fpScreenHpx*0.25f)}
-   else if(dragAxis==2&&prefs.getBoolean("gesturGeserHalaman",true)){
-    when{dragX<-90*sens->slidePage(1);dragX>90*sens->slidePage(-1);else->slidePage(0)}}
-   else slidePage(0)
-   dragX=0f;dragY=0f;dragAxis=0},
-   onDragCancel={dragX=0f;dragY=0f;dragAxis=0
-    if(queueFrac>0.01f)snapQueue(false)
-    if(sheetY>0f)snapSheet(false);slidePage(0)}){change,d->
-   change.consume();dragX+=d.x;dragY+=d.y
-   val now=System.currentTimeMillis()
-   if(lastDragT>0L&&now>lastDragT)
-    dragVel=dragVel*0.7f+(d.y*1000f/(now-lastDragT))*0.3f
-   lastDragT=now
-   if(dragAxis==0&&maxOf(abs(dragX),abs(dragY))>4f)
-    dragAxis=if(abs(dragY)>abs(dragX))1 else 2
-   if(dragAxis==1){pageDrag=0f
-    // Tarik turun berlaku di seluruh sheet: judul, artis, sampul, area
-    // kosong, tab info, dan tab lirik.
-    if(dragY<0f){sheetY=0f
-     if(prefs.getBoolean("gesturNaikAntrean",true))
-      queueFrac=(-dragY/queuePanelHpx).coerceIn(0f,1f)}
-    else{queueFrac=0f;sheetY=dragY}}
-   else if(dragAxis==2)pageDrag=when{
-    page==0&&dragX>0->dragX*0.35f
-    page==2&&dragX<0->dragX*0.35f
-    else->dragX}.coerceIn(-460f,460f)}
- } else Modifier
+ val sheetDragMod=if(settings.gestures)Modifier
+  .draggable(state=sheetDrag,orientation=Orientation.Vertical,enabled=true,
+   startDragImmediately=sheetAnimating,
+   onDragStarted={snapJob?.cancel()},
+   onDragStopped={v->
+    if(dragMode==2){dragVel=v;snapQueue(queueFrac>0.32f||v<-700f)}
+    else snapSheet(sheetY>fpScreenHpx*0.25f,v)
+    dragMode=0})
+  .then(if(prefs.getBoolean("gesturGeserHalaman",true))
+   Modifier.pointerInput(page,sens){detectHorizontalDragGestures(
+    onDragStart={snapJob?.cancel();dragX=0f;pageDrag=0f},
+    onDragEnd={when{dragX<-90*sens->slidePage(1);dragX>90*sens->slidePage(-1);else->slidePage(0)}
+     dragX=0f;pageDrag=0f},
+    onDragCancel={slidePage(0);dragX=0f;pageDrag=0f}){change,dx->
+    change.consume();dragX+=dx
+    pageDrag=when{
+     page==0&&dragX>0->dragX*0.35f
+     page==2&&dragX<0->dragX*0.35f
+     else->dragX}.coerceIn(-460f,460f)}}
+   else Modifier)
+ else Modifier
  // Belakang sheet player transparan (arahan Bos): lagu di belakang kelihatan
  // di pojok atas dan strip bawah, ngga kepotong band/kuping hitam.
  // Celah 10dp di kiri dan kanan dihapus: celah itu memperlihatkan latar
@@ -4643,7 +4648,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
    WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(vertical=10.dp)){
  Column(Modifier.fillMaxSize().padding(bottom=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
   Row(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=0.dp).padding(top=18.dp)
-   .then(gestureMod),
+   .then(sheetDragMod),
    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
    Column(Modifier.fillMaxWidth()
     .padding(horizontal=10.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally){
@@ -4664,7 +4669,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
    // Gestur sheet di area halaman: tombol dan slider di bawah tidak kena
    // karena gestur ini tidak dipasang di sana. Daftar lirik tetap menang
    // untuk scroll-nya, sisanya diteruskan ke sheet lewat nested scroll.
-   .then(gestureMod)
+   .then(sheetDragMod)
    .nestedScroll(sheetNested)
    .offset{IntOffset(pageDrag.roundToInt(),0)},
    contentAlignment=Alignment.Center){
