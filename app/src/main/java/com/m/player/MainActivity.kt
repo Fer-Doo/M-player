@@ -5245,7 +5245,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       Text(shown,
        color=if(active)Color.White else Color.White.copy(alpha=alpha),
        fontWeight=if(active)FontWeight.ExtraBold else FontWeight.Medium,
-       fontSize=base,lineHeight=base*1.55f,
+       fontSize=base,lineHeight=base*1.35f,
        textAlign=when(prefs.getString("lirikRata","Tengah")){
         "Kiri"->androidx.compose.ui.text.style.TextAlign.Start
         "Kanan"->androidx.compose.ui.text.style.TextAlign.End
@@ -5254,7 +5254,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
         .graphicsLayer{scaleX=scale;scaleY=scale}
         .blur(blurDp)
         .clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null,enabled=line.time>=0){actions.seek(line.time)}
-        .padding(horizontal=24.dp,vertical=16.dp))}}
+        .padding(horizontal=24.dp,vertical=8.dp))}}
     // EM pojok bawah: diklik keluar panel setting lirik.
     if(doc!!.source.isNotBlank())Text(
      if(doc!!.source=="EMBEDDED")"EM" else doc!!.source,style=MaterialTheme.typography.labelSmall,lineHeight=11.sp,
