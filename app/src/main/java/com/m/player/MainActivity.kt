@@ -2022,8 +2022,8 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
         SimTextField(draftHex,{v->val clean=v.filter{it.isLetterOrDigit()}.uppercase().take(6)
           draftHex=clean
           if(clean.length==6)clean.toLongOrNull(16)?.let{draft=(0xFF000000L or it).toInt()}},
-          Modifier.weight(1f),singleLine=true)
-        Button(onClick={onSeed(draft);showPicker=false},shape=ShapePill){Text("Simpan",fontWeight=FontWeight.Bold)}}}}
+          Modifier.width(104.dp).height(48.dp),singleLine=true)
+        Spacer(Modifier.weight(1f));Button(onClick={onSeed(draft);showPicker=false},shape=ShapePill){Text("Simpan",fontWeight=FontWeight.Bold)}}}}
   }}
 val LocalMaterialBlur=androidx.compose.runtime.compositionLocalOf{true}
 val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
@@ -2230,17 +2230,17 @@ val DiscHoleShape=GenericShape{size,_->
   usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
  rememberNoDimWindow()
  // Sheet masuk meluncur dari bawah, tarik turun ngikut jari 1:1 buat tutup.
- var sheetOff by remember{mutableFloatStateOf(900f)}
+ var sheetOff by remember{mutableFloatStateOf(if(center)0f else 900f)};var sheetAlpha by remember{mutableFloatStateOf(if(center)0f else 1f)}
  var sheetH by remember{mutableFloatStateOf(0f)}
  val sheetScope=rememberCoroutineScope()
  var sheetJob by remember{mutableStateOf<Job?>(null)}
- LaunchedEffect(Unit){Animatable(sheetOff).animateTo(0f,
+ LaunchedEffect(Unit){if(center)Animatable(sheetAlpha).animateTo(1f,tween(240)){sheetAlpha=value} else Animatable(sheetOff).animateTo(0f,
   spring(dampingRatio=0.92f,stiffness=340f)){sheetOff=value}}
  fun sheetDismiss(){sheetJob?.cancel();sheetJob=sheetScope.launch{
-  Animatable(sheetOff).animateTo(900f,
+  if(center)Animatable(sheetAlpha).animateTo(0f,tween(180)){sheetAlpha=value} else Animatable(sheetOff).animateTo(900f,
    spring(dampingRatio=0.92f,stiffness=340f)){sheetOff=value}
   onClose()}}
- val sheetDrag=Modifier.pointerInput(Unit){detectVerticalDragGestures(
+ val sheetDrag=if(center)Modifier else Modifier.pointerInput(Unit){detectVerticalDragGestures(
   onDragStart={sheetJob?.cancel()},
   onDragEnd={if(sheetOff>maxOf(140f,sheetH*0.35f))sheetDismiss() else {sheetJob?.cancel()
    sheetJob=sheetScope.launch{Animatable(sheetOff).animateTo(0f,
@@ -2252,7 +2252,7 @@ val DiscHoleShape=GenericShape{size,_->
  // bisa diketuk buat menutup.
  Box(Modifier.fillMaxSize().noRippleClick{sheetDismiss()}){
   Column(Modifier.align(if(center)Alignment.Center else Alignment.BottomCenter)
-   .offset{IntOffset(0,sheetOff.roundToInt())}
+   .graphicsLayer{alpha=sheetAlpha;val s=0.94f+0.06f*sheetAlpha;scaleX=s;scaleY=s}.offset{IntOffset(0,sheetOff.roundToInt())}
    // Kapsul glass presisi seperti miniplayer: margin 12 di atas navigation
    // bar, radius 36, rim hairline, tinggi mengikuti isi.
    .then(if(center)Modifier else Modifier.navigationBarsPadding())
