@@ -512,7 +512,7 @@ fun Settings.sanitized():Settings{
   fontScale=fontScale.coerceIn(0.7f,1.6f),repeat=repeat.takeIf{it in listOf(0,1,2)}?:0,
   rgMode=if(rgMode=="album")"album" else "track",
   accentSource=accentSource.takeIf{it=="cover"||it=="system"||it=="manual"}?:"cover",
-  bgUtama=bgUtama.takeIf{it=="Gelombang"||it=="DotGrid"||it=="Sirkuit"}?:"Gelap",dotDark=dotDark.coerceIn(2,100))
+  bgUtama=bgUtama.takeIf{it=="Gelombang"||it=="DotGrid"||it=="Bola"}?:"Gelap",dotDark=dotDark.coerceIn(2,100))
 }
 // Pengaturan sekarang disimpan di DataStore (SettingsStore). Fungsi lama
 // di bawah tetap utuh sebagai pembaca migrasi sekali jalan untuk instal
@@ -2644,8 +2644,8 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    // aksen cover/dynamic color, gerak pelan, dan tetap hidup walau lagu
    // dijeda karena ini latar layar, bukan bagian pemutar. Gelap = tidak
    // ada ambient, jalur lama (Flowing Light/seed) tetap seperti semula.
-   if(settings.bgUtama=="Gelombang"||settings.bgUtama=="DotGrid"||settings.bgUtama=="Sirkuit"){
-    if(settings.bgUtama=="Gelombang")GelombangTitik(accent) else if(settings.bgUtama=="Sirkuit")Sirkuit(accent) else DotGridBg(accent,true,settings.dotDark)
+   if(settings.bgUtama=="Gelombang"||settings.bgUtama=="DotGrid"||settings.bgUtama=="Bola"){
+    if(settings.bgUtama=="Gelombang")GelombangTitik(accent) else if(settings.bgUtama=="Bola")BolaAcak(accent) else DotGridBg(accent,true,settings.dotDark)
     }
    else if(settings.materialBlur){
     when(settings.accentSource){
@@ -5411,7 +5411,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
        val id=when(it){"Terang"->"light";"Sistem"->"system";else->"dark"}
        onSettings(settings.copy(themeMode=id))}
       LabelRow("Background utama")
-      SegmentedRow(listOf("Polos","Gelombang","DotGrid","Sirkuit"),
+      SegmentedRow(listOf("Polos","Gelombang","DotGrid","Bola"),
        if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama){
        onSettings(settings.copy(bgUtama=if(it=="Polos")"Gelap" else it))}
       if(settings.bgUtama=="DotGrid"&&settings.themeMode=="dark"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Kegelapan",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);Slider(settings.dotDark.toFloat(),{onSettings(settings.copy(dotDark=it.toInt()))},valueRange=2f..100f,modifier=Modifier.weight(1f),colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)));Text("${settings.dotDark}% (gelap)",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}};LabelRow("Warna")
@@ -5620,7 +5620,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
   sort=so.optString("sort",base.sort),minDurSec=so.optInt("minDurSec",base.minDurSec),
   lang=so.optString("lang",base.lang),eqOn=if(autoImported)false else so.optBoolean("eqOn",base.eqOn),autoEqOn=autoImported,eqBands=bands,
   haptics=so.optBoolean("haptics",base.haptics),
-  bgUtama=so.optString("bgUtama",base.bgUtama).takeIf{it=="Gelombang"||it=="DotGrid"||it=="Sirkuit"}?:"Gelap",dotDark=so.optInt("dotDark",70).coerceIn(2,100),
+  bgUtama=so.optString("bgUtama",base.bgUtama).takeIf{it=="Gelombang"||it=="DotGrid"||it=="Bola"}?:"Gelap",dotDark=so.optInt("dotDark",70).coerceIn(2,100),
   eqGains=resample(gains,bands),presetName=so.optString("presetName",base.presetName),
   preamp=d("preamp",base.preamp),bass=d("bass",base.bass),virt=d("virt",base.virt),
   reverbPreset=so.optInt("reverbPreset",base.reverbPreset),loudnessDb=d("loudnessDb",base.loudnessDb),

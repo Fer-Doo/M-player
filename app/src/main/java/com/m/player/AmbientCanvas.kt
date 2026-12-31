@@ -28,6 +28,10 @@ import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.abs
+import kotlin.math.floor
+import androidx.compose.runtime.State
+import androidx.compose.ui.graphics.drawscope.DrawScope
 
 // ---------- YumaAmbientCanvas: Gelombang Titik & DotGrid ----------
 // Dua background ambient untuk latar utama aplikasi (layar daftar dan
@@ -52,37 +56,107 @@ private fun hueShift(c: Color, deg: Float): Color {
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
+private const val TAU = 6.2831855f
+
+private fun frac(x: Float): Float = x - floor(x)
+
+private fun bounce(f: Float): Float = abs(cos(PI.toFloat() * f))
+
+private fun ambientBase(accent: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(accent.toArgb(), hsv)
+    hsv[1] = (hsv[1] * 0.55f).coerceIn(0f, 1f)
+    hsv[2] = 0.07f
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
 @Composable
-fun Sirkuit(accent: Color, playing: Boolean = true) {
-    val clock = ambientPhase(playing, 16f)
+private fun ambientLoop(periodSec: Float): State<Float> {
+    val transition = rememberInfiniteTransition(label = "ambientLoop")
+    return transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = (periodSec * 1000f).toInt().coerceAtLeast(1),
+                easing = LinearEasing
+            )
+        ),
+        label = "ambientLoop"
+    )
+}
+
+private fun DrawScope.scrimBawah(alfa: Float = 1f) {
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.34f * alfa)),
+            startY = size.height * 0.55f,
+            endY = size.height
+        )
+    )
+}
+
+private const val PANTUL_N = 16
+
+private fun hshD(n: Int): Float = frac(sin(n * 127.1f) * 43758.547f)
+
+@Composable
+fun BolaAcak(accent: Color, periodSec: Float = 17.5f, alfa: Float = 1f) {
+    val clock = ambientLoop(periodSec)
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        val t = clock.floatValue
-        drawRect(Color.Black)
-        val l = w * 0.18f
-        for (s in listOf(1f, -1f)) {
-            val x = if (s > 0f) 0f else w
-            for (i in 1..9) {
-                val a = Offset(x, h * i / 11f)
-                val b = a + Offset(s * l, 0f)
-                val c = b + Offset(0f, l)
-                drawLine(accent.copy(alpha = 0.3f), a, b, 2f)
-                drawLine(accent.copy(alpha = 0.3f), b, c, 2f)
-                drawCircle(accent, 2f, c)
-                val p = ((t + i / 9f) % 1f) * 2f
-                val d = if (p < 1f) Offset(s, 0f) else Offset(0f, 1f)
-                val q = if (p < 1f) a + Offset(s * l * p, 0f) else b + Offset(0f, l * (p - 1f))
-                val n = Offset(-d.y, d.x) * 3f
-                drawLine(accent, q - d * 5f + n, q, 2f)
-                drawLine(accent, q - d * 5f - n, q, 2f)
+        val t = clock.value
+        drawRect(ambientBase(accent))
+        val lantai = h * 0.92f
+        for (i in 0 until PANTUL_N) {
+            val r = (if (w < h) w else h) * (0.012f + 0.020f * hshD(i * 7 + 1))
+            val tinggi = h * (0.28f + 0.58f * hshD(i * 7 + 2))
+            val siklus = 5 + (hshD(i * 7 + 3) * 6f).toInt()
+            val durasi = 1f / siklus
+            val xAwal = hshD(i * 7 + 4)
+            val geser = hshD(i * 7 + 5)
+            val arah = if (hshD(i * 7 + 6) < 0.5f) -1f else 1f
+            val laju = arah * (0.015f + 0.045f * hshD(i * 7 + 7))
+            fun posisi(tt: Float): Offset {
+                val waktu = frac(tt / durasi + geser)
+                val x = w * frac(xAwal + tt * laju + sin(tt * TAU + geser * TAU) * 0.01f)
+                val y = lantai - r - tinggi * bounce(waktu)
+                return Offset(x, y)
             }
+            val pos = posisi(t)
+            val waktu = frac(t / durasi + geser)
+            val dekat = 1f - bounce(waktu)
+            val lebarBayangan = r * (1.2f + 1.6f * dekat)
+            drawOval(
+                color = Color.Black.copy(alpha = 0.38f * alfa * dekat),
+                topLeft = Offset(pos.x - lebarBayangan / 2f, lantai - r * 0.16f),
+                size = Size(lebarBayangan, r * 0.32f)
+            )
+            for (j in 28 downTo 1) {
+                val k = j / 28f
+                drawCircle(
+                    color = accent.copy(alpha = 0.32f * (1f - k) * alfa),
+                    radius = r * (1f - 0.72f * k),
+                    center = posisi(t - j * 0.0035f)
+                )
+            }
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.38f * alfa), Color.Transparent),
+                    center = pos,
+                    radius = r * 4.2f
+                ),
+                radius = r * 4.2f,
+                center = pos
+            )
+            drawCircle(
+                color = lerp(accent, Color.White, 0.55f).copy(alpha = alfa),
+                radius = r,
+                center = pos
+            )
         }
-        for (ix in 0..4) for (iy in 0..4) {
-            val p = Offset(16f + ix * 9f, 16f + iy * 9f)
-            drawRect(accent.copy(alpha = 0.5f), p, Size(3f, 3f))
-            drawRect(accent.copy(alpha = 0.5f), Offset(w - p.x - 3f, h - p.y - 3f), Size(3f, 3f))
-        }
+        scrimBawah(alfa)
     }
 }
 
