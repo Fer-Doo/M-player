@@ -5334,7 +5334,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
   // Pilihan pendek: popup kecil nempel di bawah baris ini, rata tepi
   // kanannya, bukan dialog melayang di tengah layar.
   if(open)SmallChoicePopup(options.map{it to it},v,
-   with(density){rowH.toDp()},
+   with(density){rowH.toDp()},false,
    {opt->v=opt;prefs.edit().putString(key,opt).apply();open=false},{open=false})}
 }
 @OptIn(ExperimentalMaterial3Api::class)
@@ -5487,7 +5487,7 @@ var fontOpen by remember{mutableStateOf(false)};Box{
         Icon(Icons.Outlined.ChevronRight,null,Modifier.size(20.dp),
          tint=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f))}
        if(sensOpen)SmallChoicePopup(listOf("Rendah" to "Rendah","Sedang" to "Sedang","Tinggi" to "Tinggi"),
-        sens,with(dn){sensH.toDp()},
+        sens,with(dn){sensH.toDp()},false,
         {v->sens=v;prefs.edit().putString("gesturSensitivitas",v).apply();sensOpen=false},
         {sensOpen=false})}
      }
