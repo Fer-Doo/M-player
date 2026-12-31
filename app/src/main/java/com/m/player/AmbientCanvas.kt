@@ -421,56 +421,54 @@ private fun ambientPhase(playing: Boolean, periodSec: Float): FloatState {
     return phase
 }
 
-/** Sarang titik: titik di sudut-sudut hexagon, berdenyut dan bercahaya dinamis. */
+
+/** Sarang titik: hexagon dan titik sudutnya, memakai logika kode asli. */
 @Composable
 fun SarangTitikBg(accent: Color, playing: Boolean, dark: Int = 70) {
-    val clock = ambientPhase(playing, 18f)
-    val density = LocalDensity.current
-    val step = with(density) { 22.dp.toPx() }
-    val dotWidth = with(density) { 2.6.dp.toPx() }
-    val dotColor = remember(accent) { lerp(Color.White, accent, 0.32f) }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wPx = with(density) { maxWidth.toPx() }
-        val hPx = with(density) { maxHeight.toPx() }
-        // Titik dihitung sekali per ukuran kanvas, bukan tiap frame.
-        val dots = remember(wPx, hPx, step) { val rHex = step * 0.62f; val dxHex = 1.732f * rHex; val dyHex = 1.5f * rHex; val unik = LinkedHashSet<Long>(); buildList { var baris = 0; var cy = -rHex; while (cy <= hPx + rHex) { var cx = if (baris % 2 == 0) -dxHex else -dxHex / 2f; while (cx <= wPx + dxHex) { for (sudut in 0..5) { val a = (sudut * 60f + 30f) * 0.0174533f; val vx = cx + cos(a) * rHex; val vy = cy + sin(a) * rHex; val kunci = ((vx * 2f).toInt().toLong() shl 32) or ((vy * 2f).toInt().toLong() and 0xffffffffL); if (unik.add(kunci)) add(Offset(vx, vy)) }; cx += dxHex }; cy += dyHex; baris++ } } }; Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            drawRect(lerp(Color(0xFF2A2C33), Color.Black, (dark.coerceIn(2, 100) - 2) / 98f))
-            val ang = clock.floatValue * 2f * PI.toFloat()
-            fun reflect(v: Float, m: Float): Float { if (m <= 0f) return 0f; val p = 2f * m; var t = v % p; if (t < 0f) t += p; return if (t <= m) t else p - t }; val gx = reflect(w * (0.5f + 0.42f * sin(ang * 0.71f) + 0.22f * sin(ang * 1.93f + 1.3f)), w)
-            val gy = reflect(h * (0.5f + 0.38f * cos(ang * 0.53f + 0.7f) + 0.20f * sin(ang * 1.47f)), h)
-            val gr = minOf(w, h) * 0.55f
-            val glow = Offset(gx, gy)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(accent.copy(alpha = 0.30f), Color.Transparent),
-                    center = glow,
-                    radius = gr
-                ),
-                radius = gr,
-                center = glow
-            )
-            // Satu panggilan untuk semua titik; alfa bernapas pelan.
-            val breathe = 0.32f + 0.08f * (0.5f + 0.5f * sin(ang * 0.5f))
-            for (d in dots) {
-                val dx = d.x - gx; val dy = d.y - gy
-                val k = kotlin.math.exp(-(dx * dx + dy * dy) / (gr * gr * 0.35f))
-                drawCircle(
-                    color = lerp(dotColor, hueShift(accent, 45f * sin(ang - d.x / (step * 3f))), k).copy(alpha = (breathe + 0.55f * k + 0.20f * (0.5f + 0.5f * sin(ang * 3f - (d.x + d.y) / (step * 1.7f))) * k).coerceIn(0f, 1f)),
-                    radius = dotWidth * (0.55f + 0.65f * k + 0.25f * (0.5f + 0.5f * sin(ang * 3f - (d.x + d.y) / (step * 1.7f)))),
-                    center = d
+    val clock = ambientPhase(playing, 9f)
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        // Slider Gelap tetap mengatur dasar: ambientBase digelapkan ke hitam.
+        drawRect(lerp(ambientBase(accent), Color.Black, (dark.coerceIn(2, 100) - 2) / 98f))
+        val f = clock.floatValue
+        val r = w * 0.092f
+        if (r <= 0f) return@Canvas
+        val sx = r * 1.732f
+        val sy = r * 1.5f
+        fun frac(x: Float): Float = x - kotlin.math.floor(x)
+        fun bounce(x: Float): Float = 1f - kotlin.math.abs(2f * frac(x) - 1f)
+        val cols = (w / sx).toInt() + 2
+        val rows = (h / sy).toInt() + 2
+        for (j in 0..rows) {
+            for (i in 0..cols) {
+                val cx = i * sx + if (j % 2 == 1) sx / 2f else 0f
+                val cy = j * sy
+                val hexPoints = (0..5).map { k ->
+                    val a = (30f + k * 60f) * 0.0174533f
+                    Offset(cx + cos(a) * r, cy + sin(a) * r)
+                }
+                val hexPath = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(hexPoints[0].x, hexPoints[0].y)
+                    for (k in 1..5) lineTo(hexPoints[k].x, hexPoints[k].y)
+                    close()
+                }
+                drawPath(hexPath, accent.copy(alpha = 0.04f))
+                drawPath(
+                    hexPath,
+                    accent.copy(alpha = 0.04f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = max(1f, w * 0.002f))
                 )
-            }
-            drawRect(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.03f),
-                        Color.Transparent,
-                        Color.Black.copy(alpha = 0.34f)
+                val t = bounce(frac(f + i * 0.05f + j * 0.07f))
+                for (p in hexPoints) {
+                    drawCircle(
+                        color = accent.copy(alpha = 0.25f + 0.55f * t),
+                        radius = w * 0.005f * (0.7f + 0.6f * t),
+                        center = p
                     )
-                )
-            )
+                }
+            }
         }
+        scrimBawah()
     }
 }
