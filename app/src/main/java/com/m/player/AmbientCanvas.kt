@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
@@ -173,7 +174,7 @@ private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.w
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var tick by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(balls) {
         var last = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
@@ -199,7 +200,7 @@ private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.w
                     if (speed > speedMaks) b.vel = b.vel * (speedMaks / speed)
                     b.pos = Offset(b.pos.x + b.vel.x * dt, b.pos.y + b.vel.y * dt)
                     val r = b.radius(w)
-                    var pecah = false
+                    var pecah = b.pantulan >= BASO_PANTUL_MAKS
                     fun tumbuk(impact: Float, vertikal: Boolean, ambang: Float) {
                         if (impact <= ambang || pecah) return
                         b.pantulan++
@@ -264,7 +265,7 @@ private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.w
                     }
                 }
 
-                for (i in balls.indices) for (j in i + 1 until balls.size) { val a = balls[i]; val c = balls[j]; if (a.hidup && c.hidup && a.jedaLahir <= 0f && c.jedaLahir <= 0f) { val ra = a.radius(w); val rc = c.radius(w); val minJarak = ra + rc; val dx = c.pos.x - a.pos.x; val dy = c.pos.y - a.pos.y; val jarak2 = dx * dx + dy * dy; if (jarak2 < minJarak * minJarak && jarak2 > 0.0001f) { val jarak = kotlin.math.sqrt(jarak2); val nx = dx / jarak; val ny = dy / jarak; val invMa = 1f / (ra * ra); val invMc = 1f / (rc * rc); val totalInv = invMa + invMc; val tumpang = minJarak - jarak; a.pos = Offset(a.pos.x - nx * tumpang * (invMa / totalInv), a.pos.y - ny * tumpang * (invMa / totalInv)); c.pos = Offset(c.pos.x + nx * tumpang * (invMc / totalInv), c.pos.y + ny * tumpang * (invMc / totalInv)); val rvn = (c.vel.x - a.vel.x) * nx + (c.vel.y - a.vel.y) * ny; if (rvn < 0f) { val impuls = -(1f + 0.95f) * rvn / totalInv; a.vel = Offset(a.vel.x - impuls * invMa * nx, a.vel.y - impuls * invMa * ny); c.vel = Offset(c.vel.x + impuls * invMc * nx, c.vel.y + impuls * invMc * ny); a.pantulan++; c.pantulan++; a.squash = (-rvn / (h * 0.9f)).coerceIn(0.25f, 1f); c.squash = a.squash; a.squashVertikal = kotlin.math.abs(ny) > kotlin.math.abs(nx); c.squashVertikal = a.squashVertikal; for (b in listOf(a, c)) { if (b.pantulan >= BASO_PANTUL_MAKS) { val r = b.radius(w); repeat(4) { p -> val sudut = Random.nextFloat() * TAU; val laju = h * (0.25f + 0.45f * Random.nextFloat()); val rp = r * (0.22f + 0.16f * Random.nextFloat()); pecahan.add(BasoPecahan(pos = Offset(b.pos.x.coerceIn(rp, w - rp), b.pos.y.coerceIn(rp, lantai - rp)), vel = Offset(b.vel.x * 0.35f + cos(sudut) * laju, b.vel.y * 0.35f + sin(sudut) * laju), r = rp, hueDeg = if (p % 2 == 0) b.hueDeg else (b.hueDeg + 180f) % 360f)) }; basoRespawn(b, w, h, jeda = balls.indexOf(b) * 0.15f + Random.nextFloat() * 0.1f) } } } } } }; val iter = pecahan.iterator()
+                for (i in balls.indices) for (j in i + 1 until balls.size) { val a = balls[i]; val c = balls[j]; if (a.hidup && c.hidup && a.jedaLahir <= 0f && c.jedaLahir <= 0f) { val ra = a.radius(w); val rc = c.radius(w); val minJarak = ra + rc; val dx = c.pos.x - a.pos.x; val dy = c.pos.y - a.pos.y; val jarak2 = dx * dx + dy * dy; if (jarak2 < minJarak * minJarak && jarak2 > 0.0001f) { val jarak = kotlin.math.sqrt(jarak2); val nx = dx / jarak; val ny = dy / jarak; val invMa = 1f / (ra * ra); val invMc = 1f / (rc * rc); val totalInv = invMa + invMc; val tumpang = minJarak - jarak; a.pos = Offset(a.pos.x - nx * tumpang * (invMa / totalInv), a.pos.y - ny * tumpang * (invMa / totalInv)); c.pos = Offset(c.pos.x + nx * tumpang * (invMc / totalInv), c.pos.y + ny * tumpang * (invMc / totalInv)); val rvn = (c.vel.x - a.vel.x) * nx + (c.vel.y - a.vel.y) * ny; if (rvn < 0f) { val impuls = -(1f + 1f) * rvn / totalInv; a.vel = Offset(a.vel.x - impuls * invMa * nx, a.vel.y - impuls * invMa * ny); c.vel = Offset(c.vel.x + impuls * invMc * nx, c.vel.y + impuls * invMc * ny); a.pantulan++; c.pantulan++; a.squash = (-rvn / (h * 0.9f)).coerceIn(0.25f, 1f); c.squash = a.squash; a.squashVertikal = kotlin.math.abs(ny) > kotlin.math.abs(nx); c.squashVertikal = a.squashVertikal; for (b in listOf(a, c)) { if (b.pantulan >= BASO_PANTUL_MAKS) { val r = b.radius(w); repeat(4) { p -> val sudut = Random.nextFloat() * TAU; val laju = h * (0.25f + 0.45f * Random.nextFloat()); val rp = r * (0.22f + 0.16f * Random.nextFloat()); pecahan.add(BasoPecahan(pos = Offset(b.pos.x.coerceIn(rp, w - rp), b.pos.y.coerceIn(rp, lantai - rp)), vel = Offset(b.vel.x * 0.35f + cos(sudut) * laju, b.vel.y * 0.35f + sin(sudut) * laju), r = rp, hueDeg = if (p % 2 == 0) b.hueDeg else (b.hueDeg + 180f) % 360f)) }; basoRespawn(b, w, h, jeda = balls.indexOf(b) * 0.15f + Random.nextFloat() * 0.1f) } } } } } }; val iter = pecahan.iterator()
 
                 while (iter.hasNext()) {
                     val p = iter.next()
@@ -341,14 +342,14 @@ private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.w
             for ((j, titik) in ekor.withIndex()) {
                 val k = j.toFloat() / n
                 drawCircle(
-                    color = warna.copy(alpha = 0.32f * (1f - k) * alfaBola),
+                    color = warna.copy(alpha = 0.14f * (1f - k) * alfaBola),
                     radius = r * (1f - 0.72f * k),
                     center = titik
                 )
             }
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(warna.copy(alpha = 0.65f * alfaBola), Color.Transparent),
+                    colors = listOf(warna.copy(alpha = 0.20f * alfaBola), Color.Transparent),
                     center = pos,
                     radius = r * glowSkala
                 ),
@@ -363,9 +364,9 @@ private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.w
                 size = Size(r * 2f * sx, r * 2f * sy)
             )
             drawOval(
-                color = lerp(warna, Color.White, 0.55f).copy(alpha = alfaBola),
+                color = lerp(warna, Color.White, 0.30f).copy(alpha = alfaBola),
                 topLeft = Offset(pos.x - r * 0.72f * sx, pos.y - r * 0.72f * sy),
-                size = Size(r * 1.44f * sx, r * 1.44f * sy)
+                size = Size(r * 1.44f * sx, r * 1.44f * sy)); drawOval(color = lerp(warna, Color.White, 0.25f).copy(alpha = 0.45f * alfaBola), topLeft = Offset(pos.x - r * sx, pos.y - r * sy), size = Size(r * 2f * sx, r * 2f * sy), style = Stroke(width = max(1f, r * 0.05f))); drawOval(color = Color.Transparent, topLeft = pos, size = Size(0f, 0f)
             )
         }
 
@@ -379,7 +380,7 @@ private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.w
                 squash = p.squash,
                 squashVertikal = p.squashVertikal,
                 alfaBola = alfa * fade,
-                glowSkala = 3.6f
+                glowSkala = 1.35f
             )
         }
         for (b in balls) {
@@ -392,7 +393,7 @@ private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.w
                 squash = b.squash,
                 squashVertikal = b.squashVertikal,
                 alfaBola = alfa * b.lahir,
-                glowSkala = 5.2f
+                glowSkala = 1.45f
             )
         }
         
