@@ -2644,8 +2644,8 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    // aksen cover/dynamic color, gerak pelan, dan tetap hidup walau lagu
    // dijeda karena ini latar layar, bukan bagian pemutar. Gelap = tidak
    // ada ambient, jalur lama (Flowing Light/seed) tetap seperti semula.
-   if(settings.bgUtama=="Galeri"||settings.bgUtama=="DotGrid"||settings.bgUtama=="Baso"){
-    if(settings.bgUtama=="Galeri")GaleriBg(settings.galeriPath,settings.galeriBlur) else if(settings.bgUtama=="Baso")BolaAcak(accent,jumlah=settings.basoCount) else SarangTitikBg(accent,true,settings.dotDark)
+   if(settings.bgUtama=="Galeri"||settings.bgUtama=="Sarang"||settings.bgUtama=="Baso"){
+    if(settings.bgUtama=="Galeri")GaleriBg(settings.galeriPath,settings.galeriBlur) else if(settings.bgUtama=="Baso")BolaAcak(accent,jumlah=settings.basoCount,alfa=1f) else SarangTitikBg(accent,true,settings.dotDark)
     }
    else if(settings.materialBlur){
     when(settings.accentSource){

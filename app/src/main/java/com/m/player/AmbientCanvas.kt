@@ -191,7 +191,7 @@ private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.w
                 val lantai = h * 0.92f
 
                 for (b in balls) {
-                    if (!b.hidup) basoRespawn(b, w, h, jeda = balls.indexOf(b) * 0.6f + Random.nextFloat() * 0.4f); if (b.jedaLahir > 0f) { b.jedaLahir -= dt; continue }; if (b.lahir < 1f) b.lahir = (b.lahir + dt / 0.6f).coerceAtMost(1f)
+                    if (!b.hidup) basoRespawn(b, w, h, jeda = balls.indexOf(b) * 0.15f + Random.nextFloat() * 0.1f); if (b.jedaLahir > 0f) { b.jedaLahir -= dt; continue }; if (b.lahir < 1f) b.lahir = (b.lahir + dt / 0.6f).coerceAtMost(1f)
                     b.squash = max(0f, b.squash - dt * 4f)
                     b.vel = Offset(b.vel.x + gx * dt, b.vel.y + gy * dt)
                     val speed = b.vel.getDistance()
@@ -257,14 +257,14 @@ private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.w
                                 )
                             )
                         }
-                        basoRespawn(b, w, h, jeda = balls.indexOf(b) * 0.6f + Random.nextFloat() * 0.4f); if (b.jedaLahir > 0f) { b.jedaLahir -= dt; continue }; if (b.lahir < 1f) b.lahir = (b.lahir + dt / 0.6f).coerceAtMost(1f)
+                        basoRespawn(b, w, h, jeda = balls.indexOf(b) * 0.15f + Random.nextFloat() * 0.1f); if (b.jedaLahir > 0f) { b.jedaLahir -= dt; continue }; if (b.lahir < 1f) b.lahir = (b.lahir + dt / 0.6f).coerceAtMost(1f)
                     } else {
                         b.ekor.addFirst(b.pos)
                         while (b.ekor.size > 14) b.ekor.removeLast()
                     }
                 }
 
-                for (i in balls.indices) for (j in i + 1 until balls.size) { val a = balls[i]; val c = balls[j]; if (a.hidup && c.hidup && a.jedaLahir <= 0f && c.jedaLahir <= 0f) { val ra = a.radius(w); val rc = c.radius(w); val minJarak = ra + rc; val dx = c.pos.x - a.pos.x; val dy = c.pos.y - a.pos.y; val jarak2 = dx * dx + dy * dy; if (jarak2 < minJarak * minJarak && jarak2 > 0.0001f) { val jarak = kotlin.math.sqrt(jarak2); val nx = dx / jarak; val ny = dy / jarak; val invMa = 1f / (ra * ra); val invMc = 1f / (rc * rc); val totalInv = invMa + invMc; val tumpang = minJarak - jarak; a.pos = Offset(a.pos.x - nx * tumpang * (invMa / totalInv), a.pos.y - ny * tumpang * (invMa / totalInv)); c.pos = Offset(c.pos.x + nx * tumpang * (invMc / totalInv), c.pos.y + ny * tumpang * (invMc / totalInv)); val rvn = (c.vel.x - a.vel.x) * nx + (c.vel.y - a.vel.y) * ny; if (rvn < 0f) { val impuls = -(1f + 0.95f) * rvn / totalInv; a.vel = Offset(a.vel.x - impuls * invMa * nx, a.vel.y - impuls * invMa * ny); c.vel = Offset(c.vel.x + impuls * invMc * nx, c.vel.y + impuls * invMc * ny); a.pantulan++; c.pantulan++; a.squash = (-rvn / (h * 0.9f)).coerceIn(0.25f, 1f); c.squash = a.squash; a.squashVertikal = kotlin.math.abs(ny) > kotlin.math.abs(nx); c.squashVertikal = a.squashVertikal; for (b in listOf(a, c)) { if (b.pantulan >= BASO_PANTUL_MAKS) { val r = b.radius(w); repeat(4) { p -> val sudut = Random.nextFloat() * TAU; val laju = h * (0.25f + 0.45f * Random.nextFloat()); val rp = r * (0.22f + 0.16f * Random.nextFloat()); pecahan.add(BasoPecahan(pos = Offset(b.pos.x.coerceIn(rp, w - rp), b.pos.y.coerceIn(rp, lantai - rp)), vel = Offset(b.vel.x * 0.35f + cos(sudut) * laju, b.vel.y * 0.35f + sin(sudut) * laju), r = rp, hueDeg = if (p % 2 == 0) b.hueDeg else (b.hueDeg + 180f) % 360f)) }; basoRespawn(b, w, h, jeda = balls.indexOf(b) * 0.6f + Random.nextFloat() * 0.4f) } } } } } }; val iter = pecahan.iterator()
+                for (i in balls.indices) for (j in i + 1 until balls.size) { val a = balls[i]; val c = balls[j]; if (a.hidup && c.hidup && a.jedaLahir <= 0f && c.jedaLahir <= 0f) { val ra = a.radius(w); val rc = c.radius(w); val minJarak = ra + rc; val dx = c.pos.x - a.pos.x; val dy = c.pos.y - a.pos.y; val jarak2 = dx * dx + dy * dy; if (jarak2 < minJarak * minJarak && jarak2 > 0.0001f) { val jarak = kotlin.math.sqrt(jarak2); val nx = dx / jarak; val ny = dy / jarak; val invMa = 1f / (ra * ra); val invMc = 1f / (rc * rc); val totalInv = invMa + invMc; val tumpang = minJarak - jarak; a.pos = Offset(a.pos.x - nx * tumpang * (invMa / totalInv), a.pos.y - ny * tumpang * (invMa / totalInv)); c.pos = Offset(c.pos.x + nx * tumpang * (invMc / totalInv), c.pos.y + ny * tumpang * (invMc / totalInv)); val rvn = (c.vel.x - a.vel.x) * nx + (c.vel.y - a.vel.y) * ny; if (rvn < 0f) { val impuls = -(1f + 0.95f) * rvn / totalInv; a.vel = Offset(a.vel.x - impuls * invMa * nx, a.vel.y - impuls * invMa * ny); c.vel = Offset(c.vel.x + impuls * invMc * nx, c.vel.y + impuls * invMc * ny); a.pantulan++; c.pantulan++; a.squash = (-rvn / (h * 0.9f)).coerceIn(0.25f, 1f); c.squash = a.squash; a.squashVertikal = kotlin.math.abs(ny) > kotlin.math.abs(nx); c.squashVertikal = a.squashVertikal; for (b in listOf(a, c)) { if (b.pantulan >= BASO_PANTUL_MAKS) { val r = b.radius(w); repeat(4) { p -> val sudut = Random.nextFloat() * TAU; val laju = h * (0.25f + 0.45f * Random.nextFloat()); val rp = r * (0.22f + 0.16f * Random.nextFloat()); pecahan.add(BasoPecahan(pos = Offset(b.pos.x.coerceIn(rp, w - rp), b.pos.y.coerceIn(rp, lantai - rp)), vel = Offset(b.vel.x * 0.35f + cos(sudut) * laju, b.vel.y * 0.35f + sin(sudut) * laju), r = rp, hueDeg = if (p % 2 == 0) b.hueDeg else (b.hueDeg + 180f) % 360f)) }; basoRespawn(b, w, h, jeda = balls.indexOf(b) * 0.15f + Random.nextFloat() * 0.1f) } } } } } }; val iter = pecahan.iterator()
 
                 while (iter.hasNext()) {
                     val p = iter.next()
@@ -452,7 +452,7 @@ fun SarangTitikBg(accent: Color, playing: Boolean, dark: Int = 70) {
                 center = glow
             )
             // Satu panggilan untuk semua titik; alfa bernapas pelan.
-            val breathe = 0.08f + 0.04f * (0.5f + 0.5f * sin(ang * 0.5f))
+            val breathe = 0.32f + 0.08f * (0.5f + 0.5f * sin(ang * 0.5f))
             for (d in dots) {
                 val dx = d.x - gx; val dy = d.y - gy
                 val k = kotlin.math.exp(-(dx * dx + dy * dy) / (gr * gr * 0.35f))
