@@ -1,37 +1,42 @@
 package com.m.player
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
-import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
-import kotlin.math.abs
-import kotlin.math.floor
-import androidx.compose.runtime.State
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import kotlin.random.Random
 
 // ---------- YumaAmbientCanvas: DotGrid & Baso ----------
 // Dua background ambient untuk latar utama aplikasi (layar daftar dan
@@ -58,32 +63,12 @@ private fun hueShift(c: Color, deg: Float): Color {
 
 private const val TAU = 6.2831855f
 
-private fun frac(x: Float): Float = x - floor(x)
-
-private fun bounce(f: Float): Float = abs(cos(PI.toFloat() * f))
-
 private fun ambientBase(accent: Color): Color {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(accent.toArgb(), hsv)
     hsv[1] = (hsv[1] * 0.55f).coerceIn(0f, 1f)
     hsv[2] = 0.07f
     return Color(android.graphics.Color.HSVToColor(hsv))
-}
-
-@Composable
-private fun ambientLoop(periodSec: Float): State<Float> {
-    val transition = rememberInfiniteTransition(label = "ambientLoop")
-    return transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = (periodSec * 1000f).toInt().coerceAtLeast(1),
-                easing = LinearEasing
-            )
-        ),
-        label = "ambientLoop"
-    )
 }
 
 private fun DrawScope.scrimBawah(alfa: Float = 1f) {
@@ -96,90 +81,320 @@ private fun DrawScope.scrimBawah(alfa: Float = 1f) {
     )
 }
 
-private const val PANTUL_N = 26
+// ---------- Baso: fisika bebas + paralaks sensor ----------
+// Dua bola neon (aksen dan lawan hue 180 derajat, ukuran berbeda) bergerak
+// bebas di bawah gravitasi. Arah gravitasi mengikuti kemiringan ponsel dari
+// akselerometer (dihaluskan), jadi memiringkan ponsel menggeser jatuhnya
+// bola seperti paralaks. Bola memantul di dinding, langit-langit, dan lantai
+// dengan squash, membesar tiap pantulan, dan setelah sekitar 26 pantulan
+// pecah menjadi bola-bola kecil yang ikut memantul sendiri lalu memudar;
+// bola induk lahir lagi di posisi acak. Bukan partikel kembang api: pecahan
+// adalah bola padat bergravitasi yang memantul, bukan percikan.
 
-private fun hshD(n: Int): Float = frac(sin(n * 127.1f) * 43758.547f)
+private const val BASO_PANTUL_MAKS = 26
 
+private class BasoBall(val baseFrac: Float, val lawan: Boolean) {
+    var pos: Offset = Offset.Zero
+    var vel: Offset = Offset.Zero
+    var pantulan: Int = 0
+    var squash: Float = 0f
+    var squashVertikal: Boolean = true
+    var hidup: Boolean = false
+    val ekor: ArrayDeque<Offset> = ArrayDeque()
+
+    fun radius(w: Float): Float =
+        w * baseFrac * (0.55f + 0.95f * pantulan / BASO_PANTUL_MAKS)
+}
+
+private class BasoPecahan(
+    var pos: Offset,
+    var vel: Offset,
+    val r: Float,
+    val lawan: Boolean
+) {
+    var umur: Float = 0f
+    var squash: Float = 0f
+    var squashVertikal: Boolean = true
+    val ekor: ArrayDeque<Offset> = ArrayDeque()
+}
+
+private fun basoRespawn(b: BasoBall, w: Float, h: Float) {
+    b.pantulan = 0
+    b.squash = 0f
+    b.pos = Offset(
+        w * (0.15f + Random.nextFloat() * 0.70f),
+        h * (0.10f + Random.nextFloat() * 0.25f)
+    )
+    b.vel = Offset(
+        w * (Random.nextFloat() * 0.50f - 0.25f),
+        h * 0.05f * Random.nextFloat()
+    )
+    b.ekor.clear()
+    b.hidup = true
+}
+
+/**
+ * [periodSec] dipertahankan untuk kompatibilitas pemanggil lama; gerak Baso
+ * sekarang fisika real-time per frame, bukan putaran berperiode.
+ */
 @Composable
 fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
-    val clock = ambientLoop(periodSec)
-    Canvas(Modifier.fillMaxSize()) {
+    val context = LocalContext.current
+    // Target gravitasi dari sensor (satuan m/s2, sumbu layar) dan versi
+    // terhaluskannya yang benar-benar dipakai fisika.
+    val gravTarget = remember { floatArrayOf(0f, 9.81f) }
+    val grav = remember { floatArrayOf(0f, 9.81f) }
+    DisposableEffect(context) {
+        val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val sensor = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent?) {
+                if (event == null || event.values.size < 2) return
+                // Layar potret: miring kanan -> gravitasi ke +x, dan
+                // akselerometer membaca ax negatif, jadi gx = -ax; gy = ay.
+                val gx = (-event.values[0]).coerceIn(-12f, 12f)
+                val gy = event.values[1].coerceIn(-12f, 12f)
+                // Low-pass supaya tilt terasa seperti paralaks, bukan guncangan.
+                gravTarget[0] += (gx - gravTarget[0]) * 0.12f
+                gravTarget[1] += (gy - gravTarget[1]) * 0.12f
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+        if (sm != null && sensor != null) {
+            sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        }
+        onDispose { sm?.unregisterListener(listener) }
+    }
+
+    val balls = remember {
+        listOf(BasoBall(0.042f, lawan = false), BasoBall(0.028f, lawan = true))
+    }
+    val pecahan = remember { mutableListOf<BasoPecahan>() }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    var tick by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(Unit) {
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.033f)
+            last = now
+            val w = canvasSize.width.toFloat()
+            val h = canvasSize.height.toFloat()
+            if (w > 0f && h > 0f && dt > 0f) {
+                // Haluskan lagi di loop frame agar perubahan gravitasi mulus.
+                val k = (dt * 6f).coerceIn(0f, 1f)
+                grav[0] += (gravTarget[0] - grav[0]) * k
+                grav[1] += (gravTarget[1] - grav[1]) * k
+                val gx = grav[0] * h * 0.16f
+                val gy = grav[1] * h * 0.16f
+                val lantai = h * 0.92f
+
+                for (b in balls) {
+                    if (!b.hidup) basoRespawn(b, w, h)
+                    b.squash = max(0f, b.squash - dt * 4f)
+                    b.vel = Offset(b.vel.x + gx * dt, b.vel.y + gy * dt)
+                    val speed = b.vel.getDistance()
+                    val speedMaks = h * 1.45f
+                    if (speed > speedMaks) b.vel = b.vel * (speedMaks / speed)
+                    b.pos = Offset(b.pos.x + b.vel.x * dt, b.pos.y + b.vel.y * dt)
+                    val r = b.radius(w)
+                    var pecah = false
+                    fun tumbuk(impact: Float, vertikal: Boolean, ambang: Float) {
+                        if (impact <= ambang || pecah) return
+                        b.pantulan++
+                        b.squash = (impact / (h * 0.9f)).coerceIn(0.25f, 1f)
+                        b.squashVertikal = vertikal
+                        if (b.pantulan >= BASO_PANTUL_MAKS) pecah = true
+                    }
+                    if (b.pos.x < r) {
+                        val impact = -b.vel.x
+                        b.pos = Offset(r, b.pos.y)
+                        if (b.vel.x < 0f) {
+                            b.vel = Offset(max(impact * 0.84f, w * 0.12f), b.vel.y * 0.985f)
+                            tumbuk(impact, vertikal = false, ambang = w * 0.05f)
+                        }
+                    } else if (b.pos.x > w - r) {
+                        val impact = b.vel.x
+                        b.pos = Offset(w - r, b.pos.y)
+                        if (b.vel.x > 0f) {
+                            b.vel = Offset(-max(impact * 0.84f, w * 0.12f), b.vel.y * 0.985f)
+                            tumbuk(impact, vertikal = false, ambang = w * 0.05f)
+                        }
+                    }
+                    if (!pecah && b.pos.y < r) {
+                        val impact = -b.vel.y
+                        b.pos = Offset(b.pos.x, r)
+                        if (b.vel.y < 0f) {
+                            b.vel = Offset(b.vel.x * 0.985f, max(impact * 0.84f, h * 0.10f))
+                            tumbuk(impact, vertikal = true, ambang = h * 0.08f)
+                        }
+                    } else if (!pecah && b.pos.y > lantai - r) {
+                        val impact = b.vel.y
+                        b.pos = Offset(b.pos.x, lantai - r)
+                        if (b.vel.y > 0f) {
+                            b.vel = Offset(b.vel.x * 0.985f, -max(impact * 0.84f, h * 0.55f))
+                            tumbuk(impact, vertikal = true, ambang = h * 0.08f)
+                        }
+                    }
+                    if (pecah) {
+                        repeat(9) { p ->
+                            val sudut = Random.nextFloat() * TAU
+                            val laju = h * (0.25f + 0.45f * Random.nextFloat())
+                            val rp = r * (0.22f + 0.16f * Random.nextFloat())
+                            pecahan.add(
+                                BasoPecahan(
+                                    pos = Offset(
+                                        b.pos.x.coerceIn(rp, w - rp),
+                                        b.pos.y.coerceIn(rp, lantai - rp)
+                                    ),
+                                    vel = Offset(
+                                        b.vel.x * 0.35f + cos(sudut) * laju,
+                                        b.vel.y * 0.35f + sin(sudut) * laju
+                                    ),
+                                    r = rp,
+                                    lawan = if (p % 2 == 0) b.lawan else !b.lawan
+                                )
+                            )
+                        }
+                        basoRespawn(b, w, h)
+                    } else {
+                        b.ekor.addFirst(b.pos)
+                        while (b.ekor.size > 28) b.ekor.removeLast()
+                    }
+                }
+
+                val iter = pecahan.iterator()
+                while (iter.hasNext()) {
+                    val p = iter.next()
+                    p.umur += dt
+                    if (p.umur > 3.2f) {
+                        iter.remove()
+                        continue
+                    }
+                    p.squash = max(0f, p.squash - dt * 4f)
+                    p.vel = Offset(p.vel.x + gx * dt, p.vel.y + gy * dt)
+                    p.pos = Offset(p.pos.x + p.vel.x * dt, p.pos.y + p.vel.y * dt)
+                    if (p.pos.x < p.r) {
+                        p.pos = Offset(p.r, p.pos.y)
+                        if (p.vel.x < 0f) {
+                            p.squash = (-p.vel.x / (h * 0.9f)).coerceIn(0.2f, 0.8f)
+                            p.squashVertikal = false
+                            p.vel = Offset(-p.vel.x * 0.78f, p.vel.y * 0.985f)
+                        }
+                    } else if (p.pos.x > w - p.r) {
+                        p.pos = Offset(w - p.r, p.pos.y)
+                        if (p.vel.x > 0f) {
+                            p.squash = (p.vel.x / (h * 0.9f)).coerceIn(0.2f, 0.8f)
+                            p.squashVertikal = false
+                            p.vel = Offset(-p.vel.x * 0.78f, p.vel.y * 0.985f)
+                        }
+                    }
+                    if (p.pos.y < p.r) {
+                        p.pos = Offset(p.pos.x, p.r)
+                        if (p.vel.y < 0f) {
+                            p.squash = (-p.vel.y / (h * 0.9f)).coerceIn(0.2f, 0.8f)
+                            p.squashVertikal = true
+                            p.vel = Offset(p.vel.x * 0.985f, -p.vel.y * 0.78f)
+                        }
+                    } else if (p.pos.y > lantai - p.r) {
+                        p.pos = Offset(p.pos.x, lantai - p.r)
+                        if (p.vel.y > 0f) {
+                            p.squash = (p.vel.y / (h * 0.9f)).coerceIn(0.2f, 0.8f)
+                            p.squashVertikal = true
+                            p.vel = Offset(p.vel.x * 0.985f, -max(p.vel.y * 0.78f, h * 0.18f))
+                        }
+                    }
+                    p.ekor.addFirst(p.pos)
+                    while (p.ekor.size > 12) p.ekor.removeLast()
+                }
+            }
+            tick++
+        }
+    }
+
+    Canvas(Modifier.fillMaxSize().onSizeChanged { canvasSize = it }) {
+        @Suppress("UNUSED_EXPRESSION") tick
         val w = size.width
         val h = size.height
-        val t = clock.value
         drawRect(ambientBase(accent))
         val lantai = h * 0.92f
-        for (i in 0 until PANTUL_N) {
-            for (bola in 0..1) {
-            val warna = if (bola == 0) accent else hueShift(accent, 180f)
-            val biji = i * 7 + bola * 101
-            val r = w * if (bola == 0) 0.042f else 0.028f
-            val tinggi = h * (0.28f + 0.58f * hshD(biji + 2))
-            val siklus = 5 + (hshD(biji + 3) * 6f).toInt()
-            val durasi = 1f / siklus
-            val xAwal = hshD(biji + 4)
-            val geser = hshD(biji + 5) + bola * (siklus / 2f)
-            val arah = if (hshD(biji + 6) < 0.5f) -1f else 1f
-            val laju = arah * (0.015f + 0.045f * hshD(biji + 7))
-            fun posisi(tt: Float): Offset {
-                val waktu = frac(tt / durasi + geser)
-                val x = w * frac(xAwal + tt * laju + sin(tt * TAU + geser * TAU) * 0.01f)
-                val y = lantai - r - tinggi * bounce(waktu)
-                return Offset(x, y)
-            }
-            val pos = posisi(t)
-            val waktu = frac(t / durasi + geser)
-            val dekat = 1f - bounce(waktu)
-            val urutan = floor(t / durasi + geser).toInt()
-            val pantulan = ((urutan % siklus) + siklus) % siklus
-            val skala = 0.55f + 0.95f * pantulan / (siklus - 1).coerceAtLeast(1)
-            val rTumbuh = r * skala
-            val warnaLawan = if (bola == 0) hueShift(accent, 180f) else accent
-            val meledak = pantulan == siklus - 1 && waktu >= 0.5f
-            val ledakF = if (meledak) (waktu - 0.5f) / 0.5f else 0f
-            val lebarBayangan = rTumbuh * (1.2f + 1.6f * dekat)
+
+        fun gambarBola(
+            pos: Offset,
+            r: Float,
+            warna: Color,
+            ekor: ArrayDeque<Offset>,
+            squash: Float,
+            squashVertikal: Boolean,
+            alfaBola: Float,
+            glowSkala: Float
+        ) {
+            val dekat = (1f - (lantai - pos.y) / (h * 0.55f)).coerceIn(0f, 1f)
+            val lebarBayangan = r * (1.2f + 1.6f * dekat)
             drawOval(
-                color = Color.Black.copy(alpha = 0.38f * alfa * dekat * (1f - ledakF)),
-                topLeft = Offset(pos.x - lebarBayangan / 2f, lantai - rTumbuh * 0.16f),
-                size = Size(lebarBayangan, rTumbuh * 0.32f)
+                color = Color.Black.copy(alpha = 0.38f * alfaBola * dekat),
+                topLeft = Offset(pos.x - lebarBayangan / 2f, lantai - r * 0.16f),
+                size = Size(lebarBayangan, r * 0.32f)
             )
-            if (!meledak) {
-            for (j in 28 downTo 1) {
-                val k = j / 28f
+            val n = ekor.size.coerceAtLeast(1)
+            for ((j, titik) in ekor.withIndex()) {
+                val k = j.toFloat() / n
                 drawCircle(
-                    color = warna.copy(alpha = 0.32f * (1f - k) * alfa),
-                    radius = rTumbuh * (1f - 0.72f * k),
-                    center = posisi(t - j * 0.0035f)
+                    color = warna.copy(alpha = 0.32f * (1f - k) * alfaBola),
+                    radius = r * (1f - 0.72f * k),
+                    center = titik
                 )
             }
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(warna.copy(alpha = 0.38f * alfa), Color.Transparent),
+                    colors = listOf(warna.copy(alpha = 0.38f * alfaBola), Color.Transparent),
                     center = pos,
-                    radius = rTumbuh * 4.2f
+                    radius = r * glowSkala
                 ),
-                radius = rTumbuh * 4.2f,
+                radius = r * glowSkala,
                 center = pos
             )
-            drawCircle(
-                color = lerp(warna, Color.White, 0.55f).copy(alpha = alfa),
-                radius = rTumbuh,
-                center = pos
+            val sx = if (squashVertikal) 1f + 0.38f * squash else 1f - 0.38f * squash
+            val sy = if (squashVertikal) 1f - 0.38f * squash else 1f + 0.38f * squash
+            drawOval(
+                color = warna.copy(alpha = alfaBola),
+                topLeft = Offset(pos.x - r * sx, pos.y - r * sy),
+                size = Size(r * 2f * sx, r * 2f * sy)
             )
-            } else {
-                for (p in 0 until 24) {
-                    val sudut = TAU * p / 24f + hshD(biji + 40 + p) * 0.35f
-                    val jarak = rTumbuh * (1.5f + 9f * ledakF) * (0.55f + 0.75f * hshD(biji + 80 + p))
-                    val pusat = Offset(pos.x + cos(sudut) * jarak, lantai - r + sin(sudut) * jarak + ledakF * ledakF * h * 0.05f)
-                    drawCircle(
-                        color = (if (p % 2 == 0) warna else warnaLawan).copy(alpha = (1f - ledakF) * alfa),
-                        radius = rTumbuh * 0.16f * (1f - 0.6f * ledakF),
-                        center = pusat
-                    )
-                }
-            }
+            drawOval(
+                color = lerp(warna, Color.White, 0.55f).copy(alpha = alfaBola),
+                topLeft = Offset(pos.x - r * 0.72f * sx, pos.y - r * 0.72f * sy),
+                size = Size(r * 1.44f * sx, r * 1.44f * sy)
+            )
         }
 
+        for (p in pecahan) {
+            val fade = 1f - ((p.umur - 2.2f) / 1.0f).coerceIn(0f, 1f)
+            gambarBola(
+                pos = p.pos,
+                r = p.r,
+                warna = if (p.lawan) hueShift(accent, 180f) else accent,
+                ekor = p.ekor,
+                squash = p.squash,
+                squashVertikal = p.squashVertikal,
+                alfaBola = alfa * fade,
+                glowSkala = 2.8f
+            )
+        }
+        for (b in balls) {
+            if (!b.hidup) continue
+            gambarBola(
+                pos = b.pos,
+                r = b.radius(w),
+                warna = if (b.lawan) hueShift(accent, 180f) else accent,
+                ekor = b.ekor,
+                squash = b.squash,
+                squashVertikal = b.squashVertikal,
+                alfaBola = alfa,
+                glowSkala = 4.2f
+            )
         }
         scrimBawah(alfa)
     }
