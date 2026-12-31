@@ -125,7 +125,7 @@ fun AuroraBg(accent: Color, playing: Boolean) {
 
 /** Kisi titik halus dengan cahaya aksen yang bergerak pelan di belakangnya. */
 @Composable
-fun DotGridBg(accent: Color, playing: Boolean, dark: Int = 100) {
+fun DotGridBg(accent: Color, playing: Boolean, dark: Int = 70) {
     val clock = ambientPhase(playing, 18f)
     val density = LocalDensity.current
     val step = with(density) { 22.dp.toPx() }
@@ -137,14 +137,14 @@ fun DotGridBg(accent: Color, playing: Boolean, dark: Int = 100) {
         // Titik dihitung sekali per ukuran kanvas, bukan tiap frame.
         val dots = remember(wPx, hPx, step) {
             buildList {
-                var y = step * 0.5f
-                while (y < hPx) {
-                    var x = step * 0.5f
-                    while (x < wPx) {
+                var y = 0f
+                while (y <= hPx) {
+                    var x = 0f
+                    while (x <= wPx) {
                         add(Offset(x, y))
-                        x += step
+                        if (x >= wPx) break; x = minOf(x + step, wPx)
                     }
-                    y += step
+                    if (y >= hPx) break; y = minOf(y + step, hPx)
                 }
             }
         }
@@ -153,9 +153,9 @@ fun DotGridBg(accent: Color, playing: Boolean, dark: Int = 100) {
             val h = size.height
             drawRect(lerp(Color(0xFF2A2C33), Color.Black, (dark.coerceIn(2, 100) - 2) / 98f))
             val ang = clock.floatValue * 2f * PI.toFloat()
-            val gx = w * (0.5f + 0.30f * sin(ang * 0.71f) + 0.16f * sin(ang * 1.93f + 1.3f))
-            val gy = h * (0.45f + 0.26f * cos(ang * 0.53f + 0.7f) + 0.13f * sin(ang * 1.47f))
-            val gr = maxOf(w, h) * 0.55f
+            fun reflect(v: Float, m: Float): Float { if (m <= 0f) return 0f; val p = 2f * m; var t = v % p; if (t < 0f) t += p; return if (t <= m) t else p - t }; val gx = reflect(w * (0.5f + 0.42f * sin(ang * 0.71f) + 0.22f * sin(ang * 1.93f + 1.3f)), w)
+            val gy = reflect(h * (0.5f + 0.38f * cos(ang * 0.53f + 0.7f) + 0.20f * sin(ang * 1.47f)), h)
+            val gr = minOf(w, h) * 0.55f
             val glow = Offset(gx, gy)
             drawCircle(
                 brush = Brush.radialGradient(

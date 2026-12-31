@@ -500,7 +500,7 @@ data class Settings(
  val autoEqOn:Boolean=false,val haptics:Boolean=true,
  // Background utama aplikasi (layar daftar dan pengaturan), bukan
  // background pemutar. Gelap = perilaku lama tanpa ambient.
- val bgUtama:String="Gelap",val dotDark:Int=100)
+ val bgUtama:String="Gelap",val dotDark:Int=70)
 // Nilai dari cadangan tidak dipercaya mentah: rentang yang sama dengan
 // settingsFromJson dipakai lagi supaya cadangan lama/rusak tidak
 // menghasilkan pengaturan mustahil.
@@ -5419,7 +5419,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       SegmentedRow(listOf("Polos","Aurora","DotGrid"),
        if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama){
        onSettings(settings.copy(bgUtama=if(it=="Polos")"Gelap" else it))}
-      if(settings.bgUtama=="DotGrid"&&settings.themeMode=="dark"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Kegelapan",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);Text("${settings.dotDark}%",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)};Slider(settings.dotDark.toFloat(),{onSettings(settings.copy(dotDark=it.toInt()))},valueRange=2f..100f,modifier=Modifier.padding(bottom=8.dp),colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f))) };LabelRow("Warna")
+      if(settings.bgUtama=="DotGrid"&&settings.themeMode=="dark"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Kegelapan",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);Slider(settings.dotDark.toFloat(),{onSettings(settings.copy(dotDark=it.toInt()))},valueRange=2f..100f,modifier=Modifier.weight(1f),colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)));Text("${settings.dotDark}% (gelap)",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold) };LabelRow("Warna")
       SegmentedRow(listOf("Sampul","Sistem","Manual"),
        when(settings.accentSource){"system"->"Sistem";"manual"->"Manual";else->"Sampul"}){
        val id=when(it){"Sistem"->"system";"Manual"->"manual";else->"cover"}
@@ -5625,7 +5625,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
   sort=so.optString("sort",base.sort),minDurSec=so.optInt("minDurSec",base.minDurSec),
   lang=so.optString("lang",base.lang),eqOn=if(autoImported)false else so.optBoolean("eqOn",base.eqOn),autoEqOn=autoImported,eqBands=bands,
   haptics=so.optBoolean("haptics",base.haptics),
-  bgUtama=so.optString("bgUtama",base.bgUtama).takeIf{it=="Aurora"||it=="DotGrid"}?:"Gelap",dotDark=so.optInt("dotDark",base.dotDark).coerceIn(2,100),
+  bgUtama=so.optString("bgUtama",base.bgUtama).takeIf{it=="Aurora"||it=="DotGrid"}?:"Gelap",dotDark=so.optInt("dotDark",70).coerceIn(2,100),
   eqGains=resample(gains,bands),presetName=so.optString("presetName",base.presetName),
   preamp=d("preamp",base.preamp),bass=d("bass",base.bass),virt=d("virt",base.virt),
   reverbPreset=so.optInt("reverbPreset",base.reverbPreset),loudnessDb=d("loudnessDb",base.loudnessDb),
