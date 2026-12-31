@@ -68,12 +68,12 @@ object SystemWide {
         val viperCurve = floatArrayOf(5f, 4.5f, 3f, 1.5f, 0f, 1f, 1.5f, 2f, 3.5f, 4f)
         val gains = FloatArray(10) { i ->
             val src = if (s.eqGains.isEmpty()) 0f else s.eqGains[(i * s.eqGains.size / 10).coerceAtMost(s.eqGains.size - 1)]
-            ((if (s.eqOn) src else 0f) + if (s.viper) viperCurve[i] else 0f).coerceIn(-15f, 15f)
+            ((if (s.eqOn) src else 0f) + (if (s.viper) viperCurve[i] else 0f) + (if (s.smartDynamicBass) floatArrayOf(3f, 2.5f, 1.5f, 0.5f, 0f, 0f, 0f, 0f, 0f, 0f)[i] else 0f) + s.bass.coerceIn(0f, 100f) / 100f * floatArrayOf(6f, 5f, 3.5f, 2f, 0.5f, 0f, 0f, 0f, 0f, 0f)[i]).coerceIn(-15f, 15f)
         }
-        pending = Triple(gains, s.systemWide, s.viper)
+        pending = Triple(gains, s.systemWide, s.viper || s.smartDynamicBass)
         if (!s.systemWide) { try { service?.apply(gains, false, s.viper) } catch (_: Throwable) {}; return }
         ensureBound(ctx)
-        try { service?.apply(gains, true, s.viper) } catch (_: Throwable) { service = null; ensureBound(ctx) }
+        try { service?.apply(gains, true, s.viper || s.smartDynamicBass) } catch (_: Throwable) { service = null; ensureBound(ctx) }
     }
 
     private fun ensureBound(ctx: Context) {
