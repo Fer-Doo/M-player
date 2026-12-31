@@ -33,7 +33,7 @@ import kotlin.math.floor
 import androidx.compose.runtime.State
 import androidx.compose.ui.graphics.drawscope.DrawScope
 
-// ---------- YumaAmbientCanvas: Gelombang Titik & DotGrid ----------
+// ---------- YumaAmbientCanvas: DotGrid & Baso ----------
 // Dua background ambient untuk latar utama aplikasi (layar daftar dan
 // pengaturan), dipilih di Pengaturan > Tampilan > Background utama.
 // Aturannya sama dengan ambient lain di app ini: dasar gelap, warna ikut
@@ -44,7 +44,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 
 /**
  * Geser hue aksen sedikit tanpa keluar dari keluarga warnanya, supaya
- * gelombang titik punya dua nada. Saturasi dan kecerahan diturunkan agar
+ * background ambient punya dua nada. Saturasi dan kecerahan diturunkan agar
  * tetap tenang di layar gelap.
  */
 private fun hueShift(c: Color, deg: Float): Color {
@@ -205,42 +205,6 @@ private fun ambientPhase(playing: Boolean, periodSec: Float): FloatState {
         }
     }
     return phase
-}
-
-/**
- * Gelombang titik di kiri-kanan layar; kolom tengah (10..22) dibiarkan
- * hitam supaya area isi tetap tenang dan terbaca.
- */
-@Composable
-fun GelombangTitik(accent: Color, playing: Boolean = true) {
-    val kedua = remember(accent) { hueShift(accent, 26f) }
-    val transisi = rememberInfiniteTransition(label = "gelombangTitik")
-    val faseAnim by transisi.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 12_000, easing = LinearEasing)
-        ),
-        label = "faseGelombangTitik"
-    )
-    val fase = if (playing) faseAnim else 0f
-    Canvas(Modifier.fillMaxSize()) {
-        drawRect(Color.Black)
-        val d = size.width / 32f
-        if (d <= 0f) return@Canvas
-        val baris = ceil(size.height / d).toInt()
-        for (kolom in 0 until 32) {
-            if (kolom in 10..22) continue
-            for (barisKe in 0 until baris) {
-                val t = 0.5f + 0.5f * sin(fase + kolom * 0.45f + barisKe * 0.45f)
-                drawCircle(
-                    color = lerp(accent, kedua, t),
-                    radius = d * (0.05f + 0.27f * t),
-                    center = Offset((kolom + 0.5f) * d, (barisKe + 0.5f) * d)
-                )
-            }
-        }
-    }
 }
 
 /** Kisi titik halus dengan cahaya aksen yang bergerak pelan di belakangnya. */

@@ -500,7 +500,7 @@ data class Settings(
  val autoEqOn:Boolean=false,val haptics:Boolean=true,
  // Background utama aplikasi (layar daftar dan pengaturan), bukan
  // background pemutar. Gelap = perilaku lama tanpa ambient.
- val bgUtama:String="Gelap",val dotDark:Int=70)
+ val bgUtama:String="Gelap",val dotDark:Int=70,val galeriPath:String="",val galeriBlur:Int=35)
 // Nilai dari cadangan tidak dipercaya mentah: rentang yang sama dengan
 // settingsFromJson dipakai lagi supaya cadangan lama/rusak tidak
 // menghasilkan pengaturan mustahil.
@@ -512,7 +512,7 @@ fun Settings.sanitized():Settings{
   fontScale=fontScale.coerceIn(0.7f,1.6f),repeat=repeat.takeIf{it in listOf(0,1,2)}?:0,
   rgMode=if(rgMode=="album")"album" else "track",
   accentSource=accentSource.takeIf{it=="cover"||it=="system"||it=="manual"}?:"cover",
-  bgUtama=bgUtama.takeIf{it=="Gelombang"||it=="DotGrid"||it=="Baso"}?:"Gelap",dotDark=dotDark.coerceIn(2,100))
+  bgUtama=bgUtama.takeIf{it=="Galeri"||it=="DotGrid"||it=="Baso"}?:"Gelap",dotDark=dotDark.coerceIn(2,100),galeriBlur=galeriBlur.coerceIn(0,100))
 }
 // Pengaturan sekarang disimpan di DataStore (SettingsStore). Fungsi lama
 // di bawah tetap utuh sebagai pembaca migrasi sekali jalan untuk instal
@@ -2639,13 +2639,13 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
   // konten (daftar lagu dll) di bawah, bukan lapisan ini, supaya
   // baris di belakang pemutar mini kelihatan lewat kaca.
   Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)){
-   // Background utama aplikasi: Gelombang Titik atau DotGrid (YumaAmbientCanvas)
+   // Background utama aplikasi: Galeri, DotGrid, atau Baso (YumaAmbientCanvas)
    // untuk semua layar daftar dan pengaturan. Dasar gelap, warna ikut
    // aksen cover/dynamic color, gerak pelan, dan tetap hidup walau lagu
    // dijeda karena ini latar layar, bukan bagian pemutar. Gelap = tidak
    // ada ambient, jalur lama (Flowing Light/seed) tetap seperti semula.
-   if(settings.bgUtama=="Gelombang"||settings.bgUtama=="DotGrid"||settings.bgUtama=="Baso"){
-    if(settings.bgUtama=="Gelombang")GelombangTitik(accent) else if(settings.bgUtama=="Baso")BolaAcak(accent) else DotGridBg(accent,true,settings.dotDark)
+   if(Galeri||settings.bgUtama=="DotGrid"||settings.bgUtama=="Baso"){
+    if(settings.bgUtama=="Galeri")GaleriBg(settings.galeriPath,settings.galeriBlur) else if(settings.bgUtama=="Baso")BolaAcak(accent) else DotGridBg(accent,true,settings.dotDark)
     }
    else if(settings.materialBlur){
     when(settings.accentSource){
@@ -5347,7 +5347,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
   colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,
    inactiveTrackColor=MaterialTheme.colorScheme.surfaceContainerHighest))}}
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
-@Composable fun SettingsScreen(ctx:Context,prefs:SharedPreferences,settings:Settings,
+@OptIn(ExperimentalMaterial3Api::class) @Composable fun ThinSlider(value:Float,onValueChange:(Float)->Unit,accent:Color,modifier:Modifier=Modifier,valueRange:ClosedFloatingPointRange<Float>=0f..100f){Slider(value=value,onValueChange=onValueChange,valueRange=valueRange,modifier=modifier.height(28.dp),thumb={Box(Modifier.size(14.dp).clip(CircleShape).background(accent))},track={st->val f=((st.value-st.valueRange.start)/(st.valueRange.endInclusive-st.valueRange.start)).coerceIn(0f,1f);Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(accent.copy(alpha=.22f))){Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(accent))}})} @Composable fun GaleriBg(path:String,blur:Int){val bmp=remember(path){runCatching{if(path.isBlank())null else{val f=java.io.File(path);if(!f.exists())null else{val o=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true};android.graphics.BitmapFactory.decodeFile(path,o);var s=1;while(o.outWidth/s>1440||o.outHeight/s>2560)s*=2;android.graphics.BitmapFactory.decodeFile(path,android.graphics.BitmapFactory.Options().apply{inSampleSize=s})}}}.getOrNull()};Box(Modifier.fillMaxSize().background(Color.Black)){if(bmp!=null){val r=(blur.coerceIn(0,100)/100f*40f).dp;Image(bitmap=bmp.asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize().graphicsLayer{scaleX=1.08f;scaleY=1.08f}.then(if(r>0.dp)Modifier.blur(r) else Modifier),contentScale=ContentScale.Crop)};Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.45f)))}} @Composable fun SettingsScreen(ctx:Context,prefs:SharedPreferences,settings:Settings,
  onSettings:(Settings)->Unit,player:ExoPlayer,accent:Color,current:Song?,queue:List<Song>,
  currentIndex:Int,actions:Actions,sleepEnd:Long,sleepEndOfTrack:Boolean,
  section:String,onSection:(String)->Unit,onImported:()->Unit){
@@ -5403,7 +5403,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       if(it in listOf("Rendah","Sedang","Tinggi"))it else "Sedang"})}
      var sensOpen by remember{mutableStateOf(false)}
      var sensH by remember{mutableIntStateOf(48)}
-     SetSection("Tampilan",top=0.dp)
+     val galeriScope=rememberCoroutineScope();val galeriPicker=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->if(uri!=null)galeriScope.launch(Dispatchers.IO){runCatching{val dest=java.io.File(ctx.filesDir,"galeri_bg_"+System.currentTimeMillis()+".jpg");ctx.contentResolver.openInputStream(uri)?.use{input->dest.outputStream().use{out->input.copyTo(out)}}?:error("stream kosong");val old=settings.galeriPath;withContext(Dispatchers.Main){onSettings(settings.copy(bgUtama="Galeri",galeriPath=dest.absolutePath))};if(old.isNotBlank()&&old!=dest.absolutePath)runCatching{java.io.File(old).delete()}}}};SetSection("Tampilan",top=0.dp)
      GroupCard(padV=12.dp){
       LabelRow("Tema")
       SegmentedRow(listOf("Sistem","Terang","Gelap"),
@@ -5411,7 +5411,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
        val id=when(it){"Terang"->"light";"Sistem"->"system";else->"dark"}
        onSettings(settings.copy(themeMode=id))}
       LabelRow("Background utama")
-      SegmentedRow(listOf("Polos","Gelombang","DotGrid","Baso"),
+      SegmentedRow(listOf("Polos","Galeri","DotGrid","Baso"),
        if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama){
        onSettings(settings.copy(bgUtama=if(it=="Polos")"Gelap" else it))}
       if(settings.bgUtama=="DotGrid"&&settings.themeMode=="dark"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Kegelapan",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);Slider(settings.dotDark.toFloat(),{onSettings(settings.copy(dotDark=it.toInt()))},valueRange=2f..100f,modifier=Modifier.weight(1f),colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)));Text("${settings.dotDark}% (gelap)",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}};LabelRow("Warna")
@@ -5577,7 +5577,7 @@ fun settingsToJson(s:Settings):JSONObject{
  val o=JSONObject()
  o.put("themeMode",s.themeMode).put("dynAccent",s.dynAccent).put("accentSource",s.accentSource)
   .put("accentName",s.accentName).put("accentSeed",s.accentSeed).put("materialBlur",s.materialBlur).put("haptics",s.haptics)
-  .put("bgUtama",s.bgUtama).put("dotDark",s.dotDark)
+  .put("bgUtama",s.bgUtama).put("dotDark",s.dotDark).put("galeriPath",s.galeriPath).put("galeriBlur",s.galeriBlur)
   .put("showCover",s.showCover).put("showFileName",s.showFileName)
   .put("showNext",s.showNext).put("gestures",s.gestures).put("gridCols",s.gridCols)
   .put("sort",s.sort).put("minDurSec",s.minDurSec).put("lang",s.lang)
@@ -5620,7 +5620,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
   sort=so.optString("sort",base.sort),minDurSec=so.optInt("minDurSec",base.minDurSec),
   lang=so.optString("lang",base.lang),eqOn=if(autoImported)false else so.optBoolean("eqOn",base.eqOn),autoEqOn=autoImported,eqBands=bands,
   haptics=so.optBoolean("haptics",base.haptics),
-  bgUtama=so.optString("bgUtama",base.bgUtama).takeIf{it=="Gelombang"||it=="DotGrid"||it=="Baso"}?:"Gelap",dotDark=so.optInt("dotDark",70).coerceIn(2,100),
+  bgUtama=so.optString("bgUtama",base.bgUtama).takeIf{it=="Galeri"||it=="DotGrid"||it=="Baso"}?:"Gelap",dotDark=so.optInt("dotDark",70).coerceIn(2,100),galeriPath=so.optString("galeriPath",base.galeriPath),galeriBlur=so.optInt("galeriBlur",base.galeriBlur).coerceIn(0,100),
   eqGains=resample(gains,bands),presetName=so.optString("presetName",base.presetName),
   preamp=d("preamp",base.preamp),bass=d("bass",base.bass),virt=d("virt",base.virt),
   reverbPreset=so.optInt("reverbPreset",base.reverbPreset),loudnessDb=d("loudnessDb",base.loudnessDb),
