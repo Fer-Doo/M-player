@@ -86,12 +86,12 @@ private fun DrawScope.scrimBawah(alfa: Float = 1f) {
 // bebas di bawah gravitasi. Arah gravitasi mengikuti kemiringan ponsel dari
 // akselerometer (dihaluskan), jadi memiringkan ponsel menggeser jatuhnya
 // bola seperti paralaks. Bola memantul di dinding, langit-langit, dan lantai
-// dengan squash, membesar tiap pantulan, dan setelah sekitar 26 pantulan
+// dengan squash, membesar tiap pantulan, dan setelah 12 pantulan
 // pecah menjadi bola-bola kecil yang ikut memantul sendiri lalu memudar;
 // bola induk lahir lagi di posisi acak. Bukan partikel kembang api: pecahan
 // adalah bola padat bergravitasi yang memantul, bukan percikan.
 
-private const val BASO_PANTUL_MAKS = 26
+private const val BASO_PANTUL_MAKS = 12
 
 private class BasoBall(val baseFrac: Float, val hueDeg: Float) {
     var pos: Offset = Offset.Zero
