@@ -137,7 +137,7 @@ private fun basoRespawn(b: BasoBall, w: Float, h: Float, jeda: Float = 0f) {
  * [periodSec] dipertahankan untuk kompatibilitas pemanggil lama; gerak Baso
  * sekarang fisika real-time per frame, bukan putaran berperiode.
  */
-private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.width; val h = size.height; val langkah = minOf(w, h) / 30f; val warna = lerp(Color.White, accent, 0.32f); var baris = 0; var y = langkah / 2f; while (y < h) { var x = if (baris % 2 == 0) langkah / 2f else langkah; while (x < w) { val denyut = 0.5f + 0.5f * sin(tick * 0.03f - (x + y) / (langkah * 2.2f)); drawCircle(warna.copy(alpha = 0.07f + 0.10f * denyut), radius = langkah * 0.055f * (0.8f + 0.5f * denyut), center = Offset(x, y)); x += langkah }; y += langkah * 0.87f; baris++ } }; @Composable fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f, jumlah: Int = 3) {
+private fun DrawScope.jaringSarangBaso(accent: Color) { val w = size.width; val h = size.height; val r = w * 0.092f; if (r <= 0f) return; val sx = r * 1.732f; val sy = r * 1.5f; val cols = (w / sx).toInt() + 2; val rows = (h / sy).toInt() + 2; for (j in 0..rows) for (i in 0..cols) { val cx = i * sx + if (j % 2 == 1) sx / 2f else 0f; val cy = j * sy; val pts = (0..5).map { k -> val a = (30f + k * 60f) * 0.0174533f; Offset(cx + cos(a) * r, cy + sin(a) * r) }; val path = androidx.compose.ui.graphics.Path().apply { moveTo(pts[0].x, pts[0].y); for (k in 1..5) lineTo(pts[k].x, pts[k].y); close() }; drawPath(path, accent.copy(alpha = 0.04f)); drawPath(path, accent.copy(alpha = 0.18f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.0028f)) } }; @Composable fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f, jumlah: Int = 3) {
     val context = LocalContext.current
     // Target gravitasi dari sensor (satuan m/s2, sumbu layar) dan versi
     // terhaluskannya yang benar-benar dipakai fisika.
@@ -318,7 +318,7 @@ private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.w
         @Suppress("UNUSED_EXPRESSION") tick
         val w = size.width
         val h = size.height
-        drawRect(ambientBase(accent)); titikHalusBaso(accent, tick); val lantai = h * 0.92f
+        drawRect(ambientBase(accent)); jaringSarangBaso(accent); val lantai = h * 0.92f
 
         fun gambarBola(
             pos: Offset,
@@ -341,14 +341,14 @@ private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.w
             for ((j, titik) in ekor.withIndex()) {
                 val k = j.toFloat() / n
                 drawCircle(
-                    color = warna.copy(alpha = 0.32f * (1f - k) * alfaBola),
+                    color = warna.copy(alpha = 0.16f * (1f - k) * alfaBola),
                     radius = r * (1f - 0.72f * k),
                     center = titik
                 )
             }
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(warna.copy(alpha = 0.65f * alfaBola), Color.Transparent),
+                    colors = listOf(warna.copy(alpha = 0.35f * alfaBola), Color.Transparent),
                     center = pos,
                     radius = r * glowSkala
                 ),
@@ -363,7 +363,7 @@ private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.w
                 size = Size(r * 2f * sx, r * 2f * sy)
             )
             drawOval(
-                color = lerp(warna, Color.White, 0.55f).copy(alpha = alfaBola),
+                color = lerp(warna, Color.White, 0.25f).copy(alpha = alfaBola),
                 topLeft = Offset(pos.x - r * 0.72f * sx, pos.y - r * 0.72f * sy),
                 size = Size(r * 1.44f * sx, r * 1.44f * sy)
             )
@@ -422,6 +422,7 @@ private fun ambientPhase(playing: Boolean, periodSec: Float): FloatState {
 }
 
 
+
 /** Sarang titik: hexagon dan titik sudutnya, memakai logika kode asli. */
 @Composable
 fun SarangTitikBg(accent: Color, playing: Boolean, dark: Int = 70) {
@@ -440,6 +441,8 @@ fun SarangTitikBg(accent: Color, playing: Boolean, dark: Int = 70) {
         fun bounce(x: Float): Float = 1f - kotlin.math.abs(2f * frac(x) - 1f)
         val cols = (w / sx).toInt() + 2
         val rows = (h / sy).toInt() + 2
+        // Titik sudut dipakai bersama hexagon tetangga: gambar sekali saja.
+        val unik = HashSet<Long>()
         for (j in 0..rows) {
             for (i in 0..cols) {
                 val cx = i * sx + if (j % 2 == 1) sx / 2f else 0f
@@ -456,11 +459,14 @@ fun SarangTitikBg(accent: Color, playing: Boolean, dark: Int = 70) {
                 drawPath(hexPath, accent.copy(alpha = 0.04f))
                 drawPath(
                     hexPath,
-                    accent.copy(alpha = 0.04f),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = max(1f, w * 0.002f))
+                    accent.copy(alpha = 0.18f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.0028f)
                 )
                 val t = bounce(frac(f + i * 0.05f + j * 0.07f))
                 for (p in hexPoints) {
+                    val kunci = ((p.x * 2f).toInt().toLong() shl 32) or
+                        ((p.y * 2f).toInt().toLong() and 0xffffffffL)
+                    if (!unik.add(kunci)) continue
                     drawCircle(
                         color = accent.copy(alpha = 0.25f + 0.55f * t),
                         radius = w * 0.005f * (0.7f + 0.6f * t),
