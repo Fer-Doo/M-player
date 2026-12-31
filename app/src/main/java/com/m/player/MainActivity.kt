@@ -1968,7 +1968,7 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
    contentAlignment=Alignment.Center){
    Box(Modifier.size(5.dp).clip(CircleShape)
     .background(if(value)Color.White.copy(alpha=.9f) else MaterialTheme.colorScheme.onSurface.copy(alpha=.38f)))}}}
-// Pemilih aksen Manual: 12 swatch preset bulat unik 32dp di popup panel kecil (FloatSheet compact); panel utama bersih, swatch terpilih
+// Pemilih aksen Manual: 12 swatch preset bulat sebaris di popup tengah kecil tanpa label/X; panel utama bersih, swatch terpilih
 // bering aksen. Popup ringkas tanpa scrim (belakang transparan): preset, Acak, slider RGB, hex + Simpan.
 // Tanpa riwayat warna.
 @Composable fun MaterialYouPicker(seed:Int,onSeed:(Int)->Unit){
@@ -1986,18 +1986,18 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
     Spacer(Modifier.width(10.dp))
     Text("Pilih warna",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)
     Text("›",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-  if(showPicker)FloatSheet("Pilih warna",{showPicker=false},compact=true){
-    Column(Modifier.fillMaxWidth().widthIn(max=320.dp),horizontalAlignment=Alignment.CenterHorizontally,
+  if(showPicker)FloatSheet("",{showPicker=false},compact=true,showClose=false,center=true){
+    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,
       verticalArrangement=Arrangement.spacedBy(8.dp)){
-      presets.chunked(6).forEach{row->
-        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+      presets.chunked(12).forEach{row->
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
           row.forEach{c->
             val sel=(c.toInt() and 0xFFFFFF)==(draft and 0xFFFFFF)
-            Box(Modifier.size(32.dp).clip(CircleShape).background(Color(c))
+            Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(Color(c))
               .then(if(sel)Modifier.border(2.dp,MaterialTheme.colorScheme.primary,CircleShape) else Modifier)
               .noRippleClick(label="Warna preset"){setDraft(c.toInt())})}}}
       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-        Box(Modifier.size(32.dp).clip(CircleShape).background(Color(draft))
+        Box(Modifier.size(24.dp).clip(CircleShape).background(Color(draft))
           .border(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f),CircleShape))
         Spacer(Modifier.width(10.dp))
         Text("Acak",Modifier.weight(1f).noRippleClick(label="Warna acak"){
@@ -2009,7 +2009,7 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
           Text(label,Modifier.width(16.dp),fontWeight=FontWeight.Bold)
           Slider(value=((draft shr shift) and 0xFF).toFloat(),
             onValueChange={v->setDraft((draft and (0xFF shl shift).inv()) or (v.toInt() shl shift))},
-            valueRange=0f..255f,modifier=Modifier.weight(1f).height(32.dp),
+            valueRange=0f..255f,modifier=Modifier.weight(1f).height(28.dp),
             colors=SliderDefaults.colors(thumbColor=Color(draft),activeTrackColor=Color(draft)))}}
       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -2216,7 +2216,7 @@ val DiscHoleShape=GenericShape{size,_->
  addOval(androidx.compose.ui.geometry.Rect((size.width-d)/2f,(size.height-d)/2f,(size.width+d)/2f,(size.height+d)/2f))
  fillType=PathFillType.EvenOdd}
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun FloatSheet(title:String,onClose:()->Unit,full:Boolean=false,heightFraction:Float=0.72f,maxH:Int=PanelMaxH,compact:Boolean=false,showClose:Boolean=true,trailing:(@Composable ()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
+@Composable fun FloatSheet(title:String,onClose:()->Unit,full:Boolean=false,heightFraction:Float=0.72f,maxH:Int=PanelMaxH,compact:Boolean=false,showClose:Boolean=true,center:Boolean=false,trailing:(@Composable ()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
  // Panel: margin 12 di atas navigation bar, radius 36, handle 40x4,
  // padding isi 12, tint pekat .94 lewat token glass tanpa scrim,
  // spring .92/340, tutup kalau ditarik lewat 35% tinggi panel.
@@ -2246,13 +2246,13 @@ val DiscHoleShape=GenericShape{size,_->
  // Area luar panel transparan: konten belakang tetap terang, tapi tetap
  // bisa diketuk buat menutup.
  Box(Modifier.fillMaxSize().noRippleClick{sheetDismiss()}){
-  Column(Modifier.align(Alignment.BottomCenter)
+  Column(Modifier.align(if(center)Alignment.Center else Alignment.BottomCenter)
    .offset{IntOffset(0,sheetOff.roundToInt())}
    // Kapsul glass presisi seperti miniplayer: margin 12 di atas navigation
    // bar, radius 36, rim hairline, tinggi mengikuti isi.
-   .navigationBarsPadding()
-   .padding(start=PanelMargin,end=PanelMargin,bottom=PanelMargin)
-   .widthIn(max=PanelMaxW).fillMaxWidth()
+   .then(if(center)Modifier else Modifier.navigationBarsPadding())
+   .padding(start=PanelMargin,end=PanelMargin,bottom=if(center)0.dp else PanelMargin)
+   .widthIn(max=if(center)360.dp else PanelMaxW).fillMaxWidth()
    .then(if(full)Modifier.fillMaxHeight(heightFraction) else Modifier.heightIn(max=maxH.dp))
    .onSizeChanged{sheetH=it.height.toFloat()}
    .shadow(12.dp,ShapePanel)
@@ -2272,7 +2272,7 @@ val DiscHoleShape=GenericShape{size,_->
    Column(Modifier.padding(horizontal=if(compact)PanelPadCompact else PanelPad)
     .then(if(full)Modifier.fillMaxHeight() else Modifier.heightIn(max=(maxH-120).dp).verticalScroll(rememberScrollState())),
     content=content)
-   Spacer(Modifier.height(16.dp))}}}}
+   Spacer(Modifier.height(if(center)8.dp else 16.dp))}}}}
 // Baris menu gaya item segmented YumaPlayer (MuwMix, GPL-3.0):
 // kartu radius 18, celah 3, padding 18/14, ikon 24, jarak ikon-teks 16.
 @Composable fun MenuRow(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,
@@ -3351,7 +3351,7 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
   Spacer(Modifier.height(10.dp))
   SimTextField(album,{album=it},Modifier.fillMaxWidth(),label={Text("Album")},singleLine=true)
   Spacer(Modifier.height(10.dp))
-  Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
    SimTextField(year,{year=it.filter{c->c.isDigit()}},Modifier.weight(1f),
     label={Text("Tahun")},singleLine=true)
    SimTextField(track,{trackTouched=true;track=it.filter{c->c.isDigit()}},Modifier.weight(1f),
