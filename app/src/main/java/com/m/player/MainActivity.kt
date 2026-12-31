@@ -51,10 +51,6 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.animation.core.Spring
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.Orientation
@@ -500,7 +496,7 @@ data class Settings(
  val autoEqOn:Boolean=false,val haptics:Boolean=true,
  // Background utama aplikasi (layar daftar dan pengaturan), bukan
  // background pemutar. Gelap = perilaku lama tanpa ambient.
- val bgUtama:String="Gelap",val dotDark:Int=70,val galeriPath:String="",val galeriBlur:Int=35,val basoCount:Int=3)
+ val bgUtama:String="Gelap")
 // Nilai dari cadangan tidak dipercaya mentah: rentang yang sama dengan
 // settingsFromJson dipakai lagi supaya cadangan lama/rusak tidak
 // menghasilkan pengaturan mustahil.
@@ -512,7 +508,7 @@ fun Settings.sanitized():Settings{
   fontScale=fontScale.coerceIn(0.7f,1.6f),repeat=repeat.takeIf{it in listOf(0,1,2)}?:0,
   rgMode=if(rgMode=="album")"album" else "track",
   accentSource=accentSource.takeIf{it=="cover"||it=="system"||it=="manual"}?:"cover",
-  bgUtama=(if(bgUtama=="DotGrid")"Sarang" else bgUtama).takeIf{it=="Galeri"||it=="Sarang"||it=="Baso"}?:"Gelap",dotDark=dotDark.coerceIn(2,100),galeriBlur=galeriBlur.coerceIn(0,100),basoCount=basoCount.coerceIn(1,5))
+  bgUtama=bgUtama.takeIf{it=="Aurora"||it=="DotGrid"}?:"Gelap")
 }
 // Pengaturan sekarang disimpan di DataStore (SettingsStore). Fungsi lama
 // di bawah tetap utuh sebagai pembaca migrasi sekali jalan untuk instal
@@ -2630,7 +2626,6 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    cat=="settings"&&settingsSection!="home"->settingsBack()
    cat=="aurora"->engineBack()
    else->cat="songs"}}
- val sheetProgState=remember{mutableFloatStateOf(0f)}
  val hazeState=remember{HazeState()}
  CompositionLocalProvider(LocalHazeState provides if(settings.materialBlur)hazeState else null){
  Box(Modifier.fillMaxSize()){
@@ -2639,14 +2634,19 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
   // konten (daftar lagu dll) di bawah, bukan lapisan ini, supaya
   // baris di belakang pemutar mini kelihatan lewat kaca.
   Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)){
-   // Background utama aplikasi: Galeri, DotGrid, atau Baso (YumaAmbientCanvas)
+   // Background utama aplikasi: Aurora atau DotGrid (YumaAmbientCanvas)
    // untuk semua layar daftar dan pengaturan. Dasar gelap, warna ikut
    // aksen cover/dynamic color, gerak pelan, dan tetap hidup walau lagu
    // dijeda karena ini latar layar, bukan bagian pemutar. Gelap = tidak
    // ada ambient, jalur lama (Flowing Light/seed) tetap seperti semula.
-   if(settings.bgUtama=="Galeri"||settings.bgUtama=="Sarang"||settings.bgUtama=="Baso"){
-    if(settings.bgUtama=="Galeri")GaleriBg(settings.galeriPath,settings.galeriBlur) else if(settings.bgUtama=="Baso")BolaAcak(accent,jumlah=settings.basoCount,alfa=1f) else SarangTitikBg(accent,true,settings.dotDark)
-    }
+   if(settings.bgUtama=="Aurora"||settings.bgUtama=="DotGrid"){
+    if(settings.bgUtama=="Aurora")AuroraBg(accent,true) else DotGridBg(accent,true)
+    // Scrim lama .42 rata menutup hampir separuh ambient. Sekarang gradient:
+    // tipis di atas (aurora masih terlihat), lebih pekat di bawah tempat daftar.
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+     MaterialTheme.colorScheme.background.copy(alpha=.12f),
+     MaterialTheme.colorScheme.background.copy(alpha=.30f),
+     MaterialTheme.colorScheme.background.copy(alpha=.48f)))))}
    else if(settings.materialBlur){
     when(settings.accentSource){
      "manual"->SeedBlurBg(Color(settings.accentSeed))
@@ -2873,13 +2873,9 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
      change.consume();drag+=d
      scope.launch{drawerAnim.snapTo(with(density){drag.toDp()}.coerceIn(0.dp,drawerW))}}})
   }
-  // sheetProgState dideklarasikan di awal MainScreen
   // Mini player di luar konten bergeser: stay saat drawer dibuka/ditutup,
   // dan tetap di atas navigasi bawah pil.
-  if(current!=null&&(!showPlayer||sheetProgState.floatValue>0.25f))Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-   .graphicsLayer{
-    val p=if(showPlayer)((sheetProgState.floatValue-0.25f)/0.5f).coerceIn(0f,1f) else 1f
-    alpha=p;translationY=(1f-p)*60f}
+  if(current!=null&&!showPlayer)Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
    .windowInsetsPadding(WindowInsets.safeDrawing)){
     MiniPlayer(current,playing,pos,dur,accent,settings,actions,
      onOpen={showPlayer=true})}
@@ -2942,7 +2938,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
   exit=slideOutVertically(tween(340)){it}+fadeOut(tween(200))){
   current?.let{cur->key(PlayerOpenRequest.tick){FullPlayer(cur,playing,pos,dur,accent,settings,onSettings,actions,prefs,
    sleepEnd,sleepEndOfTrack,songActions(),songs,queue,currentIndex,
-   onClose={showPlayer=false},onQueue={showQueue=true},pageState=playerPageState,sheetProgState=sheetProgState)}}}
+   onClose={showPlayer=false},onQueue={showQueue=true},pageState=playerPageState)}}}
  if(showQueue){
   // Antrean persis simulasi: panel bawah ngambang, judul kiri,
   // jumlah + chevron kanan, titik tiga tiap lagu (bukan X).
@@ -4142,6 +4138,13 @@ private fun darkMuted(c:Color):Color{
  hsv[2]=(hsv[2]*.30f).coerceIn(0f,1f)
  return Color(android.graphics.Color.HSVToColor(hsv))}
 
+// Scrim panel lirik: gradasi yang hilang mulus di atas dan bawah. Kotak
+// hitam rata .14 sebelumnya kebaca sebagai persegi lebih gelap dari ambient,
+// jadi kelihatan seperti bug. Gradasi tidak punya tepi, jadi tidak ada garis.
+fun Modifier.lyricScrim():Modifier=background(Brush.verticalGradient(listOf(
+ Color.Transparent,Color.Black.copy(alpha=.16f),
+ Color.Black.copy(alpha=.16f),Color.Transparent)))
+
 // ---------- Mini player kapsul + layar putar ----------
 @Composable fun MiniPlayer(s:Song,playing:Boolean,pos:State<Long>,dur:State<Long>,accent:Color,settings:Settings,
  actions:Actions,onOpen:()->Unit){
@@ -4460,12 +4463,11 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  settings:Settings,onSettings:(Settings)->Unit,actions:Actions,prefs:SharedPreferences,
  sleepEnd:Long,sleepEndOfTrack:Boolean,sa:SongActions,allSongs:List<Song>,
  queue:List<Song>,currentIndex:Int,
- onClose:()->Unit,onQueue:()->Unit,pageState:MutableIntState,sheetProgState:androidx.compose.runtime.MutableFloatState){
+ onClose:()->Unit,onQueue:()->Unit,pageState:MutableIntState){
  var page by pageState //0 info 1 sampul 2 lirik, ikut tab terakhir
- // Pager 1:1 ala Salt: halaman tetangga ikut gerak mengikuti jari.
- val pagerState=rememberPagerState(initialPage=page.coerceIn(0,2)){3}
- LaunchedEffect(pagerState){snapshotFlow{pagerState.currentPage}.collect{page=it}}
  var coverAngle by remember(s.id){mutableFloatStateOf(0f)}
+ var dragX by remember{mutableFloatStateOf(0f)}
+ var pageDrag by remember{mutableFloatStateOf(0f)}
  var sheetY by remember{mutableFloatStateOf(0f)}
  var queueFrac by remember{mutableFloatStateOf(0f)}
  var dragVel by remember{mutableFloatStateOf(0f)};var lastDragT by remember{mutableLongStateOf(0L)}
@@ -4476,7 +4478,6 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  val queuePanelHpx=with(fpDensityTop){queuePanelHdp.toPx()}
  // Tinggi layar dalam px untuk menghitung progres tarik sheet (radius sudut atas).
  val fpScreenHpx=fpConfig.screenHeightDp.toFloat()*fpDensityTop.density
- LaunchedEffect(sheetY){sheetProgState.floatValue=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)}
  val sheetScope=rememberCoroutineScope()
  var showSleep by remember{mutableStateOf(false)}
  val act=LocalContext.current as? Activity
@@ -4494,8 +4495,8 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  fun snapSheet(close:Boolean,velocity:Float=0f){snapJob?.cancel();snapJob=sheetScope.launch{
    sheetAnimating=true
    val v=velocity.coerceIn(-6000f,6000f)
-   if(close){Animatable(sheetY).animateTo(1100f,spring(dampingRatio=1f,stiffness=250f),initialVelocity=v){sheetY=value};onClose()}
-   else Animatable(sheetY).animateTo(0f,spring(dampingRatio=1f,stiffness=250f),initialVelocity=v){sheetY=value}
+   if(close){Animatable(sheetY).animateTo(1100f,spring(dampingRatio=1f,stiffness=500f),initialVelocity=v){sheetY=value};onClose()}
+   else Animatable(sheetY).animateTo(0f,spring(dampingRatio=1f,stiffness=500f),initialVelocity=v){sheetY=value}
    sheetAnimating=false}}
  // Panel antrean asli: fraksi ikut jari, lepas spring nerusin velocity jari.
  // Tidak ada hard-stop -460 dan tidak ada dialog yang muncul ngagetin.
@@ -4503,6 +4504,15 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
    Animatable(queueFrac).animateTo(if(open)1f else 0f,
     spring(dampingRatio=0.86f,stiffness=240f),
     initialVelocity=(-dragVel/queuePanelHpx).coerceIn(-3f,3f)){queueFrac=value}}}
+ // Pager ngikut jari: halaman geser 1:1 saat ditarik, lepas meluncur pelan
+ // keluar lalu halaman tujuan masuk dari sisi berlawanan (compare Salt).
+ fun slidePage(dir:Int){val target=(page+dir).coerceIn(0,2)
+  if(target==page){snapJob?.cancel();snapJob=sheetScope.launch{
+   Animatable(pageDrag).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){pageDrag=value}};return}
+  snapJob?.cancel();snapJob=sheetScope.launch{
+   Animatable(pageDrag).animateTo(-dir*460f,tween(280,easing=FastOutSlowInEasing)){pageDrag=value}
+   page=target;pageDrag=dir*460f
+   Animatable(pageDrag).animateTo(0f,spring(dampingRatio=0.82f,stiffness=260f)){pageDrag=value}}}
  var dragMode by remember{mutableIntStateOf(0)} //0 belum,1 sheet,2 antrean
  // Sumbu tegak dibaca Modifier.draggable, jadi slop bawaan Compose yang
  // memutuskan sumbu; tidak ada lagi ambang 4px buatan. Arah ditentukan sekali
@@ -4519,10 +4529,6 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   object:NestedScrollConnection{
    override fun onPreScroll(available:androidx.compose.ui.geometry.Offset,source:NestedScrollSource):androidx.compose.ui.geometry.Offset{
     if(source!=NestedScrollSource.UserInput)return androidx.compose.ui.geometry.Offset.Zero
-    if(queueFrac>0f&&available.y>0f){
-     val dy=minOf(available.y,queueFrac*queuePanelHpx)
-     queueFrac=(queueFrac-dy/queuePanelHpx).coerceIn(0f,1f)
-     return androidx.compose.ui.geometry.Offset(0f,dy)}
     if(sheetY>0f&&available.y<0f){
      val dy=if(sheetY+available.y<0f)-sheetY else available.y
      sheetY=(sheetY+dy).coerceAtLeast(0f)
@@ -4532,16 +4538,12 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
     if(source!=NestedScrollSource.UserInput)return androidx.compose.ui.geometry.Offset.Zero
     if(available.y>0f){sheetY+=available.y
      return androidx.compose.ui.geometry.Offset(0f,available.y)}
-    if(available.y<0f&&prefs.getBoolean("gesturNaikAntrean",true)){
-     queueFrac=(queueFrac-available.y/queuePanelHpx).coerceIn(0f,1f)
-     return androidx.compose.ui.geometry.Offset(0f,available.y)}
     return androidx.compose.ui.geometry.Offset.Zero}
    override suspend fun onPreFling(available:Velocity):Velocity{
     if(sheetY>0f){snapSheet(sheetY>fpScreenHpx*0.25f,available.y);return available}
     return Velocity.Zero}
    override suspend fun onPostFling(consumed:Velocity,available:Velocity):Velocity{
-    if(queueFrac>0f&&queueFrac<1f){dragVel=available.y;snapQueue(queueFrac>0.32f||available.y<-700f)}
-    else if(sheetY>0f)snapSheet(sheetY>fpScreenHpx*0.25f,available.y)
+    if(sheetY>0f)snapSheet(sheetY>fpScreenHpx*0.25f,available.y)
     return Velocity.Zero}}}
  val sheetDragMod=if(settings.gestures)Modifier
   .draggable(state=sheetDrag,orientation=Orientation.Vertical,enabled=true,
@@ -4551,7 +4553,19 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
     if(dragMode==2){dragVel=v;snapQueue(queueFrac>0.32f||v<-700f)}
     else snapSheet(sheetY>fpScreenHpx*0.25f,v)
     dragMode=0})
-  else Modifier
+  .then(if(prefs.getBoolean("gesturGeserHalaman",true))
+   Modifier.pointerInput(page,sens){detectHorizontalDragGestures(
+    onDragStart={snapJob?.cancel();dragX=0f;pageDrag=0f},
+    onDragEnd={when{dragX<-90*sens->slidePage(1);dragX>90*sens->slidePage(-1);else->slidePage(0)}
+     dragX=0f;pageDrag=0f},
+    onDragCancel={slidePage(0);dragX=0f;pageDrag=0f}){change,dx->
+    change.consume();dragX+=dx
+    pageDrag=when{
+     page==0&&dragX>0->dragX*0.35f
+     page==2&&dragX<0->dragX*0.35f
+     else->dragX}.coerceIn(-460f,460f)}}
+   else Modifier)
+ else Modifier
  // Belakang sheet player transparan (arahan Bos): lagu di belakang kelihatan
  // di pojok atas dan strip bawah, ngga kepotong band/kuping hitam.
  // Celah 10dp di kiri dan kanan dihapus: celah itu memperlihatkan latar
@@ -4562,26 +4576,24 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  // horizontal tidak dikembalikan di kolom isi) supaya scrim lirik yang
  // digambar di dalam kolom juga sampai tepi, bukan menyisakan pita baru.
  Box(Modifier.fillMaxSize()){
- // Gelombang/DotGrid sudah pindah ke Background utama aplikasi; nilai lama
+ // Aurora/DotGrid sudah pindah ke Background utama aplikasi; nilai lama
  // yang masih tersimpan di prefs jatuh ke Sampul, bukan layar kosong.
  val wallpaper=prefs.getString("wallpaperPemutar","Sampul")!!
   .let{if(it in listOf("Sampul","Dinamis","Polos"))it else "Sampul"}
  // Lapisan latar pemutar: penuh sampai tepi layar, tanpa radius sudut dan
  // tanpa shadow, jadi tidak ada celah atau sudut yang memperlihatkan latar
  // aplikasi. Resep latar Sampul/Dinamis/Polos tidak diubah.
- Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}.fillMaxSize().graphicsLayer{
-val prog=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)
-val r=with(fpDensityTop){36.dp.toPx()}*prog
-val sc=1f-0.18f*prog;scaleX=sc;scaleY=sc
-transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0.5f,1f)
-shape=RoundedCornerShape(r);clip=r>0.5f}){
-Box(Modifier
+ Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}
   // Tarik turun: latar geser apa adanya, tanpa alpha/skala memudar.
   .fillMaxSize()
   // Sudut atas membulat hanya saat sheet ditarik ke bawah: radius tumbuh
   // mengikuti jarak tarik (0 saat diam, maksimal 36dp saat sheet penuh turun),
   // jadi sudut atas tidak terlihat sebagai kotak kaku. Sudut bawah tidak
   // dibulatkan karena sheet menembus tepi bawah layar.
+  .graphicsLayer{
+   val prog=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)
+   val r=with(fpDensityTop){36.dp.toPx()}*prog
+   shape=RoundedCornerShape(r);clip=r>0.5f}
   // Dasar selalu opak supaya daftar di belakang tidak tembus ke player.
   // Untuk Sampul dasarnya diambil dari aksen sampul yang digelapkan
   // (darkMuted), bukan #141517 rata, supaya warna cover tetap terasa.
@@ -4628,10 +4640,13 @@ Box(Modifier
  // Isi pemutar tetap di posisi lama (inset safe area atas/kiri/kanan dan
  // padding vertikal 10dp), jadi play, prev, next, sampul, judul, progres,
  // dan baris tombol bawah tidak bergeser.
- }
-Box(Modifier.fillMaxSize()
+ Box(Modifier.offset{IntOffset(0,sheetY.roundToInt())}.fillMaxSize()
   // Isi ikut ter-clip radius yang sama dengan lapisan latar, jadi sudut atas
   // membulat terlihat utuh dan tidak ada isi yang menonjol di luar sudut.
+  .graphicsLayer{
+   val prog=(sheetY/fpScreenHpx.coerceAtLeast(1f)).coerceIn(0f,1f)
+   val r=with(fpDensityTop){36.dp.toPx()}*prog
+   shape=RoundedCornerShape(r);clip=r>0.5f}
   .windowInsetsPadding(WindowInsets.safeDrawing.only(
    WindowInsetsSides.Top+WindowInsetsSides.Start+WindowInsetsSides.End)).padding(vertical=10.dp)){
  Column(Modifier.fillMaxSize().padding(bottom=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
@@ -4658,21 +4673,17 @@ Box(Modifier.fillMaxSize()
    // karena gestur ini tidak dipasang di sana. Daftar lirik tetap menang
    // untuk scroll-nya, sisanya diteruskan ke sheet lewat nested scroll.
    .then(sheetDragMod)
-   .nestedScroll(sheetNested),
+   .nestedScroll(sheetNested)
+   .offset{IntOffset(pageDrag.roundToInt(),0)},
    contentAlignment=Alignment.Center){
    // Halaman lirik digambar selebar panel: scrim-nya jadi menyentuh tepi
    // kiri dan kanan, tidak ada pita 24dp yang lebih terang di sisinya.
    // Halaman lain tetap memakai padding 24dp, dan teks lirik tetap 24dp
    // dari tepi lewat contentPadding LazyColumn.
-   HorizontalPager(state=pagerState,
- flingBehavior=PagerDefaults.flingBehavior(state=pagerState,
-  snapAnimationSpec=spring(stiffness=Spring.StiffnessMediumLow)),
-    userScrollEnabled=settings.gestures&&prefs.getBoolean("gesturGeserHalaman",true),
-    modifier=Modifier.fillMaxSize()){pg->
    Box(Modifier.fillMaxSize().then(
-    if(pg==2&&settings.lyricsOn)Modifier else Modifier.padding(horizontal=24.dp)),
+    if(page==2&&settings.lyricsOn)Modifier else Modifier.padding(horizontal=24.dp)),
     contentAlignment=Alignment.Center){
-   when(pg){
+   when(page){
     0->Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
      verticalArrangement=Arrangement.spacedBy(12.dp)){
      Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
@@ -4725,8 +4736,8 @@ Box(Modifier.fillMaxSize()
      // lama "Piringan" tidak lagi membocorkan piringan ke mode lain.
      val round=prefs.getString("gayaPemutar","Bawaan")=="Lingkaran"
      val spinOn=prefs.getBoolean("spin",true)
-     LaunchedEffect(playing,round,spinOn,pagerState.isScrollInProgress,sheetY){
-      while(playing&&round&&spinOn&&!pagerState.isScrollInProgress&&sheetY==0f){
+     LaunchedEffect(playing,round,spinOn,pageDrag,sheetY){
+      while(playing&&round&&spinOn&&pageDrag==0f&&sheetY==0f){
        coverAngle=(coverAngle+0.4f)%360f;delay(16)}}
      BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
       val coverSize=minOf(368.dp,maxWidth*0.92f,maxHeight*0.94f)
@@ -4744,12 +4755,11 @@ Box(Modifier.fillMaxSize()
      }
    }
    }
-   }
   }
   Row(Modifier.padding(top=2.dp),horizontalArrangement=Arrangement.spacedBy(7.dp),
    verticalAlignment=Alignment.CenterVertically){
    (0..2).forEach{pg->
-    Box(Modifier.width(26.dp).height(22.dp).noRippleClick{sheetScope.launch{pagerState.animateScrollToPage(pg)}},contentAlignment=Alignment.Center){
+    Box(Modifier.width(26.dp).height(22.dp).noRippleClick{page=pg},contentAlignment=Alignment.Center){
      val dotW by animateDpAsState(if(page==pg)18.dp else 7.dp,tween(380,easing=FastOutSlowInEasing),label="dot")
      Box(Modifier.width(dotW).height(7.dp).clip(ShapePill)
       .background(if(page==pg)accent else Color.White.copy(alpha=.3f)))}}}
@@ -4775,16 +4785,23 @@ Box(Modifier.fillMaxSize()
   Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=6.dp),
    verticalAlignment=Alignment.CenterVertically){
    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-    Box(Modifier.size(48.dp).noRippleClick(label="Ulangi"){onSettings(settings.copy(repeat=when(settings.repeat){0->2;2->1;else->0}))},contentAlignment=Alignment.Center){Icon(if(settings.repeat==1)Icons.Outlined.RepeatOne else Icons.Outlined.Repeat,null,tint=if(settings.repeat>0)accent else Color.White,modifier=Modifier.size(22.dp))}}
+    GlassIconBtn(size=48.dp,iconSize=22.dp,label="Ulangi",
+     tint=if(settings.repeat>0)accent else Color.White,
+     icon=if(settings.repeat==1)Icons.Outlined.RepeatOne else Icons.Outlined.Repeat){
+     onSettings(settings.copy(repeat=when(settings.repeat){0->2;2->1;else->0}))}}
    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-    Box(Modifier.size(48.dp).noRippleClick(label="Timer tidur"){showSleep=true},contentAlignment=Alignment.Center){Icon(Icons.Outlined.Timer,null,tint=if(sleepEnd>0||sleepEndOfTrack)accent else Color.White,modifier=Modifier.size(22.dp))}
+    GlassIconBtn(size=48.dp,iconSize=22.dp,label="Timer tidur",
+     tint=if(sleepEnd>0||sleepEndOfTrack)accent else Color.White,
+     icon=Icons.Outlined.Timer){showSleep=true}
     if(sleepEnd>0)Box(Modifier.align(Alignment.TopEnd).padding(end=18.dp,top=2.dp)
      .clip(ShapePill).background(accent).padding(horizontal=6.dp,vertical=1.dp)){
      Text("${((sleepEnd-System.currentTimeMillis())/60000).coerceAtLeast(1)}",
       style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.ExtraBold,
       color=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)}}
    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-    Box(Modifier.size(48.dp).noRippleClick(label="Gelombang audio"){onSettings(settings.copy(waveOn=!settings.waveOn))},contentAlignment=Alignment.Center){Icon(Icons.Outlined.GraphicEq,null,tint=if(settings.waveOn)accent else Color.White,modifier=Modifier.size(22.dp))}}
+    GlassIconBtn(size=48.dp,iconSize=22.dp,label="Gelombang audio",
+     tint=if(settings.waveOn)accent else Color.White,
+     icon=Icons.Outlined.GraphicEq){onSettings(settings.copy(waveOn=!settings.waveOn))}}
    Box(Modifier.weight(1f),contentAlignment=Alignment.Center){PlayerMenu(s,sa,settings)}}
   Spacer(Modifier.height(6.dp))
  }
@@ -5119,7 +5136,9 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
  val pos=posState.value
  val line=lines.lastOrNull{it.first in 0..pos}?.second?:""
  if(line.isNotBlank())Text(line,color=accent,fontWeight=FontWeight.SemiBold,
-  modifier=Modifier.padding(horizontal=14.dp,vertical=6.dp),
+  modifier=Modifier.clip(ShapePill).background(Color.Black.copy(alpha=.24f))
+   .border(0.5.dp,Color.White.copy(alpha=.14f),ShapePill)
+   .padding(horizontal=14.dp,vertical=6.dp),
   lineHeight=18.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,
   style=MaterialTheme.typography.bodyMedium.copy(shadow=when{
    prefs.getBoolean("lyricGlow",false)->androidx.compose.ui.graphics.Shadow(accent,
@@ -5138,10 +5157,11 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
   // di layar gelap: di tema terang malah lavender dan teks putihnya hilang.
   // Salt juga begini, lirik langsung di atas ambient dengan scrim tipis.
   list==null->Box(Modifier.fillMaxSize()
+   .lyricScrim()
    .padding(horizontal=24.dp,vertical=24.dp),contentAlignment=Alignment.Center){
    YumaShimmerLines(Modifier.fillMaxWidth(),5)}
   list.isEmpty()->Box(Modifier.fillMaxSize()
-   .padding(horizontal=24.dp),
+   .lyricScrim().padding(horizontal=24.dp),
    contentAlignment=Alignment.Center){
    Text("Lirik tidak tersedia",
     color=Color.White.copy(alpha=.75f),
@@ -5150,7 +5170,6 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
    val timed=list.any{it.time>=0}
    val pos=posState.value
    val curIdx=if(timed)list.indexOfLast{it.time in 0..pos} else -1
-   val focusIdx=if(timed)maxOf(curIdx,0) else -1
    val state=rememberLazyListState()
    // Manual hanya dari tarikan jari user. Scroll program (animateScrollToItem)
    // dulu ikut menandai manual 4 detik, baris berikutnya ke-skip lalu loncat.
@@ -5168,15 +5187,15 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
     val lyricViewportHeight=maxHeight
     // Tengah presisi dari ukuran baris aktif yang terukur, bukan offset
     // tebakan: geser selisih pusat baris ke pusat viewport.
-    LaunchedEffect(focusIdx,center,lyricViewportHeight){
-     if(focusIdx>=0&&prefs.getBoolean("lirikSinkron",true)&&
+    LaunchedEffect(curIdx,center,lyricViewportHeight){
+     if(curIdx>=0&&prefs.getBoolean("lirikSinkron",true)&&
       System.currentTimeMillis()>manualUntil)
       try{
-       if(!center){state.animateScrollToItem(focusIdx,-40);return@LaunchedEffect}
-       if(!synced){state.scrollToItem(focusIdx);synced=true;delay(50)}
+       if(!center){state.animateScrollToItem(curIdx,-40);return@LaunchedEffect}
+       if(!synced){state.scrollToItem(curIdx);synced=true;delay(50)}
        val info=state.layoutInfo
-       val item=info.visibleItemsInfo.firstOrNull{it.index==focusIdx}
-       if(item==null)state.animateScrollToItem(focusIdx)
+       val item=info.visibleItemsInfo.firstOrNull{it.index==curIdx}
+       if(item==null)state.animateScrollToItem(curIdx)
        else{
         val viewportCenter=(info.viewportStartOffset+info.viewportEndOffset)/2f
         val delta=(item.offset+item.size/2f)-viewportCenter
@@ -5190,6 +5209,9 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
     // sekunder alpha bertahap. Panelnya sekarang transparan (tanpa kaca),
     // cuma scrim tipis, jadi lirik duduk langsung di ambient pemutar.
     Box(Modifier.fillMaxSize()){
+    // Scrim gradient tanpa tepi: penjaga kontras kalau cover sangat terang,
+    // bukan kartu. Fade atas-bawah tetap dari DstIn di LazyColumn.
+    Box(Modifier.fillMaxSize().lyricScrim())
     LazyColumn(state=state,modifier=Modifier.fillMaxSize()
      .graphicsLayer{alpha=0.99f}
      .drawWithContent{drawContent()
@@ -5201,8 +5223,8 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       top=if(center)lyricViewportHeight/2 else 16.dp,
       bottom=if(center)lyricViewportHeight/2 else 16.dp)){
      itemsIndexed(list,key={i,line->"$i-${line.time}"}){i,line->
-      val dist=if(focusIdx<0)0 else abs(i-focusIdx)
-      val active=i==focusIdx
+      val dist=if(curIdx<0)0 else abs(i-curIdx)
+      val active=i==curIdx
       // Ukuran/alpha/blur/geser beranimasi, tidak loncat saat baris berganti.
       val scale by animateFloatAsState(if(active)1.03f else 1f,
        tween(480,easing=FastOutSlowInEasing),label="lyricScale")
@@ -5216,7 +5238,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       // lewat putih tebal, kata yang sedang jalan menyapu putih
       // kiri-ke-kanan, kata sesudahnya coklat dynamic tipis. Putih
       // hanya sebaris aktif; pindah baris, baris lama balik coklat.
-      val shown=if(karaoke&&active&&curIdx>=0&&line.words.isNotEmpty())
+      val shown=if(karaoke&&active&&line.words.isNotEmpty())
        buildAnnotatedString{
         line.words.forEachIndexed{wi,w->
          val next=line.words.getOrNull(wi+1)?.time?:(w.time+600)
@@ -5238,7 +5260,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       Text(shown,
        color=if(active)Color.White else Color.White.copy(alpha=alpha),
        fontWeight=if(active)FontWeight.ExtraBold else FontWeight.Medium,
-       fontSize=base,lineHeight=base*1.35f,
+       fontSize=base,lineHeight=base*1.55f,
        textAlign=when(prefs.getString("lirikRata","Tengah")){
         "Kiri"->androidx.compose.ui.text.style.TextAlign.Start
         "Kanan"->androidx.compose.ui.text.style.TextAlign.End
@@ -5247,17 +5269,17 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
         .graphicsLayer{scaleX=scale;scaleY=scale}
         .blur(blurDp)
         .clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},indication=null,enabled=line.time>=0){actions.seek(line.time)}
-        .padding(horizontal=24.dp,vertical=8.dp))}}
+        .padding(horizontal=24.dp,vertical=16.dp))}}
     // EM pojok bawah: diklik keluar panel setting lirik.
     if(doc!!.source.isNotBlank())Text(
-     if(doc!!.source=="EMBEDDED")"EM" else doc!!.source,style=MaterialTheme.typography.labelMedium,lineHeight=13.sp,
+     if(doc!!.source=="EMBEDDED")"EM" else doc!!.source,style=MaterialTheme.typography.labelSmall,lineHeight=11.sp,
      fontWeight=FontWeight.ExtraBold,color=Color.White,
-     modifier=Modifier.align(Alignment.BottomEnd).padding(end=24.dp,bottom=2.dp)
-      .clip(RoundedCornerShape(6.dp))
+     modifier=Modifier.align(Alignment.BottomEnd).padding(end=2.dp,bottom=2.dp)
+      .clip(ShapePill)
       .background(Color.Black.copy(alpha=.28f))
-      .border(0.5.dp,Color.White.copy(alpha=.14f),RoundedCornerShape(6.dp))
+      .border(0.5.dp,Color.White.copy(alpha=.14f),ShapePill)
       .noRippleClick{showLyricSettings=true}
-      .padding(horizontal=8.dp,vertical=3.dp))}}
+      .padding(horizontal=5.dp,vertical=2.dp))}}
   }
  }
  // Tanpa X: tutup lewat tarik turun, ketuk luar, atau tombol kembali.
@@ -5347,7 +5369,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
   colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,
    inactiveTrackColor=MaterialTheme.colorScheme.surfaceContainerHighest))}}
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
-@Composable fun ThinSlider(value:Float,onValueChange:(Float)->Unit,accent:Color,modifier:Modifier=Modifier,min:Float=0f,max:Float=100f){Slider(value=value,onValueChange=onValueChange,valueRange=min..max,modifier=modifier.height(28.dp),thumb={Box(Modifier.size(14.dp).clip(CircleShape).background(accent))},track={st->val f=((st.value-st.valueRange.start)/(st.valueRange.endInclusive-st.valueRange.start)).coerceIn(0f,1f);Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(accent.copy(alpha=.22f))){Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(accent))}})} @Composable fun GaleriBg(path:String,blur:Int){val bmp=remember(path){runCatching{if(path.isBlank())null else{val f=java.io.File(path);if(!f.exists())null else{val o=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true};android.graphics.BitmapFactory.decodeFile(path,o);var s=1;while(o.outWidth/s>1440||o.outHeight/s>2560)s*=2;android.graphics.BitmapFactory.decodeFile(path,android.graphics.BitmapFactory.Options().apply{inSampleSize=s})}}}.getOrNull()};Box(Modifier.fillMaxSize().background(Color.Black)){if(bmp!=null){val r=(blur.coerceIn(0,100)/100f*40f).dp;Image(bitmap=bmp.asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize().graphicsLayer{scaleX=1.08f;scaleY=1.08f}.then(if(r>0.dp)Modifier.blur(r) else Modifier),contentScale=ContentScale.Crop)};Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.45f)))}} @OptIn(ExperimentalMaterial3Api::class) @Composable fun SettingsScreen(ctx:Context,prefs:SharedPreferences,settings:Settings,
+@Composable fun SettingsScreen(ctx:Context,prefs:SharedPreferences,settings:Settings,
  onSettings:(Settings)->Unit,player:ExoPlayer,accent:Color,current:Song?,queue:List<Song>,
  currentIndex:Int,actions:Actions,sleepEnd:Long,sleepEndOfTrack:Boolean,
  section:String,onSection:(String)->Unit,onImported:()->Unit){
@@ -5403,7 +5425,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       if(it in listOf("Rendah","Sedang","Tinggi"))it else "Sedang"})}
      var sensOpen by remember{mutableStateOf(false)}
      var sensH by remember{mutableIntStateOf(48)}
-     val galeriScope=rememberCoroutineScope();val galeriPicker=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->if(uri!=null)galeriScope.launch(Dispatchers.IO){runCatching{val dest=java.io.File(ctx.filesDir,"galeri_bg_"+System.currentTimeMillis()+".jpg");ctx.contentResolver.openInputStream(uri)?.use{input->dest.outputStream().use{out->input.copyTo(out)}}?:error("stream kosong");val old=settings.galeriPath;withContext(Dispatchers.Main){onSettings(settings.copy(bgUtama="Galeri",galeriPath=dest.absolutePath))};if(old.isNotBlank()&&old!=dest.absolutePath)runCatching{java.io.File(old).delete()}}}};SetSection("Tampilan",top=0.dp)
+     SetSection("Tampilan",top=0.dp)
      GroupCard(padV=12.dp){
       LabelRow("Tema")
       SegmentedRow(listOf("Sistem","Terang","Gelap"),
@@ -5411,10 +5433,10 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
        val id=when(it){"Terang"->"light";"Sistem"->"system";else->"dark"}
        onSettings(settings.copy(themeMode=id))}
       LabelRow("Background utama")
-      SegmentedRow(listOf("Polos","Galeri","Sarang","Baso"),
+      SegmentedRow(listOf("Polos","Aurora","DotGrid"),
        if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama){
        onSettings(settings.copy(bgUtama=if(it=="Polos")"Gelap" else it))}
-      if(settings.bgUtama=="Galeri"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Warna",Modifier.padding(end=8.dp),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,softWrap=false);Text("Blur",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false);ThinSlider(settings.galeriBlur.toFloat(),{onSettings(settings.copy(galeriBlur=it.toInt()))},accent,Modifier.weight(1f).padding(horizontal=8.dp),0f,100f);Text("Foto",Modifier.clip(ShapePill).glassBg(ShapePill,useHaze=false,subtle=true).noRippleClick{galeriPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))}.padding(horizontal=12.dp,vertical=6.dp),style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,color=accent,maxLines=1,softWrap=false)}};if(settings.bgUtama=="Sarang"&&settings.themeMode=="dark"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Warna",Modifier.padding(end=8.dp),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,softWrap=false);Text("Gelap",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false);ThinSlider(settings.dotDark.toFloat(),{onSettings(settings.copy(dotDark=it.toInt()))},accent,Modifier.weight(1f).padding(horizontal=8.dp),0f,100f)}};if(settings.bgUtama=="Baso"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Warna",Modifier.padding(end=8.dp),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,softWrap=false);Text("Jumlah",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false);ThinSlider(settings.basoCount.toFloat(),{onSettings(settings.copy(basoCount=(it+0.5f).toInt().coerceIn(1,5)))},accent,Modifier.weight(1f).padding(horizontal=8.dp),1f,5f)}};if(!(settings.bgUtama=="Galeri"||settings.bgUtama=="Baso"||(settings.bgUtama=="Sarang"&&settings.themeMode=="dark")))LabelRow("Warna")
+      LabelRow("Warna")
       SegmentedRow(listOf("Sampul","Sistem","Manual"),
        when(settings.accentSource){"system"->"Sistem";"manual"->"Manual";else->"Sampul"}){
        val id=when(it){"Sistem"->"system";"Manual"->"manual";else->"cover"}
@@ -5577,7 +5599,7 @@ fun settingsToJson(s:Settings):JSONObject{
  val o=JSONObject()
  o.put("themeMode",s.themeMode).put("dynAccent",s.dynAccent).put("accentSource",s.accentSource)
   .put("accentName",s.accentName).put("accentSeed",s.accentSeed).put("materialBlur",s.materialBlur).put("haptics",s.haptics)
-  .put("bgUtama",s.bgUtama).put("dotDark",s.dotDark).put("galeriPath",s.galeriPath).put("galeriBlur",s.galeriBlur).put("basoCount",s.basoCount)
+  .put("bgUtama",s.bgUtama)
   .put("showCover",s.showCover).put("showFileName",s.showFileName)
   .put("showNext",s.showNext).put("gestures",s.gestures).put("gridCols",s.gridCols)
   .put("sort",s.sort).put("minDurSec",s.minDurSec).put("lang",s.lang)
@@ -5620,7 +5642,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
   sort=so.optString("sort",base.sort),minDurSec=so.optInt("minDurSec",base.minDurSec),
   lang=so.optString("lang",base.lang),eqOn=if(autoImported)false else so.optBoolean("eqOn",base.eqOn),autoEqOn=autoImported,eqBands=bands,
   haptics=so.optBoolean("haptics",base.haptics),
-  bgUtama=(so.optString("bgUtama",base.bgUtama).let{if(it=="DotGrid")"Sarang" else it}).takeIf{it=="Galeri"||it=="Sarang"||it=="Baso"}?:"Gelap",dotDark=so.optInt("dotDark",70).coerceIn(2,100),galeriPath=so.optString("galeriPath",base.galeriPath),galeriBlur=so.optInt("galeriBlur",base.galeriBlur).coerceIn(0,100),basoCount=so.optInt("basoCount",base.basoCount).coerceIn(1,5),
+  bgUtama=so.optString("bgUtama",base.bgUtama).takeIf{it=="Aurora"||it=="DotGrid"}?:"Gelap",
   eqGains=resample(gains,bands),presetName=so.optString("presetName",base.presetName),
   preamp=d("preamp",base.preamp),bass=d("bass",base.bass),virt=d("virt",base.virt),
   reverbPreset=so.optInt("reverbPreset",base.reverbPreset),loudnessDb=d("loudnessDb",base.loudnessDb),
