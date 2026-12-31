@@ -2236,8 +2236,8 @@ val DiscHoleShape=GenericShape{size,_->
  var sheetJob by remember{mutableStateOf<Job?>(null)}
  LaunchedEffect(Unit){if(center)Animatable(sheetAlpha).animateTo(1f,tween(240)){sheetAlpha=value} else Animatable(sheetOff).animateTo(0f,
   spring(dampingRatio=0.92f,stiffness=340f)){sheetOff=value}}
- fun sheetDismiss(){sheetJob?.cancel();sheetJob=sheetScope.launch{
-  if(center)Animatable(sheetAlpha).animateTo(0f,tween(180)){sheetAlpha=value} else Animatable(sheetOff).animateTo(900f,
+ fun sheetDismiss(){if(center){onClose();return};sheetJob?.cancel();sheetJob=sheetScope.launch{
+  Animatable(sheetOff).animateTo(900f,
    spring(dampingRatio=0.92f,stiffness=340f)){sheetOff=value}
   onClose()}}
  val sheetDrag=if(center)Modifier else Modifier.pointerInput(Unit){detectVerticalDragGestures(
