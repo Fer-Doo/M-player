@@ -2019,7 +2019,7 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
           if(clean.length==6)clean.toLongOrNull(16)?.let{draft=(0xFF000000L or it).toInt()}},
           Modifier.weight(1f),singleLine=true)
         Button(onClick={onSeed(draft);showPicker=false},shape=ShapePill){Text("Simpan",fontWeight=FontWeight.Bold)}}}}
-  }}}
+  }}
 val LocalMaterialBlur=androidx.compose.runtime.compositionLocalOf{true}
 val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
 @Composable fun GroupCard(padV:Dp=8.dp,content:@Composable ColumnScope.()->Unit){
