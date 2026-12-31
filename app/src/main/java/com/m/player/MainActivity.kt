@@ -2639,19 +2639,14 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
   // konten (daftar lagu dll) di bawah, bukan lapisan ini, supaya
   // baris di belakang pemutar mini kelihatan lewat kaca.
   Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)){
-   // Background utama aplikasi: Aurora atau DotGrid (YumaAmbientCanvas)
+   // Background utama aplikasi: Gelombang Titik atau DotGrid (YumaAmbientCanvas)
    // untuk semua layar daftar dan pengaturan. Dasar gelap, warna ikut
    // aksen cover/dynamic color, gerak pelan, dan tetap hidup walau lagu
    // dijeda karena ini latar layar, bukan bagian pemutar. Gelap = tidak
    // ada ambient, jalur lama (Flowing Light/seed) tetap seperti semula.
    if(settings.bgUtama=="Gelombang"||settings.bgUtama=="DotGrid"){
     if(settings.bgUtama=="Gelombang")GelombangTitik(accent) else DotGridBg(accent,true,settings.dotDark)
-    // Scrim lama .42 rata menutup hampir separuh ambient. Sekarang gradient:
-    if(settings.bgUtama=="Gelombang")// Scrim hanya Aurora: tipis di atas, lebih pekat di bawah.
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-     MaterialTheme.colorScheme.background.copy(alpha=.12f),
-     MaterialTheme.colorScheme.background.copy(alpha=.30f),
-     MaterialTheme.colorScheme.background.copy(alpha=.48f)))))}
+    }
    else if(settings.materialBlur){
     when(settings.accentSource){
      "manual"->SeedBlurBg(Color(settings.accentSeed))
@@ -5625,7 +5620,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
   sort=so.optString("sort",base.sort),minDurSec=so.optInt("minDurSec",base.minDurSec),
   lang=so.optString("lang",base.lang),eqOn=if(autoImported)false else so.optBoolean("eqOn",base.eqOn),autoEqOn=autoImported,eqBands=bands,
   haptics=so.optBoolean("haptics",base.haptics),
-  bgUtama=so.optString("bgUtama",base.bgUtama).takeIf{it=="Aurora"||it=="DotGrid"}?:"Gelap",dotDark=so.optInt("dotDark",70).coerceIn(2,100),
+  bgUtama=so.optString("bgUtama",base.bgUtama).takeIf{it=="Gelombang"||it=="DotGrid"}?:"Gelap",dotDark=so.optInt("dotDark",70).coerceIn(2,100),
   eqGains=resample(gains,bands),presetName=so.optString("presetName",base.presetName),
   preamp=d("preamp",base.preamp),bass=d("bass",base.bass),virt=d("virt",base.virt),
   reverbPreset=so.optInt("reverbPreset",base.reverbPreset),loudnessDb=d("loudnessDb",base.loudnessDb),
