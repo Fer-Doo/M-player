@@ -2052,9 +2052,10 @@ val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
  val blurOn=useHaze&&LocalMaterialBlur.current&&hazeState!=null
  // Blur nyala: alpha isi diturunkan karena Haze sudah memberi tint sendiri.
  val eff=if(blurOn)fillA*.55f else fillA
- val fill=Brush.verticalGradient(listOf(
-  surface.copy(alpha=(eff*1.28f).coerceAtMost(1f)),
-  surface.copy(alpha=eff*.82f)))
+ // Panel/drawer (solid) tanpa blur: background penuh/opaque, tidak tembus ke belakang.
+    val topA=if(solid&&blurOn==false)1f else (eff*1.28f).coerceAtMost(1f)
+    val bottomA=if(solid&&blurOn==false)1f else eff*0.82f
+    val fill=Brush.verticalGradient(listOf(surface.copy(alpha=topA),surface.copy(alpha=bottomA)))
  // Rim hairline: putih terang di tepi atas turun ke samar di bawah.
  // Tema terang tidak bisa pakai putih (putih di atas putih hilang), jadi
  // di sana rim pakai outlineVariant yang lebih gelap dari isinya.
@@ -2399,7 +2400,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
 @Composable fun BulkBar(count:Int,all:Boolean,accent:Color,onClose:()->Unit,onAll:()->Unit,
  onPlay:()->Unit,onNext:()->Unit,onDelete:()->Unit){
  Column(Modifier.fillMaxWidth().padding(horizontal=16.dp).shadow(10.dp,RoundedCornerShape(28.dp))
-  .clip(RoundedCornerShape(28.dp)).glassBg(RoundedCornerShape(28.dp),useHaze=false)
+  .clip(RoundedCornerShape(28.dp)).glassBg(RoundedCornerShape(28.dp),useHaze=false,solid=true)
   .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(28.dp))
   .padding(horizontal=16.dp,vertical=12.dp)){
   Row(verticalAlignment=Alignment.CenterVertically){
@@ -2684,7 +2685,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
     // Panel drawer glass custom, juga di mode Manual.
     Column(Modifier.fillMaxWidth()
      .clip(RoundedCornerShape(28.dp))
-     .glassBg(RoundedCornerShape(28.dp),useHaze=false)
+     .glassBg(RoundedCornerShape(28.dp),useHaze=false,solid=true)
      .padding(horizontal=4.dp,vertical=8.dp),
      verticalArrangement=Arrangement.spacedBy(3.dp)){
 

@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.sin
 
 // ---------- YumaAmbientCanvas: Aurora & DotGrid ----------
@@ -84,8 +83,9 @@ fun AuroraBg(accent: Color, playing: Boolean) {
 
         fun band(turn: Float, yBase: Float, radiusF: Float, color: Color, alpha: Float) {
             val ang = turn * 2f * PI.toFloat()
-            val cx = w * (0.5f + 0.32f * sin(ang))
-            val cy = h * (yBase + 0.09f * cos(ang * 0.7f))
+            // Dua sinus beda frekuensi bulat: gerak terasa acak halus dan nilai+arahnya nyambung saat loop.
+            val cx = w * (0.5f + 0.21f * sin(ang) + 0.11f * sin(ang * 3f + 1.7f))
+            val cy = h * (yBase + 0.055f * sin(ang * 2f + 0.9f) + 0.035f * sin(ang * 5f + 2.4f))
             val r = w * radiusF
             val c = Offset(cx, cy)
             drawCircle(
@@ -153,8 +153,8 @@ fun DotGridBg(accent: Color, playing: Boolean) {
             val h = size.height
             drawRect(AmbientBase)
             val ang = clock.floatValue * 2f * PI.toFloat()
-            val gx = w * (0.5f + 0.28f * sin(ang))
-            val gy = h * (0.42f + 0.14f * cos(ang))
+            val gx = w * (0.5f + 0.18f * sin(ang) + 0.10f * sin(ang * 3f + 1.3f))
+            val gy = h * (0.42f + 0.09f * sin(ang * 2f + 0.7f) + 0.05f * sin(ang * 5f + 2.1f))
             val gr = maxOf(w, h) * 0.55f
             val glow = Offset(gx, gy)
             drawCircle(
@@ -167,7 +167,7 @@ fun DotGridBg(accent: Color, playing: Boolean) {
                 center = glow
             )
             // Satu panggilan untuk semua titik; alfa bernapas pelan.
-            val breathe = 0.13f + 0.05f * (0.5f + 0.5f * sin(ang * 0.5f))
+            val breathe = 0.13f + 0.05f * (0.5f + 0.32f * sin(ang) + 0.18f * sin(ang * 3f + 1.9f))
             drawPoints(
                 points = dots,
                 pointMode = PointMode.Points,
