@@ -86,20 +86,20 @@ private fun DrawScope.scrimBawah(alfa: Float = 1f) {
 // bebas di bawah gravitasi. Arah gravitasi mengikuti kemiringan ponsel dari
 // akselerometer (dihaluskan), jadi memiringkan ponsel menggeser jatuhnya
 // bola seperti paralaks. Bola memantul di dinding, langit-langit, dan lantai
-// dengan squash, membesar tiap pantulan, dan setelah 12 pantulan
+// dengan squash, membesar tiap pantulan, dan setelah 20 pantulan
 // pecah menjadi bola-bola kecil yang ikut memantul sendiri lalu memudar;
 // bola induk lahir lagi di posisi acak. Bukan partikel kembang api: pecahan
 // adalah bola padat bergravitasi yang memantul, bukan percikan.
 
-private const val BASO_PANTUL_MAKS = 12
+private const val BASO_PANTUL_MAKS = 20
 
-private class BasoBall(val baseFrac: Float, val hueDeg: Float) {
+private class BasoBall(val baseFrac: Float, var hueDeg: Float) {
     var pos: Offset = Offset.Zero
     var vel: Offset = Offset.Zero
     var pantulan: Int = 0
     var squash: Float = 0f
     var squashVertikal: Boolean = true
-    var hidup: Boolean = false
+    var hidup: Boolean = false; var lahir: Float = 1f; var jedaLahir: Float = 0f
     val ekor: ArrayDeque<Offset> = ArrayDeque()
 
     fun radius(w: Float): Float =
@@ -118,9 +118,9 @@ private class BasoPecahan(
     val ekor: ArrayDeque<Offset> = ArrayDeque()
 }
 
-private fun basoRespawn(b: BasoBall, w: Float, h: Float) {
+private fun basoRespawn(b: BasoBall, w: Float, h: Float, jeda: Float = 0f) {
     b.pantulan = 0
-    b.squash = 0f
+    b.squash = 0f; b.lahir = 0f; b.jedaLahir = jeda; b.hueDeg = Random.nextFloat() * 240f - 120f
     b.pos = Offset(
         w * (0.15f + Random.nextFloat() * 0.70f),
         h * (0.10f + Random.nextFloat() * 0.25f)
@@ -192,7 +192,7 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
                 val lantai = h * 0.92f
 
                 for (b in balls) {
-                    if (!b.hidup) basoRespawn(b, w, h)
+                    if (!b.hidup) basoRespawn(b, w, h, jeda = balls.indexOf(b) * 0.6f + Random.nextFloat() * 0.4f); if (b.jedaLahir > 0f) { b.jedaLahir -= dt; continue }; if (b.lahir < 1f) b.lahir = (b.lahir + dt / 0.6f).coerceAtMost(1f)
                     b.squash = max(0f, b.squash - dt * 4f)
                     b.vel = Offset(b.vel.x + gx * dt, b.vel.y + gy * dt)
                     val speed = b.vel.getDistance()
@@ -239,7 +239,7 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
                         }
                     }
                     if (pecah) {
-                        repeat(9) { p ->
+                        repeat(4) { p ->
                             val sudut = Random.nextFloat() * TAU
                             val laju = h * (0.25f + 0.45f * Random.nextFloat())
                             val rp = r * (0.22f + 0.16f * Random.nextFloat())
@@ -258,10 +258,10 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
                                 )
                             )
                         }
-                        basoRespawn(b, w, h)
+                        basoRespawn(b, w, h, jeda = balls.indexOf(b) * 0.6f + Random.nextFloat() * 0.4f); if (b.jedaLahir > 0f) { b.jedaLahir -= dt; continue }; if (b.lahir < 1f) b.lahir = (b.lahir + dt / 0.6f).coerceAtMost(1f)
                     } else {
                         b.ekor.addFirst(b.pos)
-                        while (b.ekor.size > 28) b.ekor.removeLast()
+                        while (b.ekor.size > 14) b.ekor.removeLast()
                     }
                 }
 
@@ -387,12 +387,12 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
             if (!b.hidup) continue
             gambarBola(
                 pos = b.pos,
-                r = b.radius(w),
+                r = b.radius(w) * (0.2f + 0.8f * b.lahir),
                 warna = if (b.hueDeg == 0f) accent else hueShift(accent, b.hueDeg),
                 ekor = b.ekor,
                 squash = b.squash,
                 squashVertikal = b.squashVertikal,
-                alfaBola = alfa,
+                alfaBola = alfa * b.lahir,
                 glowSkala = 4.2f
             )
         }
