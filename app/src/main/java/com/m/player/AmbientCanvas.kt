@@ -86,12 +86,12 @@ private fun DrawScope.scrimBawah(alfa: Float = 1f) {
 // bebas di bawah gravitasi. Arah gravitasi mengikuti kemiringan ponsel dari
 // akselerometer (dihaluskan), jadi memiringkan ponsel menggeser jatuhnya
 // bola seperti paralaks. Bola memantul di dinding, langit-langit, dan lantai
-// dengan squash, membesar tiap pantulan, dan setelah 20 pantulan
+// dengan squash, membesar tiap pantulan, dan setelah 50 pantulan total
 // pecah menjadi bola-bola kecil yang ikut memantul sendiri lalu memudar;
 // bola induk lahir lagi di posisi acak. Bukan partikel kembang api: pecahan
 // adalah bola padat bergravitasi yang memantul, bukan percikan.
 
-private const val BASO_PANTUL_MAKS = 20
+private const val BASO_PANTUL_MAKS = 50
 
 private class BasoBall(val baseFrac: Float, var hueDeg: Float) {
     var pos: Offset = Offset.Zero
@@ -137,8 +137,7 @@ private fun basoRespawn(b: BasoBall, w: Float, h: Float, jeda: Float = 0f) {
  * [periodSec] dipertahankan untuk kompatibilitas pemanggil lama; gerak Baso
  * sekarang fisika real-time per frame, bukan putaran berperiode.
  */
-@Composable
-fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
+private fun DrawScope.auroraBaso(accent: Color, tick: Long) { val w = size.width; val h = size.height; val fase = tick * 0.01f; for (pita in 0..2) { val warna = hueShift(accent, pita * 70f + sin(fase * 0.7f + pita) * 25f); val path = androidx.compose.ui.graphics.Path(); val yDasar = h * (0.22f + pita * 0.24f); for (x in 0..24) { val fx = x / 24f; val y = yDasar + sin(fx * 8.17f + fase * (0.8f + pita * 0.25f) + pita * 2.1f) * h * 0.07f; if (x == 0) path.moveTo(fx * w, y) else path.lineTo(fx * w, y) }; drawPath(path, brush = Brush.horizontalGradient(listOf(warna.copy(alpha = 0f), warna.copy(alpha = 0.20f), hueShift(warna, 60f).copy(alpha = 0.16f), warna.copy(alpha = 0f))), style = androidx.compose.ui.graphics.drawscope.Stroke(width = h * 0.16f, cap = androidx.compose.ui.graphics.StrokeCap.Round)) } }; @Composable fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f, jumlah: Int = 3) {
     val context = LocalContext.current
     // Target gravitasi dari sensor (satuan m/s2, sumbu layar) dan versi
     // terhaluskannya yang benar-benar dipakai fisika.
@@ -167,8 +166,8 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
         onDispose { sm?.unregisterListener(listener) }
     }
 
-    val balls = remember {
-        listOf(            BasoBall(0.046f, hueDeg = 0f),            BasoBall(0.034f, hueDeg = 180f),            BasoBall(0.024f, hueDeg = 90f)        )
+    val balls = remember(jumlah) {
+        listOf(            BasoBall(0.046f, hueDeg = 0f),            BasoBall(0.034f, hueDeg = 180f),            BasoBall(0.024f, hueDeg = 90f), BasoBall(0.040f, hueDeg = 270f), BasoBall(0.028f, hueDeg = 45f)).take(jumlah.coerceIn(1, 5)        )
     }
     val pecahan = remember { mutableListOf<BasoPecahan>() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
@@ -265,7 +264,8 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
                     }
                 }
 
-                val iter = pecahan.iterator()
+                for (i in balls.indices) for (j in i + 1 until balls.size) { val a = balls[i]; val c = balls[j]; if (a.hidup && c.hidup && a.jedaLahir <= 0f && c.jedaLahir <= 0f) { val ra = a.radius(w); val rc = c.radius(w); val minJarak = ra + rc; val dx = c.pos.x - a.pos.x; val dy = c.pos.y - a.pos.y; val jarak2 = dx * dx + dy * dy; if (jarak2 < minJarak * minJarak && jarak2 > 0.0001f) { val jarak = kotlin.math.sqrt(jarak2); val nx = dx / jarak; val ny = dy / jarak; val invMa = 1f / (ra * ra); val invMc = 1f / (rc * rc); val totalInv = invMa + invMc; val tumpang = minJarak - jarak; a.pos = Offset(a.pos.x - nx * tumpang * (invMa / totalInv), a.pos.y - ny * tumpang * (invMa / totalInv)); c.pos = Offset(c.pos.x + nx * tumpang * (invMc / totalInv), c.pos.y + ny * tumpang * (invMc / totalInv)); val rvn = (c.vel.x - a.vel.x) * nx + (c.vel.y - a.vel.y) * ny; if (rvn < 0f) { val impuls = -(1f + 0.95f) * rvn / totalInv; a.vel = Offset(a.vel.x - impuls * invMa * nx, a.vel.y - impuls * invMa * ny); c.vel = Offset(c.vel.x + impuls * invMc * nx, c.vel.y + impuls * invMc * ny); a.pantulan++; c.pantulan++; a.squash = (-rvn / (h * 0.9f)).coerceIn(0.25f, 1f); c.squash = a.squash; a.squashVertikal = kotlin.math.abs(ny) > kotlin.math.abs(nx); c.squashVertikal = a.squashVertikal; for (b in listOf(a, c)) { if (b.pantulan >= BASO_PANTUL_MAKS) { val r = b.radius(w); repeat(4) { p -> val sudut = Random.nextFloat() * TAU; val laju = h * (0.25f + 0.45f * Random.nextFloat()); val rp = r * (0.22f + 0.16f * Random.nextFloat()); pecahan.add(BasoPecahan(pos = Offset(b.pos.x.coerceIn(rp, w - rp), b.pos.y.coerceIn(rp, lantai - rp)), vel = Offset(b.vel.x * 0.35f + cos(sudut) * laju, b.vel.y * 0.35f + sin(sudut) * laju), r = rp, hueDeg = if (p % 2 == 0) b.hueDeg else (b.hueDeg + 180f) % 360f)) }; basoRespawn(b, w, h, jeda = balls.indexOf(b) * 0.6f + Random.nextFloat() * 0.4f) } } } } } }; val iter = pecahan.iterator()
+
                 while (iter.hasNext()) {
                     val p = iter.next()
                     p.umur += dt
@@ -318,8 +318,7 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
         @Suppress("UNUSED_EXPRESSION") tick
         val w = size.width
         val h = size.height
-        drawRect(ambientBase(accent))
-        val lantai = h * 0.92f
+        drawRect(ambientBase(accent)); auroraBaso(accent, tick); val lantai = h * 0.92f
 
         fun gambarBola(
             pos: Offset,
@@ -349,7 +348,7 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
             }
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(warna.copy(alpha = 0.38f * alfaBola), Color.Transparent),
+                    colors = listOf(warna.copy(alpha = 0.65f * alfaBola), Color.Transparent),
                     center = pos,
                     radius = r * glowSkala
                 ),
@@ -380,7 +379,7 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
                 squash = p.squash,
                 squashVertikal = p.squashVertikal,
                 alfaBola = alfa * fade,
-                glowSkala = 2.8f
+                glowSkala = 3.6f
             )
         }
         for (b in balls) {
@@ -393,10 +392,10 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
                 squash = b.squash,
                 squashVertikal = b.squashVertikal,
                 alfaBola = alfa * b.lahir,
-                glowSkala = 4.2f
+                glowSkala = 5.2f
             )
         }
-        scrimBawah(alfa)
+        
     }
 }
 
