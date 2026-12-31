@@ -162,9 +162,9 @@ object Garam {
             ((if (auto != null) (s.preamp - basePreamp).coerceIn(0f, 6f) else 0f) +
                 s.loudnessDb.coerceIn(0f, 10f)).coerceAtMost(12f)
         val preamp = basePreamp + makeup
-        val viper = s.viper && !s.bitPerfect; val viperCurve = floatArrayOf(5f, 4.5f, 3f, 1.5f, 0f, 1f, 1.5f, 2f, 3.5f, 4f); val dspOn = !s.bitPerfect &&
+        val viper = s.viper && !s.bitPerfect; val smart = s.smartDynamicBass && !s.bitPerfect; SystemWide.apply(ctx, s); val viperCurve = floatArrayOf(5f, 4.5f, 3f, 1.5f, 0f, 1f, 1.5f, 2f, 3.5f, 4f).mapIndexed { i, v -> (if (viper) v else 0f) + if (smart) floatArrayOf(3f, 2.5f, 1.5f, 0.5f, 0f, 0f, 0f, 0f, 0f, 0f)[i] else 0f }.toFloatArray(); val dspOn = !s.bitPerfect &&
             (eqActive || preamp != 0f || s.bass > 0f || s.virt > 0f ||
-                s.reverbPreset >= 0 || s.limiter || s.compressor || s.engineTone || s.viper)
+                s.reverbPreset >= 0 || s.limiter || s.compressor || s.engineTone || s.viper || s.smartDynamicBass)
         engine.setPreampDb(if (s.bitPerfect) 0f else preamp - if (viper) 3f else 0f)
         // Slider Bass = trim anti-tumpuk di Garam: 0..100 -> 0..+6 dB,
         // dikurangi separuh boost bass kurva aktif (AutoEQ HD 600 +6,9 dB
@@ -182,20 +182,20 @@ object Garam {
                 else -> RustEngine.FILTER_PEAKING
             }
             engine.setParametricBand(
-                i, eqActive || viper, type, freqs[i],
-                ((if (eqActive) gains.getOrElse(i) { 0f } else 0f) + if (viper) viperCurve[i] else 0f).coerceIn(-20f, 20f), 1.41f
+                i, eqActive || viper || smart, type, freqs[i],
+                ((if (eqActive) gains.getOrElse(i) { 0f } else 0f) + if (viper || smart) viperCurve[i] else 0f).coerceIn(-20f, 20f), 1.41f
             )
         }
         // Compressor Garam tidak ada padanannya di Exo (chip Pembatas
         // puncak di Exo hanya headroom + cap volume). Threshold -18
         // ratio 3 menekan program tipikal ~3-4 dB; makeup +4,5 dB
         // mengembalikan loudness rata-rata, limiter menjaga puncak.
-        engine.setCompressor((s.compressor || viper) && !s.bitPerfect, if (viper) -20f else -18f, if (viper) 2.5f else 3f, if (viper) 10f else 12f, if (viper) 180f else 140f, if (viper) 5f else 4.5f)
+        engine.setCompressor((s.compressor || viper || smart) && !s.bitPerfect, if (smart) -24f else if (viper) -20f else -18f, if (smart) 2f else if (viper) 2.5f else 3f, if (viper || smart) 10f else 12f, if (smart) 220f else if (viper) 180f else 140f, if (viper || smart) 5f else 4.5f)
         // Limiter wajib aktif bila ada makeup gain, sebagai pengaman
         // clipping puncak EQ; tanpa makeup ikuti setting pengguna.
         // Ceiling -0,3 dB (sebelumnya -0,8) menyamai cap volume Exo
         // 0,95 (-0,45 dB) agar limiter tidak ikut mengecilkan loudness.
-        engine.setLimiter((s.limiter || makeup > 0f || viper) && !s.bitPerfect, 0f, -0.3f, 80f)
+        engine.setLimiter((s.limiter || makeup > 0f || viper || smart) && !s.bitPerfect, 0f, -0.3f, 80f)
         engine.setBalance(0f)
         // Virtualizer Mplayer -> stereo width Garam: 0..100 -> 100..200%.
         engine.setStereoWidth(if (s.bitPerfect) 100f else 100f + maxOf(s.virt.coerceIn(0f, 100f), if (viper) 60f else 0f))
