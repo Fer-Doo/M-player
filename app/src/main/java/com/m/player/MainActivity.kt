@@ -500,7 +500,7 @@ data class Settings(
  val autoEqOn:Boolean=false,val haptics:Boolean=true,
  // Background utama aplikasi (layar daftar dan pengaturan), bukan
  // background pemutar. Gelap = perilaku lama tanpa ambient.
- val bgUtama:String="Gelap",val dotDark:Int=70,val galeriPath:String="",val galeriBlur:Int=35)
+ val bgUtama:String="Gelap",val dotDark:Int=70,val galeriPath:String="",val galeriBlur:Int=35,val basoCount:Int=3)
 // Nilai dari cadangan tidak dipercaya mentah: rentang yang sama dengan
 // settingsFromJson dipakai lagi supaya cadangan lama/rusak tidak
 // menghasilkan pengaturan mustahil.
@@ -512,7 +512,7 @@ fun Settings.sanitized():Settings{
   fontScale=fontScale.coerceIn(0.7f,1.6f),repeat=repeat.takeIf{it in listOf(0,1,2)}?:0,
   rgMode=if(rgMode=="album")"album" else "track",
   accentSource=accentSource.takeIf{it=="cover"||it=="system"||it=="manual"}?:"cover",
-  bgUtama=bgUtama.takeIf{it=="Galeri"||it=="DotGrid"||it=="Baso"}?:"Gelap",dotDark=dotDark.coerceIn(2,100),galeriBlur=galeriBlur.coerceIn(0,100))
+  bgUtama=bgUtama.takeIf{it=="Galeri"||it=="DotGrid"||it=="Baso"}?:"Gelap",dotDark=dotDark.coerceIn(2,100),galeriBlur=galeriBlur.coerceIn(0,100),basoCount=basoCount.coerceIn(1,5))
 }
 // Pengaturan sekarang disimpan di DataStore (SettingsStore). Fungsi lama
 // di bawah tetap utuh sebagai pembaca migrasi sekali jalan untuk instal
@@ -2645,7 +2645,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    // dijeda karena ini latar layar, bukan bagian pemutar. Gelap = tidak
    // ada ambient, jalur lama (Flowing Light/seed) tetap seperti semula.
    if(settings.bgUtama=="Galeri"||settings.bgUtama=="DotGrid"||settings.bgUtama=="Baso"){
-    if(settings.bgUtama=="Galeri")GaleriBg(settings.galeriPath,settings.galeriBlur) else if(settings.bgUtama=="Baso")BolaAcak(accent) else DotGridBg(accent,true,settings.dotDark)
+    if(settings.bgUtama=="Galeri")GaleriBg(settings.galeriPath,settings.galeriBlur) else if(settings.bgUtama=="Baso")BolaAcak(accent,jumlah=settings.basoCount) else DotGridBg(accent,true,settings.dotDark)
     }
    else if(settings.materialBlur){
     when(settings.accentSource){
@@ -5414,7 +5414,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       SegmentedRow(listOf("Polos","Galeri","DotGrid","Baso"),
        if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama){
        onSettings(settings.copy(bgUtama=if(it=="Polos")"Gelap" else it))}
-      if(settings.bgUtama=="Galeri"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Foto",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);Text("Pilih foto",Modifier.clip(ShapePill).glassBg(ShapePill,useHaze=false,subtle=true).noRippleClick{galeriPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))}.padding(horizontal=12.dp,vertical=6.dp),style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,color=accent)};Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Blur",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);ThinSlider(settings.galeriBlur.toFloat(),{onSettings(settings.copy(galeriBlur=it.toInt()))},accent,Modifier.weight(1f).padding(horizontal=12.dp),0f,100f);Text(settings.galeriBlur.toString()+"%",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}};if(settings.bgUtama=="DotGrid"&&settings.themeMode=="dark"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Gelap",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);ThinSlider(settings.dotDark.toFloat(),{onSettings(settings.copy(dotDark=it.toInt()))},accent,Modifier.weight(1f).padding(horizontal=12.dp),0f,100f);Text("${settings.dotDark}%",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}};LabelRow("Warna")
+      if(settings.bgUtama=="Galeri"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Foto",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);Text("Pilih foto",Modifier.clip(ShapePill).glassBg(ShapePill,useHaze=false,subtle=true).noRippleClick{galeriPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))}.padding(horizontal=12.dp,vertical=6.dp),style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,color=accent)};Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Blur",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);ThinSlider(settings.galeriBlur.toFloat(),{onSettings(settings.copy(galeriBlur=it.toInt()))},accent,Modifier.weight(1f).padding(horizontal=12.dp),0f,100f);Text(settings.galeriBlur.toString()+"%",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}};if(settings.bgUtama=="DotGrid"&&settings.themeMode=="dark"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Gelap",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);ThinSlider(settings.dotDark.toFloat(),{onSettings(settings.copy(dotDark=it.toInt()))},accent,Modifier.weight(1f).padding(horizontal=12.dp),0f,100f);Text("${settings.dotDark}%",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}};if(settings.bgUtama=="Baso"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Jumlah",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);ThinSlider(settings.basoCount.toFloat(),{onSettings(settings.copy(basoCount=(it+0.5f).toInt().coerceIn(1,5)))},accent,Modifier.weight(1f).padding(horizontal=12.dp),1f,5f);Text(settings.basoCount.toString(),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}};LabelRow("Warna")
       SegmentedRow(listOf("Sampul","Sistem","Manual"),
        when(settings.accentSource){"system"->"Sistem";"manual"->"Manual";else->"Sampul"}){
        val id=when(it){"Sistem"->"system";"Manual"->"manual";else->"cover"}
@@ -5577,7 +5577,7 @@ fun settingsToJson(s:Settings):JSONObject{
  val o=JSONObject()
  o.put("themeMode",s.themeMode).put("dynAccent",s.dynAccent).put("accentSource",s.accentSource)
   .put("accentName",s.accentName).put("accentSeed",s.accentSeed).put("materialBlur",s.materialBlur).put("haptics",s.haptics)
-  .put("bgUtama",s.bgUtama).put("dotDark",s.dotDark).put("galeriPath",s.galeriPath).put("galeriBlur",s.galeriBlur)
+  .put("bgUtama",s.bgUtama).put("dotDark",s.dotDark).put("galeriPath",s.galeriPath).put("galeriBlur",s.galeriBlur).put("basoCount",s.basoCount)
   .put("showCover",s.showCover).put("showFileName",s.showFileName)
   .put("showNext",s.showNext).put("gestures",s.gestures).put("gridCols",s.gridCols)
   .put("sort",s.sort).put("minDurSec",s.minDurSec).put("lang",s.lang)
@@ -5620,7 +5620,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
   sort=so.optString("sort",base.sort),minDurSec=so.optInt("minDurSec",base.minDurSec),
   lang=so.optString("lang",base.lang),eqOn=if(autoImported)false else so.optBoolean("eqOn",base.eqOn),autoEqOn=autoImported,eqBands=bands,
   haptics=so.optBoolean("haptics",base.haptics),
-  bgUtama=so.optString("bgUtama",base.bgUtama).takeIf{it=="Galeri"||it=="DotGrid"||it=="Baso"}?:"Gelap",dotDark=so.optInt("dotDark",70).coerceIn(2,100),galeriPath=so.optString("galeriPath",base.galeriPath),galeriBlur=so.optInt("galeriBlur",base.galeriBlur).coerceIn(0,100),
+  bgUtama=so.optString("bgUtama",base.bgUtama).takeIf{it=="Galeri"||it=="DotGrid"||it=="Baso"}?:"Gelap",dotDark=so.optInt("dotDark",70).coerceIn(2,100),galeriPath=so.optString("galeriPath",base.galeriPath),galeriBlur=so.optInt("galeriBlur",base.galeriBlur).coerceIn(0,100),basoCount=so.optInt("basoCount",base.basoCount).coerceIn(1,5),
   eqGains=resample(gains,bands),presetName=so.optString("presetName",base.presetName),
   preamp=d("preamp",base.preamp),bass=d("bass",base.bass),virt=d("virt",base.virt),
   reverbPreset=so.optInt("reverbPreset",base.reverbPreset),loudnessDb=d("loudnessDb",base.loudnessDb),
