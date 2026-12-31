@@ -96,12 +96,12 @@ private fun DrawScope.scrimBawah(alfa: Float = 1f) {
     )
 }
 
-private const val PANTUL_N = 16
+private const val PANTUL_N = 26
 
 private fun hshD(n: Int): Float = frac(sin(n * 127.1f) * 43758.547f)
 
 @Composable
-fun BolaAcak(accent: Color, periodSec: Float = 17.5f, alfa: Float = 1f) {
+fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
     val clock = ambientLoop(periodSec)
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
@@ -110,14 +110,17 @@ fun BolaAcak(accent: Color, periodSec: Float = 17.5f, alfa: Float = 1f) {
         drawRect(ambientBase(accent))
         val lantai = h * 0.92f
         for (i in 0 until PANTUL_N) {
-            val r = (if (w < h) w else h) * (0.012f + 0.020f * hshD(i * 7 + 1))
-            val tinggi = h * (0.28f + 0.58f * hshD(i * 7 + 2))
-            val siklus = 5 + (hshD(i * 7 + 3) * 6f).toInt()
+            for (bola in 0..1) {
+            val warna = if (bola == 0) accent else hueShift(accent, 180f)
+            val biji = i * 7 + bola * 101
+            val r = (if (w < h) w else h) * (0.012f + 0.020f * hshD(biji + 1))
+            val tinggi = h * (0.28f + 0.58f * hshD(biji + 2))
+            val siklus = 5 + (hshD(biji + 3) * 6f).toInt()
             val durasi = 1f / siklus
-            val xAwal = hshD(i * 7 + 4)
-            val geser = hshD(i * 7 + 5)
-            val arah = if (hshD(i * 7 + 6) < 0.5f) -1f else 1f
-            val laju = arah * (0.015f + 0.045f * hshD(i * 7 + 7))
+            val xAwal = hshD(biji + 4)
+            val geser = hshD(biji + 5) + bola * 0.37f
+            val arah = if (hshD(biji + 6) < 0.5f) -1f else 1f
+            val laju = arah * (0.015f + 0.045f * hshD(biji + 7))
             fun posisi(tt: Float): Offset {
                 val waktu = frac(tt / durasi + geser)
                 val x = w * frac(xAwal + tt * laju + sin(tt * TAU + geser * TAU) * 0.01f)
@@ -136,14 +139,14 @@ fun BolaAcak(accent: Color, periodSec: Float = 17.5f, alfa: Float = 1f) {
             for (j in 28 downTo 1) {
                 val k = j / 28f
                 drawCircle(
-                    color = accent.copy(alpha = 0.32f * (1f - k) * alfa),
+                    color = warna.copy(alpha = 0.32f * (1f - k) * alfa),
                     radius = r * (1f - 0.72f * k),
                     center = posisi(t - j * 0.0035f)
                 )
             }
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(accent.copy(alpha = 0.38f * alfa), Color.Transparent),
+                    colors = listOf(warna.copy(alpha = 0.38f * alfa), Color.Transparent),
                     center = pos,
                     radius = r * 4.2f
                 ),
@@ -151,10 +154,12 @@ fun BolaAcak(accent: Color, periodSec: Float = 17.5f, alfa: Float = 1f) {
                 center = pos
             )
             drawCircle(
-                color = lerp(accent, Color.White, 0.55f).copy(alpha = alfa),
+                color = lerp(warna, Color.White, 0.55f).copy(alpha = alfa),
                 radius = r,
                 center = pos
             )
+        }
+
         }
         scrimBawah(alfa)
     }
