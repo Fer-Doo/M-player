@@ -82,7 +82,7 @@ private fun DrawScope.scrimBawah(alfa: Float = 1f) {
 }
 
 // ---------- Baso: fisika bebas + paralaks sensor ----------
-// Dua bola neon (aksen dan lawan hue 180 derajat, ukuran berbeda) bergerak
+// Tiga bola neon (aksen, lawan hue 180 derajat, dan hue tengah 90 derajat;// ukuran bertingkat berbeda) bergerak
 // bebas di bawah gravitasi. Arah gravitasi mengikuti kemiringan ponsel dari
 // akselerometer (dihaluskan), jadi memiringkan ponsel menggeser jatuhnya
 // bola seperti paralaks. Bola memantul di dinding, langit-langit, dan lantai
@@ -93,7 +93,7 @@ private fun DrawScope.scrimBawah(alfa: Float = 1f) {
 
 private const val BASO_PANTUL_MAKS = 26
 
-private class BasoBall(val baseFrac: Float, val lawan: Boolean) {
+private class BasoBall(val baseFrac: Float, val hueDeg: Float) {
     var pos: Offset = Offset.Zero
     var vel: Offset = Offset.Zero
     var pantulan: Int = 0
@@ -110,7 +110,7 @@ private class BasoPecahan(
     var pos: Offset,
     var vel: Offset,
     val r: Float,
-    val lawan: Boolean
+    val hueDeg: Float
 ) {
     var umur: Float = 0f
     var squash: Float = 0f
@@ -168,7 +168,7 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
     }
 
     val balls = remember {
-        listOf(BasoBall(0.042f, lawan = false), BasoBall(0.028f, lawan = true))
+        listOf(            BasoBall(0.046f, hueDeg = 0f),            BasoBall(0.034f, hueDeg = 180f),            BasoBall(0.024f, hueDeg = 90f)        )
     }
     val pecahan = remember { mutableListOf<BasoPecahan>() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
@@ -254,7 +254,7 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
                                         b.vel.y * 0.35f + sin(sudut) * laju
                                     ),
                                     r = rp,
-                                    lawan = if (p % 2 == 0) b.lawan else !b.lawan
+                                    hueDeg = if (p % 2 == 0) b.hueDeg else (b.hueDeg + 180f) % 360f
                                 )
                             )
                         }
@@ -375,7 +375,7 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
             gambarBola(
                 pos = p.pos,
                 r = p.r,
-                warna = if (p.lawan) hueShift(accent, 180f) else accent,
+                warna = if (p.hueDeg == 0f) accent else hueShift(accent, p.hueDeg),
                 ekor = p.ekor,
                 squash = p.squash,
                 squashVertikal = p.squashVertikal,
@@ -388,7 +388,7 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
             gambarBola(
                 pos = b.pos,
                 r = b.radius(w),
-                warna = if (b.lawan) hueShift(accent, 180f) else accent,
+                warna = if (b.hueDeg == 0f) accent else hueShift(accent, b.hueDeg),
                 ekor = b.ekor,
                 squash = b.squash,
                 squashVertikal = b.squashVertikal,
