@@ -1968,12 +1968,12 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
    contentAlignment=Alignment.Center){
    Box(Modifier.size(5.dp).clip(CircleShape)
     .background(if(value)Color.White.copy(alpha=.9f) else MaterialTheme.colorScheme.onSurface.copy(alpha=.38f)))}}}
-// Pemilih aksen Manual: deretan swatch preset bulat, swatch terpilih
+// Pemilih aksen Manual: 12 swatch preset bulat unik (tidak ada warna dobel), maks 32dp, satu baris, swatch terpilih
 // bering aksen, kode hex di sampingnya bisa diketuk untuk edit manual.
 // Kotak gradien besar dan slider hue dibuang.
 @Composable fun MaterialYouPicker(seed:Int,onSeed:(Int)->Unit){
- val presets=listOf(0xFFE08A5A,0xFFE5534B,0xFFE8B13C,0xFF3ECF6E,
-  0xFF3D9BE9,0xFF7E6FC0,0xFFC06F9E,0xFF7A7A85)
+ val presets=listOf(0xFFE5534B,0xFFE08A5A,0xFFE8B13C,0xFF3ECF6E,0xFF14B8A6,0xFF3D9BE9,
+  0xFF6366F1,0xFF7E6FC0,0xFFEC4899,0xFF8D6E63,0xFF7A7A85,0xFFEDEDEA)
  var editing by remember{mutableStateOf(false)}
  var hexText by remember(seed){mutableStateOf("%06X".format(seed and 0xFFFFFF))}
  fun applyHex(v:String){
@@ -1981,13 +1981,15 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
   hexText=clean
   if(clean.length==6)clean.toLongOrNull(16)?.let{onSeed((0xFF000000L or it).toInt())}}
  Column(Modifier.padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),
+  BoxWithConstraints(Modifier.fillMaxWidth()){
+   val swatch=minOf(32.dp,(maxWidth-4.dp*11)/12)
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),
    verticalAlignment=Alignment.CenterVertically){
    presets.forEach{c->
     val sel=(c.toInt() and 0xFFFFFF)==(seed and 0xFFFFFF)
-    Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(Color(c))
+    Box(Modifier.size(swatch).clip(CircleShape).background(Color(c))
      .then(if(sel)Modifier.border(2.dp,MaterialTheme.colorScheme.primary,CircleShape) else Modifier)
-     .noRippleClick(label="Warna preset"){onSeed(c.toInt())})}}
+     .noRippleClick(label="Warna preset"){onSeed(c.toInt())})}}}
   Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(ShapePill)
    .glassBg(ShapePill,useHaze=false,subtle=true)
    .padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
