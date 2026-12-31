@@ -1968,44 +1968,58 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
    contentAlignment=Alignment.Center){
    Box(Modifier.size(5.dp).clip(CircleShape)
     .background(if(value)Color.White.copy(alpha=.9f) else MaterialTheme.colorScheme.onSurface.copy(alpha=.38f)))}}}
-// Pemilih aksen Manual: 12 swatch preset bulat unik (tidak ada warna dobel), maks 32dp, satu baris, swatch terpilih
-// bering aksen, kode hex di sampingnya bisa diketuk untuk edit manual.
-// Kotak gradien besar dan slider hue dibuang.
+// Pemilih aksen Manual: 12 swatch preset bulat unik 32dp di popup panel kecil (FloatSheet compact); panel utama bersih, swatch terpilih
+// bering aksen. Popup ringkas tanpa scrim (belakang transparan): preset, Acak, slider RGB, hex + Simpan.
+// Tanpa riwayat warna.
 @Composable fun MaterialYouPicker(seed:Int,onSeed:(Int)->Unit){
  val presets=listOf(0xFFE5534B,0xFFE08A5A,0xFFE8B13C,0xFF3ECF6E,0xFF14B8A6,0xFF3D9BE9,
   0xFF6366F1,0xFF7E6FC0,0xFFEC4899,0xFF8D6E63,0xFF7A7A85,0xFFEDEDEA)
- var editing by remember{mutableStateOf(false)}
- var hexText by remember(seed){mutableStateOf("%06X".format(seed and 0xFFFFFF))}
- fun applyHex(v:String){
-  val clean=v.filter{it.isLetterOrDigit()}.uppercase().take(6)
-  hexText=clean
-  if(clean.length==6)clean.toLongOrNull(16)?.let{onSeed((0xFF000000L or it).toInt())}}
+  var showPicker by remember{mutableStateOf(false)}
+  var draft by remember{mutableStateOf(seed)}
+  var draftHex by remember{mutableStateOf("")}
+  fun setDraft(c:Int){draft=c;draftHex="%06X".format(c and 0xFFFFFF)}
  Column(Modifier.padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-  BoxWithConstraints(Modifier.fillMaxWidth()){
-   val swatch=minOf(32.dp,(maxWidth-4.dp*11)/12)
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),
-   verticalAlignment=Alignment.CenterVertically){
-   presets.forEach{c->
-    val sel=(c.toInt() and 0xFFFFFF)==(seed and 0xFFFFFF)
-    Box(Modifier.size(swatch).clip(CircleShape).background(Color(c))
-     .then(if(sel)Modifier.border(2.dp,MaterialTheme.colorScheme.primary,CircleShape) else Modifier)
-     .noRippleClick(label="Warna preset"){onSeed(c.toInt())})}}}
-  Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(ShapePill)
-   .glassBg(ShapePill,useHaze=false,subtle=true)
-   .padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
-   val cur=hexText.toLongOrNull(16)?.toInt() ?: (seed and 0xFFFFFF)
-   Box(Modifier.size(20.dp).clip(CircleShape)
-    .background(Color(0xFF000000.toInt() or cur))
-    .border(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f),CircleShape))
-   Spacer(Modifier.width(10.dp))
-   if(editing)SimTextField(hexText,{applyHex(it)},Modifier.weight(1f),singleLine=true)
-   else Text("#$hexText",Modifier.weight(1f).noRippleClick{editing=true},
-    style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)
-   Spacer(Modifier.width(8.dp))
-   Text(if(editing)"Selesai" else "Ubah",Modifier.noRippleClick{editing=!editing},
-    style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,
-    color=MaterialTheme.colorScheme.onSurfaceVariant)}}
-}
+  Row(Modifier.fillMaxWidth().noRippleClick(label="Pilih warna"){setDraft(seed);showPicker=true},
+    verticalAlignment=Alignment.CenterVertically){
+    Box(Modifier.size(32.dp).clip(CircleShape).background(Color(seed))
+      .border(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f),CircleShape))
+    Spacer(Modifier.width(10.dp))
+    Text("Pilih warna",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)
+    Text("›",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+  if(showPicker)FloatSheet("Pilih warna",{showPicker=false},compact=true){
+    Column(Modifier.fillMaxWidth().widthIn(max=320.dp),horizontalAlignment=Alignment.CenterHorizontally,
+      verticalArrangement=Arrangement.spacedBy(8.dp)){
+      presets.chunked(6).forEach{row->
+        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+          row.forEach{c->
+            val sel=(c.toInt() and 0xFFFFFF)==(draft and 0xFFFFFF)
+            Box(Modifier.size(32.dp).clip(CircleShape).background(Color(c))
+              .then(if(sel)Modifier.border(2.dp,MaterialTheme.colorScheme.primary,CircleShape) else Modifier)
+              .noRippleClick(label="Warna preset"){setDraft(c.toInt())})}}}
+      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        Box(Modifier.size(32.dp).clip(CircleShape).background(Color(draft))
+          .border(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f),CircleShape))
+        Spacer(Modifier.width(10.dp))
+        Text("Acak",Modifier.weight(1f).noRippleClick(label="Warna acak"){
+          setDraft(android.graphics.Color.HSVToColor(floatArrayOf(
+            kotlin.random.Random.Default.nextFloat()*360f,0.65f,0.95f)))},
+          style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}
+      listOf("R" to 16,"G" to 8,"B" to 0).forEach{(label,shift)->
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+          Text(label,Modifier.width(16.dp),fontWeight=FontWeight.Bold)
+          Slider(value=((draft shr shift) and 0xFF).toFloat(),
+            onValueChange={v->setDraft((draft and (0xFF shl shift).inv()) or (v.toInt() shl shift))},
+            valueRange=0f..255f,modifier=Modifier.weight(1f).height(32.dp),
+            colors=SliderDefaults.colors(thumbColor=Color(draft),activeTrackColor=Color(draft)))}}
+      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Text("#",fontWeight=FontWeight.Bold)
+        SimTextField(draftHex,{v->val clean=v.filter{it.isLetterOrDigit()}.uppercase().take(6)
+          draftHex=clean
+          if(clean.length==6)clean.toLongOrNull(16)?.let{draft=(0xFF000000L or it).toInt()}},
+          Modifier.weight(1f),singleLine=true)
+        Button(onClick={onSeed(draft);showPicker=false},shape=ShapePill){Text("Simpan",fontWeight=FontWeight.Bold)}}}}
+  }}}
 val LocalMaterialBlur=androidx.compose.runtime.compositionLocalOf{true}
 val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
 @Composable fun GroupCard(padV:Dp=8.dp,content:@Composable ColumnScope.()->Unit){
