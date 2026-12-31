@@ -162,10 +162,10 @@ object Garam {
             ((if (auto != null) (s.preamp - basePreamp).coerceIn(0f, 6f) else 0f) +
                 s.loudnessDb.coerceIn(0f, 10f)).coerceAtMost(12f)
         val preamp = basePreamp + makeup
-        val dspOn = !s.bitPerfect &&
+        val viper = s.viper && !s.bitPerfect; val viperCurve = floatArrayOf(5f, 4.5f, 3f, 1.5f, 0f, 1f, 1.5f, 2f, 3.5f, 4f); val dspOn = !s.bitPerfect &&
             (eqActive || preamp != 0f || s.bass > 0f || s.virt > 0f ||
-                s.reverbPreset >= 0 || s.limiter || s.compressor || s.engineTone)
-        engine.setPreampDb(if (s.bitPerfect) 0f else preamp)
+                s.reverbPreset >= 0 || s.limiter || s.compressor || s.engineTone || s.viper)
+        engine.setPreampDb(if (s.bitPerfect) 0f else preamp - if (viper) 3f else 0f)
         // Slider Bass = trim anti-tumpuk di Garam: 0..100 -> 0..+6 dB,
         // dikurangi separuh boost bass kurva aktif (AutoEQ HD 600 +6,9 dB
         // @31 Hz -> bass 100 efektif +6-3,5=+2,5 dB, bukan +10 dB dobel).
@@ -182,36 +182,36 @@ object Garam {
                 else -> RustEngine.FILTER_PEAKING
             }
             engine.setParametricBand(
-                i, eqActive, type, freqs[i],
-                gains.getOrElse(i) { 0f }.coerceIn(-20f, 20f), 1.41f
+                i, eqActive || viper, type, freqs[i],
+                ((if (eqActive) gains.getOrElse(i) { 0f } else 0f) + if (viper) viperCurve[i] else 0f).coerceIn(-20f, 20f), 1.41f
             )
         }
         // Compressor Garam tidak ada padanannya di Exo (chip Pembatas
         // puncak di Exo hanya headroom + cap volume). Threshold -18
         // ratio 3 menekan program tipikal ~3-4 dB; makeup +4,5 dB
         // mengembalikan loudness rata-rata, limiter menjaga puncak.
-        engine.setCompressor(s.compressor && !s.bitPerfect, -18f, 3f, 12f, 140f, 4.5f)
+        engine.setCompressor((s.compressor || viper) && !s.bitPerfect, if (viper) -20f else -18f, if (viper) 2.5f else 3f, if (viper) 10f else 12f, if (viper) 180f else 140f, if (viper) 5f else 4.5f)
         // Limiter wajib aktif bila ada makeup gain, sebagai pengaman
         // clipping puncak EQ; tanpa makeup ikuti setting pengguna.
         // Ceiling -0,3 dB (sebelumnya -0,8) menyamai cap volume Exo
         // 0,95 (-0,45 dB) agar limiter tidak ikut mengecilkan loudness.
-        engine.setLimiter((s.limiter || makeup > 0f) && !s.bitPerfect, 0f, -0.3f, 80f)
+        engine.setLimiter((s.limiter || makeup > 0f || viper) && !s.bitPerfect, 0f, -0.3f, 80f)
         engine.setBalance(0f)
         // Virtualizer Mplayer -> stereo width Garam: 0..100 -> 100..200%.
-        engine.setStereoWidth(if (s.bitPerfect) 100f else 100f + s.virt.coerceIn(0f, 100f))
+        engine.setStereoWidth(if (s.bitPerfect) 100f else 100f + maxOf(s.virt.coerceIn(0f, 100f), if (viper) 60f else 0f))
         engine.setCrossfeed(false, 0.5f)
         // Suasana Hall / Preset Ruang -> convolver IR Garam (IR sintetis).
-        val hallOn = !s.bitPerfect && s.reverbPreset >= 0
+        val hallOn = !s.bitPerfect && (s.reverbPreset >= 0 || viper); val firPreset = if (s.reverbPreset >= 0) s.reverbPreset else when (s.viperFir) { "hall" -> PresetReverb.PRESET_MEDIUMHALL.toInt(); "club" -> PresetReverb.PRESET_MEDIUMROOM.toInt(); else -> PresetReverb.PRESET_SMALLROOM.toInt() }
         if (hallOn) {
-            val key = "${s.reverbPreset}"
+            val key = "fir-$firPreset-${s.viperFir}"
             if (key != irKey) {
-                val path = hallIr(ctx, s.reverbPreset)
+                val path = hallIr(ctx, firPreset)
                 val rc = if (path != null) engine.loadIr(path) else -1
                 Log.w(TAG, "convolver hall preset=${s.reverbPreset} loadIr rc=$rc info=${engine.irInfo()} err=${engine.irError()}")
                 irKey = if (rc == 0 || !engine.irInfo().isNullOrBlank()) key else ""
             }
             engine.setConvolver(irKey.isNotEmpty(),
-                (if (s.convName.isNotBlank()) s.convMix / 100f else 0.35f).coerceIn(0f, 1f))
+                (if (s.convName.isNotBlank()) s.convMix / 100f else if (viper) when (s.viperFir) { "hall" -> 0.30f; "club" -> 0.25f; "vocal" -> 0.12f; else -> 0.18f } else 0.35f).coerceIn(0f, 1f))
         } else engine.setConvolver(false, 1f)
         val rgOn = s.replayGain && !s.bitPerfect && rgDb != null
         // Prefs RG eksplisit seperti Garam asli (preamp 0, anti-clip):
