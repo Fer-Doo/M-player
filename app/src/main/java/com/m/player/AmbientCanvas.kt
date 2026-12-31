@@ -113,12 +113,12 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
             for (bola in 0..1) {
             val warna = if (bola == 0) accent else hueShift(accent, 180f)
             val biji = i * 7 + bola * 101
-            val r = (if (w < h) w else h) * (0.012f + 0.020f * hshD(biji + 1))
+            val r = w * if (bola == 0) 0.042f else 0.028f
             val tinggi = h * (0.28f + 0.58f * hshD(biji + 2))
             val siklus = 5 + (hshD(biji + 3) * 6f).toInt()
             val durasi = 1f / siklus
             val xAwal = hshD(biji + 4)
-            val geser = hshD(biji + 5) + bola * 0.37f
+            val geser = hshD(biji + 5) + bola * (siklus / 2f)
             val arah = if (hshD(biji + 6) < 0.5f) -1f else 1f
             val laju = arah * (0.015f + 0.045f * hshD(biji + 7))
             fun posisi(tt: Float): Offset {
@@ -130,17 +130,25 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
             val pos = posisi(t)
             val waktu = frac(t / durasi + geser)
             val dekat = 1f - bounce(waktu)
-            val lebarBayangan = r * (1.2f + 1.6f * dekat)
+            val urutan = floor(t / durasi + geser).toInt()
+            val pantulan = ((urutan % siklus) + siklus) % siklus
+            val skala = 0.55f + 0.95f * pantulan / (siklus - 1).coerceAtLeast(1)
+            val rTumbuh = r * skala
+            val warnaLawan = if (bola == 0) hueShift(accent, 180f) else accent
+            val meledak = pantulan == siklus - 1 && waktu >= 0.5f
+            val ledakF = if (meledak) (waktu - 0.5f) / 0.5f else 0f
+            val lebarBayangan = rTumbuh * (1.2f + 1.6f * dekat)
             drawOval(
-                color = Color.Black.copy(alpha = 0.38f * alfa * dekat),
-                topLeft = Offset(pos.x - lebarBayangan / 2f, lantai - r * 0.16f),
-                size = Size(lebarBayangan, r * 0.32f)
+                color = Color.Black.copy(alpha = 0.38f * alfa * dekat * (1f - ledakF)),
+                topLeft = Offset(pos.x - lebarBayangan / 2f, lantai - rTumbuh * 0.16f),
+                size = Size(lebarBayangan, rTumbuh * 0.32f)
             )
+            if (!meledak) {
             for (j in 28 downTo 1) {
                 val k = j / 28f
                 drawCircle(
                     color = warna.copy(alpha = 0.32f * (1f - k) * alfa),
-                    radius = r * (1f - 0.72f * k),
+                    radius = rTumbuh * (1f - 0.72f * k),
                     center = posisi(t - j * 0.0035f)
                 )
             }
@@ -148,16 +156,28 @@ fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f) {
                 brush = Brush.radialGradient(
                     colors = listOf(warna.copy(alpha = 0.38f * alfa), Color.Transparent),
                     center = pos,
-                    radius = r * 4.2f
+                    radius = rTumbuh * 4.2f
                 ),
-                radius = r * 4.2f,
+                radius = rTumbuh * 4.2f,
                 center = pos
             )
             drawCircle(
                 color = lerp(warna, Color.White, 0.55f).copy(alpha = alfa),
-                radius = r,
+                radius = rTumbuh,
                 center = pos
             )
+            } else {
+                for (p in 0 until 24) {
+                    val sudut = TAU * p / 24f + hshD(biji + 40 + p) * 0.35f
+                    val jarak = rTumbuh * (1.5f + 9f * ledakF) * (0.55f + 0.75f * hshD(biji + 80 + p))
+                    val pusat = Offset(pos.x + cos(sudut) * jarak, lantai - r + sin(sudut) * jarak + ledakF * ledakF * h * 0.05f)
+                    drawCircle(
+                        color = (if (p % 2 == 0) warna else warnaLawan).copy(alpha = (1f - ledakF) * alfa),
+                        radius = rTumbuh * 0.16f * (1f - 0.6f * ledakF),
+                        center = pusat
+                    )
+                }
+            }
         }
 
         }
