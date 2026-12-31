@@ -137,7 +137,7 @@ private fun basoRespawn(b: BasoBall, w: Float, h: Float, jeda: Float = 0f) {
  * [periodSec] dipertahankan untuk kompatibilitas pemanggil lama; gerak Baso
  * sekarang fisika real-time per frame, bukan putaran berperiode.
  */
-private fun DrawScope.jaringSarangBaso(accent: Color) { val w = size.width; val h = size.height; val r = w * 0.092f; if (r <= 0f) return; val sx = r * 1.732f; val sy = r * 1.5f; val cols = (w / sx).toInt() + 2; val rows = (h / sy).toInt() + 2; for (j in 0..rows) for (i in 0..cols) { val cx = i * sx + if (j % 2 == 1) sx / 2f else 0f; val cy = j * sy; val pts = (0..5).map { k -> val a = (30f + k * 60f) * 0.0174533f; Offset(cx + cos(a) * r, cy + sin(a) * r) }; val path = androidx.compose.ui.graphics.Path().apply { moveTo(pts[0].x, pts[0].y); for (k in 1..5) lineTo(pts[k].x, pts[k].y); close() }; drawPath(path, accent.copy(alpha = 0.04f)); drawPath(path, accent.copy(alpha = 0.18f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.0028f)) } }; @Composable fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f, jumlah: Int = 3) {
+private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.width; val h = size.height; val langkah = minOf(w, h) / 30f; val warna = lerp(Color.White, accent, 0.32f); var baris = 0; var y = langkah / 2f; while (y < h) { var x = if (baris % 2 == 0) langkah / 2f else langkah; while (x < w) { val denyut = 0.5f + 0.5f * sin(tick * 0.03f - (x + y) / (langkah * 2.2f)); drawCircle(warna.copy(alpha = 0.07f + 0.10f * denyut), radius = langkah * 0.055f * (0.8f + 0.5f * denyut), center = Offset(x, y)); x += langkah }; y += langkah * 0.87f; baris++ } }; @Composable fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f, jumlah: Int = 3) {
     val context = LocalContext.current
     // Target gravitasi dari sensor (satuan m/s2, sumbu layar) dan versi
     // terhaluskannya yang benar-benar dipakai fisika.
@@ -318,7 +318,7 @@ private fun DrawScope.jaringSarangBaso(accent: Color) { val w = size.width; val 
         @Suppress("UNUSED_EXPRESSION") tick
         val w = size.width
         val h = size.height
-        drawRect(ambientBase(accent)); jaringSarangBaso(accent); val lantai = h * 0.92f
+        drawRect(ambientBase(accent)); titikHalusBaso(accent, tick); val lantai = h * 0.92f
 
         fun gambarBola(
             pos: Offset,
