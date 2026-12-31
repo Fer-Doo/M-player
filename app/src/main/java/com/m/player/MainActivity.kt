@@ -5344,26 +5344,26 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
  range:ClosedFloatingPointRange<Float>,accent:Color,format:(Float)->String){
  var v by remember(key){mutableFloatStateOf(prefs.getFloat(key,def))}
  val haptics=LocalYumaHaptics.current
- Column(Modifier.fillMaxWidth().padding(bottom=8.dp).clip(RoundedCornerShape(20.dp))
+ Row(Modifier.fillMaxWidth().padding(bottom=8.dp).clip(RoundedCornerShape(20.dp))
   .glassBg(RoundedCornerShape(20.dp),useHaze=false,subtle=true)
-  .padding(horizontal=12.dp,vertical=10.dp)){
- Row(verticalAlignment=Alignment.CenterVertically){
-  PrefIconBox(prefIcon(label));Spacer(Modifier.width(12.dp))
-  Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
+  .padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+ 
+  PrefIconBox(prefIcon(label));Spacer(Modifier.width(8.dp))
+  Text(label,style=MaterialTheme.typography.bodyLarge.copy(fontSize=15.sp),maxLines=1,
    fontWeight=FontWeight.SemiBold)
-  Text(format(v),Modifier.clip(ShapePill)
-   .background(accent.copy(alpha=.22f))
-   .border(0.5.dp,accent.copy(alpha=.35f),ShapePill)
-   .padding(horizontal=10.dp,vertical=4.dp),
-   style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,color=accent)}
+  Spacer(Modifier.width(10.dp))
+   
+   
+   
+   
  Slider(v,{nv->val was=format(v);v=nv;prefs.edit().putFloat(key,nv).apply()
    if(format(nv)!=was)haptics.segmentTick()},valueRange=range,
-  modifier=Modifier.height(40.dp),
-  thumb={Box(Modifier.size(22.dp).shadow(3.dp,CircleShape).clip(CircleShape)
+  modifier=Modifier.weight(1f).height(28.dp),
+  thumb={Box(Modifier.size(16.dp).shadow(2.dp,CircleShape).clip(CircleShape)
     .background(accent).border(0.5.dp,Color.Black.copy(alpha=.2f),CircleShape),
     contentAlignment=Alignment.Center){
-    Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White.copy(alpha=.9f)))}},
-  track={st->Box(Modifier.fillMaxWidth().height(8.dp).clip(ShapePill)
+    Box(Modifier.size(6.dp).clip(CircleShape).background(Color.White.copy(alpha=.9f)))}},
+  track={st->Box(Modifier.fillMaxWidth().height(4.dp).clip(ShapePill)
     .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha=.72f))){
     val f=((v-range.start)/(range.endInclusive-range.start)).coerceIn(0f,1f)
     Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(ShapePill).background(accent))}},
