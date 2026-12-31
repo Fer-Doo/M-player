@@ -512,7 +512,7 @@ fun Settings.sanitized():Settings{
   fontScale=fontScale.coerceIn(0.7f,1.6f),repeat=repeat.takeIf{it in listOf(0,1,2)}?:0,
   rgMode=if(rgMode=="album")"album" else "track",
   accentSource=accentSource.takeIf{it=="cover"||it=="system"||it=="manual"}?:"cover",
-  bgUtama=bgUtama.takeIf{it=="Aurora"||it=="DotGrid"}?:"Gelap",dotDark=dotDark.coerceIn(2,100))
+  bgUtama=bgUtama.takeIf{it=="Gelombang"||it=="DotGrid"}?:"Gelap",dotDark=dotDark.coerceIn(2,100))
 }
 // Pengaturan sekarang disimpan di DataStore (SettingsStore). Fungsi lama
 // di bawah tetap utuh sebagai pembaca migrasi sekali jalan untuk instal
@@ -2644,10 +2644,10 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    // aksen cover/dynamic color, gerak pelan, dan tetap hidup walau lagu
    // dijeda karena ini latar layar, bukan bagian pemutar. Gelap = tidak
    // ada ambient, jalur lama (Flowing Light/seed) tetap seperti semula.
-   if(settings.bgUtama=="Aurora"||settings.bgUtama=="DotGrid"){
-    if(settings.bgUtama=="Aurora")AuroraBg(accent,true) else DotGridBg(accent,true,settings.dotDark)
+   if(settings.bgUtama=="Gelombang"||settings.bgUtama=="DotGrid"){
+    if(settings.bgUtama=="Gelombang")GelombangTitik(accent) else DotGridBg(accent,true,settings.dotDark)
     // Scrim lama .42 rata menutup hampir separuh ambient. Sekarang gradient:
-    if(settings.bgUtama=="Aurora")// Scrim hanya Aurora: tipis di atas, lebih pekat di bawah.
+    if(settings.bgUtama=="Gelombang")// Scrim hanya Aurora: tipis di atas, lebih pekat di bawah.
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
      MaterialTheme.colorScheme.background.copy(alpha=.12f),
      MaterialTheme.colorScheme.background.copy(alpha=.30f),
@@ -4567,7 +4567,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
  // horizontal tidak dikembalikan di kolom isi) supaya scrim lirik yang
  // digambar di dalam kolom juga sampai tepi, bukan menyisakan pita baru.
  Box(Modifier.fillMaxSize()){
- // Aurora/DotGrid sudah pindah ke Background utama aplikasi; nilai lama
+ // Gelombang/DotGrid sudah pindah ke Background utama aplikasi; nilai lama
  // yang masih tersimpan di prefs jatuh ke Sampul, bukan layar kosong.
  val wallpaper=prefs.getString("wallpaperPemutar","Sampul")!!
   .let{if(it in listOf("Sampul","Dinamis","Polos"))it else "Sampul"}
@@ -5416,7 +5416,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
        val id=when(it){"Terang"->"light";"Sistem"->"system";else->"dark"}
        onSettings(settings.copy(themeMode=id))}
       LabelRow("Background utama")
-      SegmentedRow(listOf("Polos","Aurora","DotGrid"),
+      SegmentedRow(listOf("Polos","Gelombang","DotGrid"),
        if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama){
        onSettings(settings.copy(bgUtama=if(it=="Polos")"Gelap" else it))}
       if(settings.bgUtama=="DotGrid"&&settings.themeMode=="dark"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Kegelapan",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);Slider(settings.dotDark.toFloat(),{onSettings(settings.copy(dotDark=it.toInt()))},valueRange=2f..100f,modifier=Modifier.weight(1f),colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)));Text("${settings.dotDark}% (gelap)",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}};LabelRow("Warna")
