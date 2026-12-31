@@ -5419,7 +5419,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       SegmentedRow(listOf("Polos","Aurora","DotGrid"),
        if(settings.bgUtama=="Gelap")"Polos" else settings.bgUtama){
        onSettings(settings.copy(bgUtama=if(it=="Polos")"Gelap" else it))}
-      if(settings.bgUtama=="DotGrid"&&settings.themeMode=="dark"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Kegelapan",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);Slider(settings.dotDark.toFloat(),{onSettings(settings.copy(dotDark=it.toInt()))},valueRange=2f..100f,modifier=Modifier.weight(1f),colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)));Text("${settings.dotDark}% (gelap)",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold) };LabelRow("Warna")
+      if(settings.bgUtama=="DotGrid"&&settings.themeMode=="dark"){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text("Kegelapan",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold);Slider(settings.dotDark.toFloat(),{onSettings(settings.copy(dotDark=it.toInt()))},valueRange=2f..100f,modifier=Modifier.weight(1f),colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)));Text("${settings.dotDark}% (gelap)",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}};LabelRow("Warna")
       SegmentedRow(listOf("Sampul","Sistem","Manual"),
        when(settings.accentSource){"system"->"Sistem";"manual"->"Manual";else->"Sampul"}){
        val id=when(it){"Sistem"->"system";"Manual"->"manual";else->"cover"}
