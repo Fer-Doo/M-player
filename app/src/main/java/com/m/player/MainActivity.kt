@@ -496,7 +496,7 @@ data class Settings(
  val auroraQuality:String="Seimbang",val compressor:Boolean=false,val reverbV3:Boolean=false,
  val eqSystem:Boolean=false,val dspSpeed:Float=1f,val usbExclusive:Boolean=false,
  val dacControl:Boolean=true,val revSize:Float=40f,val revTime:Float=1.8f,
- val scanMedia:Boolean=true,val waveOn:Boolean=false ,val garamEngine:Boolean=false,val engineTone:Boolean=false,val experimental:Boolean=false,
+ val scanMedia:Boolean=true,val waveOn:Boolean=false ,val garamEngine:Boolean=false,val engineTone:Boolean=false,val viper:Boolean=false,val viperFir:String="studio",val experimental:Boolean=false,
  val autoEqOn:Boolean=false,val haptics:Boolean=true,
  // Background utama aplikasi (layar daftar dan pengaturan), bukan
  // background pemutar. Gelap = perilaku lama tanpa ambient.
@@ -507,7 +507,7 @@ data class Settings(
 fun Settings.sanitized():Settings{
  val b=eqBands.let{if(it in listOf(10,15,31))it else 10}
  return copy(
-  eqBands=b,eqGains=resample(eqGains,b),engineTone=engineTone&&(experimental||!eqOn),
+  eqBands=b,eqGains=resample(eqGains,b),engineTone=engineTone&&(experimental||!eqOn),viperFir=viperFir.takeIf{it in listOf("studio","hall","club","vocal")}?:"studio",
   gridCols=gridCols.coerceIn(2,4),crossfadeSec=crossfadeSec.coerceIn(2f,12f),
   fontScale=fontScale.coerceIn(0.7f,1.6f),repeat=repeat.takeIf{it in listOf(0,1,2)}?:0,
   rgMode=if(rgMode=="album")"album" else "track",
@@ -572,7 +572,7 @@ fun loadSettingsLegacy(p:SharedPreferences):Settings{
   usbExclusive=p.getBoolean("usbExclusive",false),dacControl=p.getBoolean("dacControl",true),
   revSize=p.getFloat("revSize",40f),revTime=p.getFloat("revTime",1.8f),
   scanMedia=p.getBoolean("scanMedia",true),waveOn=p.getBoolean("waveOn",false),
-   garamEngine=p.getBoolean("garamEngine",false),engineTone=p.getBoolean("engineTone",false),experimental=p.getBoolean("experimental",false),
+   garamEngine=p.getBoolean("garamEngine",false),engineTone=p.getBoolean("engineTone",false),viper=p.getBoolean("viper",false),viperFir=p.getString("viperFir","studio")!!,experimental=p.getBoolean("experimental",false),
   autoEqOn=autoEqSaved,haptics=p.getBoolean("haptics",true))
 }
 fun saveSettingsLegacyMirror(p:SharedPreferences,s:Settings){
@@ -602,7 +602,7 @@ fun saveSettingsLegacyMirror(p:SharedPreferences,s:Settings){
   .putBoolean("eqSystem",s.eqSystem).putFloat("dspSpeed",s.dspSpeed)
   .putBoolean("usbExclusive",s.usbExclusive).putBoolean("dacControl",s.dacControl)
   .putFloat("revSize",s.revSize).putFloat("revTime",s.revTime)
-  .putBoolean("scanMedia",s.scanMedia).putBoolean("waveOn",s.waveOn) .putBoolean("garamEngine",s.garamEngine).putBoolean("engineTone",s.engineTone).putBoolean("experimental",s.experimental)
+  .putBoolean("scanMedia",s.scanMedia).putBoolean("waveOn",s.waveOn) .putBoolean("garamEngine",s.garamEngine).putBoolean("engineTone",s.engineTone).putBoolean("viper",s.viper).putString("viperFir",s.viperFir).putBoolean("experimental",s.experimental)
   .putBoolean("autoEq",s.autoEqOn).apply()
 }
 fun resample(gains:List<Float>,n:Int):List<Float>{
@@ -5941,7 +5941,7 @@ Text("Eksperimental: EngineTone + Equalizer manual bisa aktif combo.",color=Mate
      else->"Saling eksklusif otomatis."},
     style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
        SettingSwitch("DSP+",settings.garamEngine,Garam.available){
-    onSettings(settings.copy(garamEngine=it ))}
+    onSettings(settings.copy(garamEngine=it ))};SettingSwitch("Viper",settings.viper,Garam.available){onSettings(settings.copy(viper=it,garamEngine=if(it)true else settings.garamEngine))};if(settings.viper){var firMenu by remember{mutableStateOf(false)};val firPresets=listOf("studio" to "Studio","hall" to "Hall","club" to "Club","vocal" to "Vocal");Box{OutlinedButton(onClick={firMenu=true},shape=ShapePill){Text("Preset FIR: "+(firPresets.firstOrNull{it.first==settings.viperFir}?.second?:"Studio")+" \u25BE",fontWeight=FontWeight.Bold)};DropdownMenu(expanded=firMenu,onDismissRequest={firMenu=false}){firPresets.forEach{(id,label)->DropdownMenuItem(text={Text(label)},onClick={firMenu=false;onSettings(settings.copy(viperFir=id))})}}};Text("Bass \u2022 Clarity \u2022 Surround \u2022 Dynamic System \u2014 diolah di DSP Rust, tanpa Shizuku/root.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
    Text(when{
      !Garam.available->"Tidak tersedia di perangkat ini."
      Garam.active&&locked->"Aktif bit-perfect: ${Garam.streamInfo}."
