@@ -1554,10 +1554,15 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
  }
  DisposableEffect(player){
   val l=object:Player.Listener{
-   override fun onIsPlayingChanged(v:Boolean){
+   override fun onPlayWhenReadyChanged(v:Boolean,reason:Int){
+if(Garam.active){
+// Pause/play dari notifikasi/headset masuk lewat ExoPlayer cermin.
+if(!v&&Garam.playing)Garam.pause() else if(v&&!Garam.playing)Garam.play()
+playing=Garam.playing}}
+override fun onIsPlayingChanged(v:Boolean){
     if(Garam.active){
      // Pause/play dari notifikasi/headset masuk lewat ExoPlayer cermin.
-     if(!v&&Garam.playing)Garam.pause() else if(v&&!Garam.playing)Garam.play()
+     // Buffering cermin Exo (FLAC) bukan niat pause: sinkron Garam dari playWhenReady, bukan isPlaying.
      playing=Garam.playing
     }else playing=v
     Log.w("MplayerDsp","isPlaying=$v pos=${player.currentPosition} state=${player.playbackState} vol=${player.volume}")}
@@ -2356,13 +2361,13 @@ val DiscHoleShape=GenericShape{size,_->
 // nempel di bawah baris yang diketuk dan rata tepi kanan baris. Baris
 // pilihan rapat (padding vertikal 10), ketuk di luar untuk menutup.
 @Composable fun SmallChoicePopup(options:List<Pair<String,String>>,selected:String,
- anchor:Dp,onPick:(String)->Unit,onDismiss:()->Unit){
+ anchor:Dp,above:Boolean=false,onPick:(String)->Unit,onDismiss:()->Unit){
  val density=androidx.compose.ui.platform.LocalDensity.current
- Popup(alignment=Alignment.TopEnd,
-  offset=IntOffset(0,with(density){(anchor+6.dp).roundToPx()}),
+ var popupH by remember{mutableIntStateOf(0)};Popup(alignment=Alignment.TopEnd,
+  offset=IntOffset(0,if(above)-(popupH+with(density){6.dp.roundToPx()}) else with(density){(anchor+6.dp).roundToPx()}),
   onDismissRequest=onDismiss,
   properties=PopupProperties(focusable=true,dismissOnClickOutside=true,dismissOnBackPress=true)){
-  Column(Modifier.widthIn(min=180.dp,max=240.dp)
+  Column(Modifier.widthIn(min=180.dp,max=240.dp).onSizeChanged{popupH=it.height}.graphicsLayer{alpha=if(above&&popupH==0)0f else 1f}
    .shadow(14.dp,RoundedCornerShape(24.dp))
    .clip(RoundedCornerShape(24.dp))
    .panelBg(RoundedCornerShape(24.dp))
@@ -3351,7 +3356,7 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
   Spacer(Modifier.height(10.dp))
   SimTextField(album,{album=it},Modifier.fillMaxWidth(),label={Text("Album")},singleLine=true)
   Spacer(Modifier.height(10.dp))
-  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+  Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
    SimTextField(year,{year=it.filter{c->c.isDigit()}},Modifier.weight(1f),
     label={Text("Tahun")},singleLine=true)
    SimTextField(track,{trackTouched=true;track=it.filter{c->c.isDigit()}},Modifier.weight(1f),
@@ -5439,15 +5444,16 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
        enter=expandVertically(tween(180))+fadeIn(tween(150)),
        exit=shrinkVertically(tween(180))+fadeOut(tween(120))){
        MaterialYouPicker(settings.accentSeed){onSettings(settings.copy(accentSeed=it))}}
-      // Ukuran font: nilai di kanan, slider tepat di bawahnya.
-      Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
+      // Ukuran font: baris diklik, dropdown kecil gaya Salt nempel di atas baris, centang yang aktif.
+var fontOpen by remember{mutableStateOf(false)};Box{
+      Row(Modifier.fillMaxWidth().heightIn(min=48.dp).noRippleClick(label="Ukuran font"){fontOpen=!fontOpen},verticalAlignment=Alignment.CenterVertically){
        Text("Ukuran font",Modifier.weight(1f),
         style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold)
-       Text("${"%.1f".format(settings.fontScale).replace('.',',')}×",
-        style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)}
-      Slider(settings.fontScale,{haptics.segmentTick();onSettings(settings.copy(fontScale=it))},
-       valueRange=0.8f..1.4f,steps=5,modifier=Modifier.padding(bottom=8.dp),
-       colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
+       Text(when{settings.fontScale<0.95f->"Kecil";settings.fontScale<1.1f->"Sedang";else->"Besar"},
+        style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold);Icon(Icons.Outlined.ExpandMore,null,Modifier.size(20.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)}
+      if(fontOpen)SmallChoicePopup(listOf("kecil" to "Kecil","sedang" to "Sedang","besar" to "Besar"),when{settings.fontScale<0.95f->"kecil";settings.fontScale<1.1f->"sedang";else->"besar"},48.dp,above=true,onPick={id->onSettings(settings.copy(fontScale=when(id){"kecil"->0.9f;"besar"->1.2f;else->1f}));fontOpen=false},onDismiss={fontOpen=false})}
+       
+       
       RowSwitch("Blur",settings.materialBlur){onSettings(settings.copy(materialBlur=it))}
       RowSwitch("Getar",settings.haptics){onSettings(settings.copy(haptics=it))}
      }
