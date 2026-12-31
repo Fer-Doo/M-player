@@ -496,7 +496,7 @@ data class Settings(
  val auroraQuality:String="Seimbang",val compressor:Boolean=false,val reverbV3:Boolean=false,
  val eqSystem:Boolean=false,val dspSpeed:Float=1f,val usbExclusive:Boolean=false,
  val dacControl:Boolean=true,val revSize:Float=40f,val revTime:Float=1.8f,
- val scanMedia:Boolean=true,val waveOn:Boolean=false,val rustDsp:Boolean=false,val garamEngine:Boolean=false,
+ val scanMedia:Boolean=true,val waveOn:Boolean=false ,val garamEngine:Boolean=false,val engineTone:Boolean=false,val experimental:Boolean=false,
  val autoEqOn:Boolean=false,val haptics:Boolean=true,
  // Background utama aplikasi (layar daftar dan pengaturan), bukan
  // background pemutar. Gelap = perilaku lama tanpa ambient.
@@ -507,7 +507,7 @@ data class Settings(
 fun Settings.sanitized():Settings{
  val b=eqBands.let{if(it in listOf(10,15,31))it else 10}
  return copy(
-  eqBands=b,eqGains=resample(eqGains,b),
+  eqBands=b,eqGains=resample(eqGains,b),engineTone=engineTone&&(experimental||!eqOn),
   gridCols=gridCols.coerceIn(2,4),crossfadeSec=crossfadeSec.coerceIn(2f,12f),
   fontScale=fontScale.coerceIn(0.7f,1.6f),repeat=repeat.takeIf{it in listOf(0,1,2)}?:0,
   rgMode=if(rgMode=="album")"album" else "track",
@@ -572,7 +572,7 @@ fun loadSettingsLegacy(p:SharedPreferences):Settings{
   usbExclusive=p.getBoolean("usbExclusive",false),dacControl=p.getBoolean("dacControl",true),
   revSize=p.getFloat("revSize",40f),revTime=p.getFloat("revTime",1.8f),
   scanMedia=p.getBoolean("scanMedia",true),waveOn=p.getBoolean("waveOn",false),
-  rustDsp=p.getBoolean("rustDsp",false),garamEngine=p.getBoolean("garamEngine",false),
+   garamEngine=p.getBoolean("garamEngine",false),engineTone=p.getBoolean("engineTone",false),experimental=p.getBoolean("experimental",false),
   autoEqOn=autoEqSaved,haptics=p.getBoolean("haptics",true))
 }
 fun saveSettingsLegacyMirror(p:SharedPreferences,s:Settings){
@@ -602,7 +602,7 @@ fun saveSettingsLegacyMirror(p:SharedPreferences,s:Settings){
   .putBoolean("eqSystem",s.eqSystem).putFloat("dspSpeed",s.dspSpeed)
   .putBoolean("usbExclusive",s.usbExclusive).putBoolean("dacControl",s.dacControl)
   .putFloat("revSize",s.revSize).putFloat("revTime",s.revTime)
-  .putBoolean("scanMedia",s.scanMedia).putBoolean("waveOn",s.waveOn).putBoolean("rustDsp",s.rustDsp).putBoolean("garamEngine",s.garamEngine)
+  .putBoolean("scanMedia",s.scanMedia).putBoolean("waveOn",s.waveOn) .putBoolean("garamEngine",s.garamEngine).putBoolean("engineTone",s.engineTone).putBoolean("experimental",s.experimental)
   .putBoolean("autoEq",s.autoEqOn).apply()
 }
 fun resample(gains:List<Float>,n:Int):List<Float>{
@@ -660,15 +660,15 @@ object AudioFx{
    if(garamActive){
     listOf(eq,bb,vt,rev,loud).forEach{try{it?.enabled=false}catch(e:Exception){}}
     try{player.setAuxEffectInfo(AuxEffectInfo(0,0f))}catch(e:Exception){}
-    RustDsp.applySettings(s.copy(rustDsp=false));return}
+     return}
    val dsp=!s.bitPerfect
    // Kurva efektif: AutoEQ hidup = kurva AutoEQ asli dari aset,
    // EQ manual hidup = eqGains. Keduanya tidak pernah bersamaan.
    val autoCurve=if(s.autoEqOn&&ctx!=null)Garam.autoEqCurve(ctx,s.presetName) else null
    val effGains=autoCurve?.second?:s.eqGains
-   RustDsp.applySettings(s,effGains,s.preamp)
+    
    eq?.let{e->
-    e.enabled=dsp&&!s.rustDsp&&(s.eqOn||s.autoEqOn)
+    e.enabled=dsp&& (s.eqOn||s.autoEqOn)
     if(e.enabled){
      val range=e.bandLevelRange;val gains=resample(effGains,deviceBands.coerceAtLeast(1))
      // Pembatas puncak: bila gain tertinggi (band+preamp, plus loudness/bass
@@ -845,7 +845,7 @@ object PlayerHolder{
      androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
       .setEnableFloatOutput(enableFloatOutput)
       .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-      .setAudioProcessors(arrayOf(RustEqProcessor())).build()}
+       .build()}
    ExoPlayer.Builder(appCtx,factory).setAudioAttributes(AudioAttributes.DEFAULT,true)
     .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_LOCAL).build()
   }.also{instance=it}}
@@ -1406,8 +1406,8 @@ const val PanelMaxH=640     // tinggi maks panel (dp)
  fun updateSettings(sIn:Settings){
   var s=sIn;val old=settings
   // Otomatis eksklusif: yang baru dinyalakan mematikan lawannya.
-  if(s.eqOn&&s.autoEqOn)s=if(!old.eqOn&&s.eqOn)s.copy(autoEqOn=false) else s.copy(eqOn=false)
-  if(s.garamEngine&&s.rustDsp)s=if(!old.garamEngine&&s.garamEngine)s.copy(rustDsp=false) else s.copy(garamEngine=false)
+  if(s.eqOn&&s.engineTone&&!s.experimental)s=if(!old.eqOn&&s.eqOn)s.copy(engineTone=false) else s.copy(eqOn=false);if(s.eqOn&&s.autoEqOn)s=if(!old.eqOn&&s.eqOn)s.copy(autoEqOn=false) else s.copy(eqOn=false)
+   
   settings=s;saveSettings(prefs,s)}
  var songs by remember{mutableStateOf<List<Song>>(emptyList())}
  var granted by remember{mutableStateOf(hasPerm(ctx))}
@@ -5595,7 +5595,7 @@ fun settingsToJson(s:Settings):JSONObject{
   .put("compressor",s.compressor).put("reverbV3",s.reverbV3).put("eqSystem",s.eqSystem)
   .put("dspSpeed",s.dspSpeed.toDouble()).put("usbExclusive",s.usbExclusive)
   .put("dacControl",s.dacControl).put("revSize",s.revSize.toDouble()).put("revTime",s.revTime.toDouble())
-  .put("scanMedia",s.scanMedia).put("waveOn",s.waveOn).put("rustDsp",s.rustDsp).put("garamEngine",s.garamEngine)
+  .put("scanMedia",s.scanMedia).put("waveOn",s.waveOn) .put("garamEngine",s.garamEngine).put("engineTone",s.engineTone).put("experimental",s.experimental)
  return o}
 fun settingsFromJson(so:JSONObject,base:Settings):Settings{
  val bands=so.optInt("eqBands",base.eqBands).let{if(it in listOf(10,15,31))it else 10}
@@ -5644,7 +5644,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
   usbExclusive=so.optBoolean("usbExclusive",base.usbExclusive),dacControl=so.optBoolean("dacControl",base.dacControl),
   revSize=d("revSize",base.revSize),revTime=d("revTime",base.revTime),
   scanMedia=so.optBoolean("scanMedia",base.scanMedia),waveOn=so.optBoolean("waveOn",base.waveOn),
-  rustDsp=so.optBoolean("rustDsp",base.rustDsp)&&!so.optBoolean("garamEngine",base.garamEngine),garamEngine=so.optBoolean("garamEngine",base.garamEngine))}
+   garamEngine=so.optBoolean("garamEngine",base.garamEngine),experimental=so.optBoolean("experimental",base.experimental),engineTone=so.optBoolean("engineTone",base.engineTone)&& (so.optBoolean("experimental",base.experimental)||!so.optBoolean("eqOn",base.eqOn)))}
 // Penerap cadangan versi 3. Semua bagian opsional: bagian yang tidak ada
 // di berkas dibiarkan seperti sekarang. Identitas lagu dicocokkan lewat
 // matchSongRef (path, judul+artis, durasi, nama berkas), jadi cadangan
@@ -5893,7 +5893,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
  else listOfNotNull(
   if(settings.replayGain&&rgDb!=null)"ReplayGain" else null,
   if(settings.autoEqOn)"AutoEQ ${settings.presetName}" else if(settings.eqOn)"EQ manual" else null,
-  if(settings.rustDsp&&(settings.eqOn||settings.autoEqOn))"DSP Rust sisipan" else null,
+   
   if(settings.bass>0f)"Bass" else null,
   if(settings.virt>0f)"Virtualizer" else null,
   if(settings.loudnessDb>0f)"Keras suara" else null,
@@ -5904,30 +5904,28 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
  GroupCard{
    Text("Efek",Modifier.padding(top=10.dp,bottom=2.dp),style=MaterialTheme.typography.titleSmall,
     fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.onSurfaceVariant)
-   SettingSwitch("Equalizer manual",settings.eqOn,dspOn){
-    onSettings(settings.copy(eqOn=it,autoEqOn=if(it)false else settings.autoEqOn))}
+   SettingSwitch("Equalizer manual",settings.eqOn,dspOn&&(settings.experimental||!settings.engineTone)){
+    onSettings(settings.copy(eqOn=it,autoEqOn=if(it)false else settings.autoEqOn,engineTone=if(it&&!settings.experimental)false else settings.engineTone))}
    SettingSwitch("AutoEQ (preset perangkat)",settings.autoEqOn,dspOn){
     onSettings(settings.copy(autoEqOn=it,eqOn=if(it)false else settings.eqOn))}
+SettingSwitch("EngineTone",settings.engineTone,dspOn&&(settings.experimental||!settings.eqOn)){onSettings(settings.copy(engineTone=it,eqOn=if(it&&!settings.experimental)false else settings.eqOn))}
+Text(if(settings.eqOn&&!settings.experimental)"EngineTone abu: matikan Equalizer manual dulu, atau nyalakan Eksperimental buat combo." else "Auto balance bass-treble bening; AutoEQ perangkat tetap jalan.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
+SettingSwitch("Eksperimental",settings.experimental,dspOn){onSettings(settings.copy(experimental=it,engineTone=if(!it&&settings.eqOn)false else settings.engineTone))}
+Text("Eksperimental: EngineTone + Equalizer manual bisa aktif combo.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
    Text(when{
      locked->"Bit-perfect: EQ dilewati."
      settings.autoEqOn->"AutoEQ hidup: ${settings.presetName}."
      settings.eqOn->"EQ manual hidup."
      else->"Saling eksklusif otomatis."},
     style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-   SettingSwitch("Mesin DSP Rust (EQ parametrik)",settings.rustDsp,dspOn&&RustDsp.available){
-    onSettings(settings.copy(rustDsp=it,garamEngine=if(it)false else settings.garamEngine))}
-   Text(if(RustDsp.available)
-    "EQ parametrik Rust di ExoPlayer."
-    else "Tidak tersedia di perangkat ini.",
-    style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-   SettingSwitch("Engine Garam (Rust)",settings.garamEngine,Garam.available){
-    onSettings(settings.copy(garamEngine=it,rustDsp=if(it)false else settings.rustDsp))}
+       SettingSwitch("DSP+",settings.garamEngine,Garam.available){
+    onSettings(settings.copy(garamEngine=it ))}
    Text(when{
      !Garam.available->"Tidak tersedia di perangkat ini."
      Garam.active&&locked->"Aktif bit-perfect: ${Garam.streamInfo}."
      Garam.active->"Aktif: ${Garam.streamInfo}."
      settings.garamEngine&&Garam.unsupportedFormat->
-      "Garam: tidak mendukung format ini, memakai jalur biasa."
+      "DSP+: tidak mendukung format ini, memakai jalur biasa."
      settings.garamEngine&&Garam.lastError.isNotBlank()->"Gagal: ${Garam.lastError}."
      else->"Decode + DSP Rust mandiri (AAudio)."},
     style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -6007,7 +6005,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
     "Sample rate sumber" to srcRateText,
     "Kanal" to chanText,
     "Bitrate" to brText,
-    "Decoder" to if(Garam.active)"Engine Garam · Symphonia (ExoPlayer cermin bisu)" else "Media3 ExoPlayer",
+    "Decoder" to if(Garam.active)"DSP+" else "Media3 ExoPlayer",
     "ReplayGain" to when{
      locked->"dilewati (bit-perfect)"
      !settings.replayGain->"mati"

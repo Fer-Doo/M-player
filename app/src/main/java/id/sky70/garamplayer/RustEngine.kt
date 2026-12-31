@@ -200,10 +200,10 @@ class RustEngine {
 
         private fun describeError(code: Int, detail: String?): String {
             val base = when (code) {
-                ERR_RATE_UNSUPPORTED -> "Rate file tidak didukung engine Garam"
-                ERR_UNSUPPORTED -> "Format/codec tidak didukung engine Garam"
-                ERR_IO -> "File tidak bisa dibaca engine Garam"
-                else -> "Engine Garam gagal membuka stream"
+                ERR_RATE_UNSUPPORTED -> "Rate file tidak didukung DSP+"
+                ERR_UNSUPPORTED -> "Format/codec tidak didukung DSP+"
+                ERR_IO -> "File tidak bisa dibaca DSP+"
+                else -> "DSP+ gagal membuka stream"
             }
             return if (detail.isNullOrEmpty()) base else "$base — $detail"
         }

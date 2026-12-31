@@ -164,7 +164,7 @@ object Garam {
         val preamp = basePreamp + makeup
         val dspOn = !s.bitPerfect &&
             (eqActive || preamp != 0f || s.bass > 0f || s.virt > 0f ||
-                s.reverbPreset >= 0 || s.limiter || s.compressor)
+                s.reverbPreset >= 0 || s.limiter || s.compressor || s.engineTone)
         engine.setPreampDb(if (s.bitPerfect) 0f else preamp)
         // Slider Bass = trim anti-tumpuk di Garam: 0..100 -> 0..+6 dB,
         // dikurangi separuh boost bass kurva aktif (AutoEQ HD 600 +6,9 dB
@@ -172,7 +172,8 @@ object Garam {
         val curveBass = if (eqActive) (gains.firstOrNull() ?: 0f).coerceAtLeast(0f) else 0f
         val bassTrimDb = (s.bass.coerceIn(0f, 100f) * 0.06f - curveBass * 0.5f)
             .coerceIn(0f, 6f)
-        engine.setToneDb(if (s.bitPerfect) 0f else bassTrimDb, 0f, 0f)
+        // EngineTone: auto balance bass-treble bening, treble mengikuti bass dan anti-tumpuk kurva AutoEQ perangkat.
+        val curveTreble = if (eqActive) (gains.lastOrNull() ?: 0f) else 0f; val engineToneTrebleDb = ((if (s.engineTone) 0.8f else 0f) + bassTrimDb * 0.35f - curveTreble.coerceAtLeast(0f) * 0.5f + (-curveTreble).coerceAtLeast(0f) * 0.25f).coerceIn(0f, 2.5f); engine.setToneDb(if (s.bitPerfect) 0f else bassTrimDb, 0f, if (s.bitPerfect || !s.engineTone) 0f else engineToneTrebleDb)
         engine.setEqMode(RustEngine.EQ_MODE_PARAMETRIC)
         for (i in 0 until 10) {
             val type = when (i) {
@@ -242,7 +243,7 @@ object Garam {
         val ext = extOf(song)
         if (ext in unsupportedExts) {
             unsupportedFormat = true
-            lastError = "Format/codec tidak didukung engine Garam"
+            lastError = "Format/codec tidak didukung DSP+"
             active = false; playing = false
             return false
         }
@@ -270,7 +271,7 @@ object Garam {
         durationMs = if (info.durationMs > 0) info.durationMs else song.duration
         val rate = engine.streamRate()
         streamInfo = buildString {
-            append("Engine Garam · Symphonia")
+            append("DSP+")
             if (info.sampleRate > 0) append(" · ${info.sampleRate} Hz")
             if (info.channels > 0) append(" · ${info.channels} kanal")
             if (info.bitsPerSample > 0) append(" · ${info.bitsPerSample}-bit")
