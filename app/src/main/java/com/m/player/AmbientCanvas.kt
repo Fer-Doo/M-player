@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -49,6 +50,40 @@ private fun hueShift(c: Color, deg: Float): Color {
     hsv[1] = (hsv[1] * 0.80f).coerceIn(0f, 1f)
     hsv[2] = (hsv[2] * 0.92f).coerceIn(0f, 1f)
     return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+@Composable
+fun Sirkuit(accent: Color, playing: Boolean = true) {
+    val clock = ambientPhase(playing, 16f)
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val t = clock.floatValue
+        drawRect(Color.Black)
+        val l = w * 0.18f
+        for (s in listOf(1f, -1f)) {
+            val x = if (s > 0f) 0f else w
+            for (i in 1..9) {
+                val a = Offset(x, h * i / 11f)
+                val b = a + Offset(s * l, 0f)
+                val c = b + Offset(0f, l)
+                drawLine(accent.copy(alpha = 0.3f), a, b, 2f)
+                drawLine(accent.copy(alpha = 0.3f), b, c, 2f)
+                drawCircle(accent, 2f, c)
+                val p = ((t + i / 9f) % 1f) * 2f
+                val d = if (p < 1f) Offset(s, 0f) else Offset(0f, 1f)
+                val q = if (p < 1f) a + Offset(s * l * p, 0f) else b + Offset(0f, l * (p - 1f))
+                val n = Offset(-d.y, d.x) * 3f
+                drawLine(accent, q - d * 5f + n, q, 2f)
+                drawLine(accent, q - d * 5f - n, q, 2f)
+            }
+        }
+        for (ix in 0..4) for (iy in 0..4) {
+            val p = Offset(16f + ix * 9f, 16f + iy * 9f)
+            drawRect(accent.copy(alpha = 0.5f), p, Size(3f, 3f))
+            drawRect(accent.copy(alpha = 0.5f), Offset(w - p.x - 3f, h - p.y - 3f), Size(3f, 3f))
+        }
+    }
 }
 
 /**
