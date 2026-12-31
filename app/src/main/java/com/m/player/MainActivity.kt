@@ -496,7 +496,7 @@ data class Settings(
  val auroraQuality:String="Seimbang",val compressor:Boolean=false,val reverbV3:Boolean=false,
  val eqSystem:Boolean=false,val dspSpeed:Float=1f,val usbExclusive:Boolean=false,
  val dacControl:Boolean=true,val revSize:Float=40f,val revTime:Float=1.8f,
- val scanMedia:Boolean=true,val waveOn:Boolean=false ,val garamEngine:Boolean=false,val engineTone:Boolean=false,val viper:Boolean=false,val viperFir:String="studio",val experimental:Boolean=false,
+ val scanMedia:Boolean=true,val waveOn:Boolean=false ,val garamEngine:Boolean=false,val engineTone:Boolean=false,val viper:Boolean=false,val viperFir:String="studio",val systemWide:Boolean=false,val smartDynamicBass:Boolean=false,val experimental:Boolean=false,
  val autoEqOn:Boolean=false,val haptics:Boolean=true,
  // Background utama aplikasi (layar daftar dan pengaturan), bukan
  // background pemutar. Gelap = perilaku lama tanpa ambient.
@@ -572,7 +572,7 @@ fun loadSettingsLegacy(p:SharedPreferences):Settings{
   usbExclusive=p.getBoolean("usbExclusive",false),dacControl=p.getBoolean("dacControl",true),
   revSize=p.getFloat("revSize",40f),revTime=p.getFloat("revTime",1.8f),
   scanMedia=p.getBoolean("scanMedia",true),waveOn=p.getBoolean("waveOn",false),
-   garamEngine=p.getBoolean("garamEngine",false),engineTone=p.getBoolean("engineTone",false),viper=p.getBoolean("viper",false),viperFir=p.getString("viperFir","studio")!!,experimental=p.getBoolean("experimental",false),
+   garamEngine=p.getBoolean("garamEngine",false),engineTone=p.getBoolean("engineTone",false),viper=p.getBoolean("viper",false),viperFir=p.getString("viperFir","studio")!!,systemWide=p.getBoolean("systemWide",false),smartDynamicBass=p.getBoolean("smartDynamicBass",false),experimental=p.getBoolean("experimental",false),
   autoEqOn=autoEqSaved,haptics=p.getBoolean("haptics",true))
 }
 fun saveSettingsLegacyMirror(p:SharedPreferences,s:Settings){
@@ -602,7 +602,7 @@ fun saveSettingsLegacyMirror(p:SharedPreferences,s:Settings){
   .putBoolean("eqSystem",s.eqSystem).putFloat("dspSpeed",s.dspSpeed)
   .putBoolean("usbExclusive",s.usbExclusive).putBoolean("dacControl",s.dacControl)
   .putFloat("revSize",s.revSize).putFloat("revTime",s.revTime)
-  .putBoolean("scanMedia",s.scanMedia).putBoolean("waveOn",s.waveOn) .putBoolean("garamEngine",s.garamEngine).putBoolean("engineTone",s.engineTone).putBoolean("viper",s.viper).putString("viperFir",s.viperFir).putBoolean("experimental",s.experimental)
+  .putBoolean("scanMedia",s.scanMedia).putBoolean("waveOn",s.waveOn) .putBoolean("garamEngine",s.garamEngine).putBoolean("engineTone",s.engineTone).putBoolean("viper",s.viper).putString("viperFir",s.viperFir).putBoolean("systemWide",s.systemWide).putBoolean("smartDynamicBass",s.smartDynamicBass).putBoolean("experimental",s.experimental)
   .putBoolean("autoEq",s.autoEqOn).apply()
 }
 fun resample(gains:List<Float>,n:Int):List<Float>{
