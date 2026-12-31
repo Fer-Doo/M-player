@@ -137,7 +137,7 @@ private fun basoRespawn(b: BasoBall, w: Float, h: Float, jeda: Float = 0f) {
  * [periodSec] dipertahankan untuk kompatibilitas pemanggil lama; gerak Baso
  * sekarang fisika real-time per frame, bukan putaran berperiode.
  */
-private fun DrawScope.auroraBaso(accent: Color, tick: Long) { val w = size.width; val h = size.height; val fase = tick * 0.01f; for (pita in 0..2) { val warna = hueShift(accent, pita * 70f + sin(fase * 0.7f + pita) * 25f); val path = androidx.compose.ui.graphics.Path(); val yDasar = h * (0.22f + pita * 0.24f); for (x in 0..24) { val fx = x / 24f; val y = yDasar + sin(fx * 8.17f + fase * (0.8f + pita * 0.25f) + pita * 2.1f) * h * 0.07f; if (x == 0) path.moveTo(fx * w, y) else path.lineTo(fx * w, y) }; drawPath(path, brush = Brush.horizontalGradient(listOf(warna.copy(alpha = 0f), warna.copy(alpha = 0.20f), hueShift(warna, 60f).copy(alpha = 0.16f), warna.copy(alpha = 0f))), style = androidx.compose.ui.graphics.drawscope.Stroke(width = h * 0.16f, cap = androidx.compose.ui.graphics.StrokeCap.Round)) } }; @Composable fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f, jumlah: Int = 3) {
+private fun DrawScope.titikHalusBaso(accent: Color, tick: Long) { val w = size.width; val h = size.height; val langkah = minOf(w, h) / 30f; val warna = lerp(Color.White, accent, 0.32f); var baris = 0; var y = langkah / 2f; while (y < h) { var x = if (baris % 2 == 0) langkah / 2f else langkah; while (x < w) { val denyut = 0.5f + 0.5f * sin(tick * 0.03f - (x + y) / (langkah * 2.2f)); drawCircle(warna.copy(alpha = 0.07f + 0.10f * denyut), radius = langkah * 0.055f * (0.8f + 0.5f * denyut), center = Offset(x, y)); x += langkah }; y += langkah * 0.87f; baris++ } }; @Composable fun BolaAcak(accent: Color, periodSec: Float = 28f, alfa: Float = 1f, jumlah: Int = 3) {
     val context = LocalContext.current
     // Target gravitasi dari sensor (satuan m/s2, sumbu layar) dan versi
     // terhaluskannya yang benar-benar dipakai fisika.
@@ -318,7 +318,7 @@ private fun DrawScope.auroraBaso(accent: Color, tick: Long) { val w = size.width
         @Suppress("UNUSED_EXPRESSION") tick
         val w = size.width
         val h = size.height
-        drawRect(ambientBase(accent)); auroraBaso(accent, tick); val lantai = h * 0.92f
+        drawRect(ambientBase(accent)); titikHalusBaso(accent, tick); val lantai = h * 0.92f
 
         fun gambarBola(
             pos: Offset,
@@ -421,9 +421,9 @@ private fun ambientPhase(playing: Boolean, periodSec: Float): FloatState {
     return phase
 }
 
-/** Kisi titik halus dengan cahaya aksen yang bergerak pelan di belakangnya. */
+/** Sarang titik: titik di sudut-sudut hexagon, berdenyut dan bercahaya dinamis. */
 @Composable
-fun DotGridBg(accent: Color, playing: Boolean, dark: Int = 70) {
+fun SarangTitikBg(accent: Color, playing: Boolean, dark: Int = 70) {
     val clock = ambientPhase(playing, 18f)
     val density = LocalDensity.current
     val step = with(density) { 22.dp.toPx() }
@@ -433,20 +433,7 @@ fun DotGridBg(accent: Color, playing: Boolean, dark: Int = 70) {
         val wPx = with(density) { maxWidth.toPx() }
         val hPx = with(density) { maxHeight.toPx() }
         // Titik dihitung sekali per ukuran kanvas, bukan tiap frame.
-        val dots = remember(wPx, hPx, step) {
-            buildList {
-                var y = 0f
-                while (y <= hPx) {
-                    var x = 0f
-                    while (x <= wPx) {
-                        add(Offset(x, y))
-                        if (x >= wPx) break; x = minOf(x + step, wPx)
-                    }
-                    if (y >= hPx) break; y = minOf(y + step, hPx)
-                }
-            }
-        }
-        Canvas(Modifier.fillMaxSize()) {
+        val dots = remember(wPx, hPx, step) { val rHex = step * 0.62f; val dxHex = 1.732f * rHex; val dyHex = 1.5f * rHex; val unik = LinkedHashSet<Long>(); buildList { var baris = 0; var cy = -rHex; while (cy <= hPx + rHex) { var cx = if (baris % 2 == 0) -dxHex else -dxHex / 2f; while (cx <= wPx + dxHex) { for (sudut in 0..5) { val a = (sudut * 60f + 30f) * 0.0174533f; val vx = cx + cos(a) * rHex; val vy = cy + sin(a) * rHex; val kunci = ((vx * 2f).toInt().toLong() shl 32) or ((vy * 2f).toInt().toLong() and 0xffffffffL); if (unik.add(kunci)) add(Offset(vx, vy)) }; cx += dxHex }; cy += dyHex; baris++ } } }; Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
             drawRect(lerp(Color(0xFF2A2C33), Color.Black, (dark.coerceIn(2, 100) - 2) / 98f))
@@ -470,8 +457,8 @@ fun DotGridBg(accent: Color, playing: Boolean, dark: Int = 70) {
                 val dx = d.x - gx; val dy = d.y - gy
                 val k = kotlin.math.exp(-(dx * dx + dy * dy) / (gr * gr * 0.35f))
                 drawCircle(
-                    color = lerp(dotColor, accent, k).copy(alpha = (breathe + 0.55f * k).coerceIn(0f, 1f)),
-                    radius = dotWidth * (0.5f + 0.5f * k),
+                    color = lerp(dotColor, hueShift(accent, 45f * sin(ang - d.x / (step * 3f))), k).copy(alpha = (breathe + 0.55f * k + 0.20f * (0.5f + 0.5f * sin(ang * 3f - (d.x + d.y) / (step * 1.7f))) * k).coerceIn(0f, 1f)),
+                    radius = dotWidth * (0.55f + 0.65f * k + 0.25f * (0.5f + 0.5f * sin(ang * 3f - (d.x + d.y) / (step * 1.7f)))),
                     center = d
                 )
             }
