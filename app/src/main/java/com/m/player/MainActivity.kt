@@ -4070,7 +4070,9 @@ fun storageRoots(sorted:List<Song>):List<String>{
    .yumaFadingEdge(scrolled=rememberScrollScrolled(scrollState)),
   verticalArrangement=Arrangement.spacedBy(8.dp)){
   GroupCard(padV=12.dp){
-   Row(Modifier.fillMaxWidth().noRippleClick(enabled=!scanning){
+SettingSwitch("Gunakan Penyimpanan Media Android",settings.scanMedia){
+    onSettings(settings.copy(scanMedia=it))}
+Row(Modifier.fillMaxWidth().noRippleClick(enabled=!scanning){
      if(!granted){onRequestPerm()}
      scanning=true;progress=0f;actions.rescan()
      scope.launch{while(progress<1f){delay(110);progress=(progress+0.07f).coerceAtMost(1f)
@@ -4089,8 +4091,7 @@ fun storageRoots(sorted:List<Song>):List<String>{
      if(scanning)YumaShimmerLines(Modifier.fillMaxSize(),1)}
     if(status.isNotBlank())Text(status,Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.bodyMedium,
      color=MaterialTheme.colorScheme.onSurfaceVariant)}
-   SettingSwitch("Gunakan Penyimpanan Media Android",settings.scanMedia){
-    onSettings(settings.copy(scanMedia=it))}}
+}
   SetSection("Folder Kustom",top=8.dp)
   GroupCard(padV=12.dp){
    MenuRow(Icons.Outlined.CreateNewFolder,"Tambahkan Folder Kustom"){showCustom=true}
