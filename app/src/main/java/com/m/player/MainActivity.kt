@@ -5904,7 +5904,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
  val rgDb=ReplayGainState.chosenDb(settings.rgMode)
  val rgFactor=ReplayGainState.factor(settings.replayGain,locked,settings.rgMode)
  val dspAktif=if(Garam.active)listOfNotNull(
-  if(settings.replayGain&&rgDb!=null)"ReplayGain" else null,
+  if(settings.replayGain&&rgDb!=null)"Mreplay" else null,
   if(settings.autoEqOn)"Preset ${settings.presetName}" else if(settings.eqOn)"EQ manual" else null,
   if(settings.bass>0f)"Bass trim" else null,
   if(settings.virt>0f)"Stereo width" else null,
@@ -5913,7 +5913,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
   if(settings.compressor)"Compressor" else null,
   if(settings.limiter)"Limiter" else null)
  else listOfNotNull(
-  if(settings.replayGain&&rgDb!=null)"ReplayGain" else null,
+  if(settings.replayGain&&rgDb!=null)"Mreplay" else null,
   if(settings.autoEqOn)"Preset ${settings.presetName}" else if(settings.eqOn)"EQ manual" else null,
    
   if(settings.bass>0f)"Bass" else null,
@@ -5929,7 +5929,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
     onSettings(settings.copy(eqOn=it,autoEqOn=if(it)false else settings.autoEqOn,engineTone=if(it)false else settings.engineTone))}
    };Box(Modifier.weight(1f)){SettingSwitch("Preset",settings.autoEqOn,dspOn){
     onSettings(settings.copy(autoEqOn=it,eqOn=if(it)false else settings.eqOn))}}}
-Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("EngineTone",settings.engineTone,dspOn&&!settings.eqOn){onSettings(settings.copy(engineTone=it,eqOn=if(it)false else settings.eqOn))}
+Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("Mtone",settings.engineTone,dspOn&&!settings.eqOn){onSettings(settings.copy(engineTone=it,eqOn=if(it)false else settings.eqOn))}
  
 };Box(Modifier.weight(1f)){SettingSwitch("DSP+",settings.garamEngine,Garam.available){onSettings(settings.copy(garamEngine=it))}}};Text(when{locked->"Bit-perfect: EQ dilewati";settings.autoEqOn->"Preset hidup · auto balance bening";settings.eqOn->"EQ manual · auto balance bening";else->"Auto balance bening · Preset tetap jalan"},color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp,maxLines=1)
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("MEQ",settings.systemWide,true){onSettings(settings.copy(systemWide=it))}};Box(Modifier.weight(1f)){SettingSwitch("M Efek",settings.viper,Garam.available){onSettings(settings.copy(viper=it))}}};if(settings.systemWide){AllEqPanel(ctx,prefs,settings,accent,onSettings)}
@@ -6019,7 +6019,7 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
     "Kanal" to chanText,
     "Bitrate" to brText,
     "Decoder" to if(Garam.active)"DSP+" else "Mplay",
-    "ReplayGain" to when{
+    "Mreplay" to when{
      locked->"dilewati"
      !settings.replayGain->"mati"
      rgDb==null->"tag tidak ada di lagu ini, gain 0,0 dB"
@@ -6142,7 +6142,7 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
    Text("Berurutan dari atas.",style=MaterialTheme.typography.labelMedium,
     color=MaterialTheme.colorScheme.onSurfaceVariant)
    val rows=listOf(
-    Triple("ReplayGain","samakan keras antarlagu",settings.replayGain),
+    Triple("Mreplay","samakan keras antarlagu",settings.replayGain),
     Triple("EQ / Preset",if(settings.autoEqOn)"Preset ${settings.presetName}" else "kurva manual dan preamp",settings.eqOn||settings.autoEqOn),
     Triple("Preset Ruang","preset reverb bawaan Android",settings.convName.isNotBlank()),
     Triple("Reverb","gema ruang buatan",settings.reverbPreset>=0),
@@ -6173,18 +6173,18 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
         color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,
         overflow=TextOverflow.Ellipsis)}}
      if(pair.size==1)Spacer(Modifier.weight(1f))}}}
-  FoldCard("ReplayGain",
+  FoldCard("Mreplay",
    when{locked->"dilewati";!settings.replayGain->"mati"
     rgDb==null->"tag tidak ada";else->"${signedDb(rgDb)} dB"},
    openRg,dspOn,{openRg=!openRg}){
-   SettingSwitch("ReplayGain dari tag lagu",settings.replayGain,dspOn){
+   SettingSwitch("Mreplay dari tag lagu",settings.replayGain,dspOn){
     onSettings(settings.copy(replayGain=it))}
    Text("Mode",fontWeight=FontWeight.SemiBold)
    SegmentedRow(listOf("Track","Album"),
     if(settings.rgMode=="album")"Album" else "Track",dspOn){
     onSettings(settings.copy(rgMode=if(it=="Album")"album" else "track"))}
    Text(when{
-     current==null->"Putar lagu dulu, tag ReplayGain-nya dibaca dari file."
+     current==null->"Putar lagu dulu, tag Mreplay-nya dibaca dari file."
      ReplayGainState.tag==null->
       "Lagu ini tidak punya tag REPLAYGAIN/R128, gain diterapkan 0,0 dB. "+
       "Tidak ada loudness rata yang ditambahkan."
