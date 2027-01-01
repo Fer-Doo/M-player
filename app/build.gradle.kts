@@ -1,6 +1,6 @@
 plugins{id("com.android.application");id("org.jetbrains.kotlin.android");id("org.jetbrains.kotlin.plugin.compose");id("com.google.devtools.ksp");id("org.jetbrains.kotlin.plugin.serialization");id("androidx.baselineprofile")}
 android{namespace="com.m.player";compileSdk=35
-defaultConfig{applicationId="com.m.player";minSdk=26;targetSdk=34;versionCode=303;versionName="v43"}
+defaultConfig{applicationId="com.m.player";minSdk=26;targetSdk=34;versionCode=304;versionName="v44"}
 buildTypes{release{isMinifyEnabled=true;isShrinkResources=true;proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"),"proguard-rules.pro")}
  // Varian untuk macrobenchmark: sama seperti release (R8 aktif) tapi
  // ditandatangani debug supaya bisa dipasang di perangkat uji.
