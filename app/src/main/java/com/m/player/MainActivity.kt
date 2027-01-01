@@ -5393,7 +5393,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       "display" to "Tampilan & Pemutar","lirik" to "Lirik",
       "playback" to "Pemutaran","shizuku" to "Shizuku","backup" to "Backup & Pulihkan")
      GroupCard(padV=12.dp){Column(verticalArrangement=Arrangement.spacedBy(8.dp)){rows.forEach{t->
-       Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).glassBg(RoundedCornerShape(18.dp),useHaze=false,subtle=true).border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(18.dp)).heightIn(min=48.dp).noRippleClick{onSection(t.first)}.padding(start=14.dp,end=12.dp,top=12.dp,bottom=12.dp),verticalAlignment=Alignment.CenterVertically){
+       Row(Modifier.fillMaxWidth().clip(ShapeCard).glassBg(ShapeCard,useHaze=false,subtle=true).border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),ShapeCard).heightIn(min=48.dp).noRippleClick{onSection(t.first)}.padding(start=14.dp,end=12.dp,top=12.dp,bottom=12.dp),verticalAlignment=Alignment.CenterVertically){
         PrefIconBox(t.second);Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)){
          Text(titles[t.first]?:t.first,style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
