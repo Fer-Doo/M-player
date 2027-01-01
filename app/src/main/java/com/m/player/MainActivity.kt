@@ -5926,14 +5926,14 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
  GroupCard{
    Text("Efek",Modifier.padding(top=10.dp,bottom=2.dp),style=MaterialTheme.typography.titleSmall,
     fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.onSurfaceVariant)
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("Equalizer manual",settings.eqOn,dspOn&&(settings.experimental||!settings.engineTone)){
-    onSettings(settings.copy(eqOn=it,autoEqOn=if(it)false else settings.autoEqOn,engineTone=if(it&&!settings.experimental)false else settings.engineTone))}
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("Equalizer manual",settings.eqOn,dspOn&&!settings.engineTone){
+    onSettings(settings.copy(eqOn=it,autoEqOn=if(it)false else settings.autoEqOn,engineTone=if(it)false else settings.engineTone))}
    };Box(Modifier.weight(1f)){SettingSwitch("AutoEQ (preset perangkat)",settings.autoEqOn,dspOn){
     onSettings(settings.copy(autoEqOn=it,eqOn=if(it)false else settings.eqOn))}}}
-Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("EngineTone",settings.engineTone,dspOn&&(settings.experimental||!settings.eqOn)){onSettings(settings.copy(engineTone=it,eqOn=if(it&&!settings.experimental)false else settings.eqOn))}
+Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("EngineTone",settings.engineTone,dspOn&&!settings.eqOn){onSettings(settings.copy(engineTone=it,eqOn=if(it)false else settings.eqOn))}
  
-};Box(Modifier.weight(1f)){SettingSwitch("Eksperimental",settings.experimental,dspOn){onSettings(settings.copy(experimental=it,engineTone=if(!it&&settings.eqOn)false else settings.engineTone))}}};Text(if(settings.eqOn&&!settings.experimental)"EngineTone abu: matikan Equalizer manual dulu, atau nyalakan Eksperimental buat combo." else "Auto balance bass-treble bening; AutoEQ perangkat tetap jalan.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
-Text("Eksperimental: EngineTone + Equalizer manual bisa aktif combo.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
+}};Text("Auto balance bass-treble bening; AutoEQ perangkat tetap jalan.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
+ 
    Text(when{
      locked->"Bit-perfect: EQ dilewati."
      settings.autoEqOn->"AutoEQ hidup: ${settings.presetName}."
