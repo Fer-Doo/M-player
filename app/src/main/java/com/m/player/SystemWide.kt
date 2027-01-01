@@ -338,7 +338,7 @@ object SystemWide {
             val args = Shizuku.UserServiceArgs(ComponentName(ctx.packageName, SystemEqService::class.java.name))
                 .daemon(true).debuggable(false).processNameSuffix("alleq").tag("alleq").version(1) // tag+versi stabil antar-rilis; naikkan versi hanya bila kontrak AIDL berubah
             lastArgs = args
-            Log.i(TAG, "bindUserService tag=alleq version=1 peek=" + runCatching { Shizuku.peekUserService(args) }.getOrDefault(-99) + " shevery=" + runCatching { ctx.packageManager.getPackageInfo("com.hamondev.shevery", 0); true }.getOrDefault(false) + " shizukuPkg=" + runCatching { ctx.packageManager.getPackageInfo("moe.shizuku.privileged.api", 0); true }.getOrDefault(false)); Shizuku.bindUserService(args, connection)
+            Log.i(TAG, "bindUserService tag=alleq version=1 peek=" + runCatching { Shizuku.peekUserService(args, connection) }.getOrDefault(-99) + " shevery=" + runCatching { ctx.packageManager.getPackageInfo("com.hamondev.shevery", 0); true }.getOrDefault(false) + " shizukuPkg=" + runCatching { ctx.packageManager.getPackageInfo("moe.shizuku.privileged.api", 0); true }.getOrDefault(false)); Shizuku.bindUserService(args, connection)
         } catch (t: Throwable) {
             binding = false
             handler.removeCallbacks(watchdogRunnable); watchdogPhase = ""
