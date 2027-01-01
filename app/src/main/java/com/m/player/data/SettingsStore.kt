@@ -37,7 +37,7 @@ object SettingsStore {
             runCatching { ctx.settingsDataStore.data.first()[KEY] }.getOrNull()
         }
         if (raw != null) {
-            runCatching { return settingsFromJson(JSONObject(raw), Settings()) }
+            runCatching { return settingsFromJson(JSONObject(raw), loadSettingsLegacy(prefs)) }
         }
         val legacy = loadSettingsLegacy(prefs)
         write(legacy)
