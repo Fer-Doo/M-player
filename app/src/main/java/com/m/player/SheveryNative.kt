@@ -54,7 +54,7 @@ object SheveryNative {
         val binder = try { if (Shizuku.pingBinder()) Shizuku.getBinder() else null } catch (_: Throwable) { null }
         if (binder != null && (binder === upgradedBinder || binder === failedBinder)) return
         if (binder != null && failedBinder == null && nextAttemptMs == Long.MAX_VALUE) { failures = 0; nextAttemptMs = 0L }; if (System.currentTimeMillis() < nextAttemptMs) return
-        if (!inFlight.compareAndSet(false, true)) return
+        if (System.currentTimeMillis() < nextAttemptMs || !inFlight.compareAndSet(false, true)) return
         Thread {
             try { connect(app) } catch (t: Throwable) { noteFailure(null, "gagal: ${t.message}") }
             finally { inFlight.set(false) }
@@ -143,8 +143,8 @@ object SheveryNative {
                 putString("shevery:attach-client-channel", "shevery_native")
                 putString("shevery:attach-requested-permission", PERMISSION)
             }
-            val reply = IShizukuService.Stub.asInterface(binder).attachApplication(app, args)
-            val granted = reply?.getBoolean("shizuku:attach-reply-permission-granted", false) ?: false
+            IShizukuService.Stub.asInterface(binder).attachApplication(app, args)
+            val granted = permissionGranted(ctx)
             upgradedBinder = binder; failures = 0; nextAttemptMs = 0L
             Log.i(TAG, "shevery native: attach channel=native permissionGranted=$granted")
         } catch (t: Throwable) { noteFailure(binder, "attach gagal: ${t.message}") }
