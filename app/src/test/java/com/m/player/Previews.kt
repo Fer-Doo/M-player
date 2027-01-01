@@ -37,7 +37,7 @@ private fun SettingsPreview(section: String) = PreviewHost { ctx ->
     val player = remember { ExoPlayer.Builder(ctx).build() }
     SettingsScreen(
         ctx, prefs, Settings(), {}, player, accent, null, emptyList(), -1,
-        Actions({ _ -> }, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, {}, {}, {}), 0L, false, section, {}, {},
+        Actions({ _, _ -> }, {}, {}, {}, {}, {}, {}, { _ -> }, { _, _ -> }, {}, {}, {}, {}), 0L, false, section, {}, {},
     )
 }
 
@@ -52,7 +52,7 @@ private fun SettingsPreview(section: String) = PreviewHost { ctx ->
 fun SumberMediaPreview() = PreviewHost { ctx ->
     val prefs = remember { ctx.getSharedPreferences("mplayer", Context.MODE_PRIVATE) }
     val actions = remember {
-        Actions({ _ -> }, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, {}, {}, {})
+        Actions({ _, _ -> }, {}, {}, {}, {}, {}, {}, { _ -> }, { _, _ -> }, {}, {}, {}, {})
     }
     ScanScreen(ctx, prefs, emptyList(), true, {}, Settings(), {}, actions, {})
 }
