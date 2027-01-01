@@ -6134,7 +6134,7 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
     Text("Model diambil dari database AutoEq saat dicari, tidak disimpan di aplikasi.",
      Modifier.padding(top=8.dp),style=MaterialTheme.typography.labelMedium,
      color=MaterialTheme.colorScheme.onSurfaceVariant)
-   Text("Sumber preset: jaakkopasanen (MIT). Atribusi pengukuran " +
+   Text("Sumber preset: Ferrdo-id (MIT). Atribusi pengukuran " +
     "mengikuti folder hasil AutoEq; kurva diterapkan ke EQ parametrik yang sudah ada.",
     Modifier.padding(top=10.dp),style=MaterialTheme.typography.labelSmall,
     color=MaterialTheme.colorScheme.onSurfaceVariant)}
@@ -6255,7 +6255,7 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
     valueRange=0.5f..5f,steps=44,enabled=dspOn,
     colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))}
   // Automix Sora (terlipat)
-  FoldCard("Automix Sora","${settings.crossfadeSec.toInt()} detik",openMix,dspOn,{openMix=!openMix}){
+  FoldCard("Automix Ferrdo-id","${settings.crossfadeSec.toInt()} detik",openMix,dspOn,{openMix=!openMix}){
    val next=queue.getOrNull(currentIndex+1)
    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
     listOf("Sedang diputar" to current,"Berikutnya" to next).forEach{(label,song)->
