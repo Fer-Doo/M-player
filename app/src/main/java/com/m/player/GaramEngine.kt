@@ -136,10 +136,19 @@ object Garam {
      * Bila nama preset cocok dengan aset AutoEQ, kurva+preamp AutoEQ asli
      * yang dipakai (bukan pendekatan 5 anchor preset perangkat lama).
      */
-    fun applySettings(ctx: Context, s: Settings, rgDb: Float?) { SystemWide.apply(ctx, s)
+    private var lastCtx: Context? = null
+    private var lastSettings: Settings? = null
+    private var lastRgDb: Float? = null
+    private var bypass = false
+    // A/B hold-press: bypass MEQ di jalur Garam juga (bukan cuma SystemWide).
+    fun setBypass(b: Boolean) { bypass = b; val c = lastCtx ?: return; val s = lastSettings ?: return; applySettings(c, s, lastRgDb) }
+    fun applySettings(ctx: Context, s0: Settings, rgDb: Float?) {
+        lastCtx = ctx.applicationContext; lastSettings = s0; lastRgDb = rgDb
+        // Preset hanya bila toggle-nya on; bypass A/B mematikan semua MEQ.
+        val s = if (bypass) s0.copy(eqOn=false, autoEqOn=false, smartDynamicBass=false, viper=false, engineTone=false, reverbPreset=-1, compressor=false, limiter=false, bass=0f, virt=0f, preamp=0f) else s0 SystemWide.apply(ctx, s)
         if (!available) return
         val auto = if (s.autoEqOn) autoEqOf(ctx, s.presetName) else null
-        val gains = auto?.second ?: resample(s.eqGains, 10)
+        val gains = auto?.second ?: if (s.eqOn) resample(s.eqGains, 10) else FloatArray(10) // preset off = gains preset tidak masuk DSP
         val eqActive = (s.eqOn || auto != null) && !s.bitPerfect
         // 11.17 akar "Garam pelan" setting Surat (EQ manual OFF, AutoEQ
         // OFF, Bass/Virt/Keras 0): preamp setting -3 dB (sisa preset
