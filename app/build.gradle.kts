@@ -1,4 +1,4 @@
-plugins{id("com.android.application");id("org.jetbrains.kotlin.android");id("org.jetbrains.kotlin.plugin.compose");id("com.google.devtools.ksp");id("org.jetbrains.kotlin.plugin.serialization");id("androidx.baselineprofile")}
+plugins{id("io.github.takahirom.roborazzi");id("com.android.application");id("org.jetbrains.kotlin.android");id("org.jetbrains.kotlin.plugin.compose");id("com.google.devtools.ksp");id("org.jetbrains.kotlin.plugin.serialization");id("androidx.baselineprofile")}
 android{namespace="com.m.player";compileSdk=35
 defaultConfig{applicationId="com.m.player";minSdk=26;targetSdk=34;versionCode=307;versionName="v47"}
 buildTypes{release{isMinifyEnabled=true;isShrinkResources=true;proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"),"proguard-rules.pro")}
@@ -34,7 +34,25 @@ implementation("androidx.room:room-runtime:2.6.1");implementation("androidx.room
 ksp("androidx.room:room-compiler:2.6.1")
 implementation("androidx.datastore:datastore-preferences:1.1.1")
 implementation("androidx.work:work-runtime-ktx:2.9.1")
-implementation("io.coil-kt.coil3:coil:3.0.4")
+
+}// Mode auto-generate (rekomendasi NFD): tes Robolectric dibuat otomatis dari
+// @Preview oleh ComposablePreviewScanner; jalankan recordRoborazziDebug.
+roborazzi {
+    generateComposePreviewRobolectricTests {
+        enable = true
+        packages = listOf("com.m.player")
+        includePrivatePreviews = true
+        robolectricConfig = com.github.takahirom.roborazzi.RobolectricConfig(
+            sdk = 34,
+            qualifiers = "id-w411dp-h891dp-xhdpi",
+        )
+    }
+}
+dependencies {
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose-preview-scanner-support:1.32.0")
+    testImplementation("io.github.sergio-sastre.ComposablePreviewScanner:android:0.4.0")
+}
+dependencies{implementation("io.coil-kt.coil3:coil:3.0.4")
 // Tahap 3: geser urutan antrean dan daftar putar. 2.5.1 dibangun di atas
 // Compose 1.7.0, jadi cocok dengan BOM 2024.12.01 (1.7.6).
 implementation("sh.calvin.reorderable:reorderable:2.5.1")
