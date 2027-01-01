@@ -85,7 +85,7 @@ object SystemWide {
 
     private const val TAG = "MplayerSystemEq"
     private const val BINDER_TIMEOUT_MS = 6_000L
-    private const val BIND_TIMEOUT_MS = 8_000L
+    private const val BIND_TIMEOUT_MS = 35_000L // di atas starting timeout server Shizuku (30 dtk)
     private const val PERMISSION_TIMEOUT_MS = 15_000L
     private const val COOLDOWN_MS = 15_000L
     private const val MAX_ATTEMPTS = 3
@@ -124,7 +124,7 @@ object SystemWide {
             binding = false; connecting = false; connectRequested = false
             bindAttempts = 0; rounds = 0; nextRetryAt = 0L; permissionRequested = false
             handler.removeCallbacks(watchdogRunnable); handler.removeCallbacks(retryRunnable)
-            lastKey = null; sendNow()
+            Log.i(TAG, "onServiceConnected"); lastKey = null; sendNow()
         }
         override fun onServiceDisconnected(name: ComponentName?) = onConnectionLost()
         override fun onBindingDied(name: ComponentName?) = onConnectionLost()
@@ -257,7 +257,7 @@ object SystemWide {
         if (service == null && binding) {
             binding = false
             handler.removeCallbacks(watchdogRunnable)
-            try { lastArgs?.let { Shizuku.unbindUserService(it, connection, true) } } catch (_: Throwable) {}
+            try { lastArgs?.let { Shizuku.unbindUserService(it, connection, false) } } catch (_: Throwable) {}
         }
         ensureBound()
     }
@@ -279,7 +279,7 @@ object SystemWide {
             }
             "bind" -> {
                 binding = false
-                try { lastArgs?.let { Shizuku.unbindUserService(it, connection, true) } } catch (_: Throwable) {}
+                try { lastArgs?.let { Shizuku.unbindUserService(it, connection, false) } } catch (_: Throwable) {}
                 if (desired()) retryOrExhaust("bind timeout") else connecting = false
             }
             else -> if (desired()) retryOrExhaust("timeout fase $phase") else connecting = false
@@ -336,9 +336,9 @@ object SystemWide {
             watchdogPhase = ""
             scheduleWatchdog("bind", BIND_TIMEOUT_MS)
             val args = Shizuku.UserServiceArgs(ComponentName(ctx.packageName, SystemEqService::class.java.name))
-                .daemon(true).debuggable(false).processNameSuffix("alleq").version(301)
+                .daemon(true).debuggable(false).processNameSuffix("alleq").tag("alleq").version(1) // tag+versi stabil antar-rilis; naikkan versi hanya bila kontrak AIDL berubah
             lastArgs = args
-            Shizuku.bindUserService(args, connection)
+            Log.i(TAG, "bindUserService tag=alleq version=1 peek=" + runCatching { Shizuku.peekUserService(args) }.getOrDefault(-99)); Shizuku.bindUserService(args, connection)
         } catch (t: Throwable) {
             binding = false
             handler.removeCallbacks(watchdogRunnable); watchdogPhase = ""
