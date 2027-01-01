@@ -2698,7 +2698,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
     listOf("songs" to Icons.Outlined.DiscFull,"albums" to Icons.Outlined.Album,
      "artists" to Icons.Outlined.Person,"folders" to Icons.Outlined.Folder,
      "playlists" to Icons.Outlined.QueueMusic),
-    listOf("scan" to Icons.Outlined.Radar,"aurora" to Icons.Outlined.Tune,
+    listOf("scan" to Icons.Outlined.Radar,"aurora" to Icons.Outlined.AutoAwesome,
      "settings" to Icons.Outlined.Settings))
    groups.forEachIndexed{gi,items->
     if(gi>0)Spacer(Modifier.height(14.dp))
@@ -2729,7 +2729,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
         // Aktif: cuma ikon dan teks yang ikut aksen, bentuk drawer tetap.
         val iconTint=if(active)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
          
-        Icon(ic,null,tint=iconTint,modifier=Modifier.size(21.dp))}
+        if(yumaRes!=0)YumaIcon(yumaRes,iconTint,21.dp) else Icon(ic,null,tint=iconTint,modifier=Modifier.size(21.dp))}
        Spacer(Modifier.width(6.dp))
        Text(tr(settings.lang,if(id=="scan")"scanDrawer" else id),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium.copy(fontSize=13.sp),
         color=if(active)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha=.85f),
