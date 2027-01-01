@@ -439,8 +439,8 @@ fun SarangTitikBg(accent: Color, playing: Boolean, dark: Int = 70) {
             val h = size.height
             drawRect(lerp(Color(0xFF2A2C33), Color.Black, (dark.coerceIn(2, 100) - 2) / 98f))
             val ang = clock.floatValue * 2f * PI.toFloat()
-            fun reflect(v: Float, m: Float): Float { if (m <= 0f) return 0f; val p = 2f * m; var t = v % p; if (t < 0f) t += p; return if (t <= m) t else p - t }; val gx = reflect(w * (0.5f + 0.42f * sin(ang * 0.71f) + 0.22f * sin(ang * 1.93f + 1.3f)), w)
-            val gy = reflect(h * (0.5f + 0.38f * cos(ang * 0.53f + 0.7f) + 0.20f * sin(ang * 1.47f)), h)
+            fun reflect(v: Float, m: Float): Float { if (m <= 0f) return 0f; val p = 2f * m; var t = v % p; if (t < 0f) t += p; return if (t <= m) t else p - t }; val gx = reflect(w * (0.5f + 0.16f * sin(ang * 0.71f) + 0.05f * sin(ang * 1.93f + 1.3f)), w)
+            val gy = reflect(h * (0.5f + 0.14f * cos(ang * 0.53f + 0.7f) + 0.05f * sin(ang * 1.47f)), h)
             val gr = minOf(w, h) * 0.55f
             val glow = Offset(gx, gy)
             drawCircle(
