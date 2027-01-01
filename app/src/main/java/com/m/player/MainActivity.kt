@@ -5143,7 +5143,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
   modifier=Modifier.padding(horizontal=14.dp,vertical=6.dp),
   lineHeight=18.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,
   style=MaterialTheme.typography.bodyMedium.copy(shadow=when{
-   prefs.getBoolean("lyricGlow",false)->androidx.compose.ui.graphics.Shadow(accent,
+   false->androidx.compose.ui.graphics.Shadow(accent,
     androidx.compose.ui.geometry.Offset(0f,0f),18f)
    else->null}))}
 @Composable fun LyricsPanel(s:Song,posState:State<Long>,accent:Color,actions:Actions){
@@ -5296,7 +5296,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
   PrefSwitch(prefs,"lirikMini","Mini di pemutar",true)
   ValueChips(prefs,"lirikRata",listOf("Kiri","Tengah","Kanan"),"Tengah",label="Perataan",rowMinHeight=58.dp)
   PrefSwitch(prefs,"lirikSinkron","Sinkronisasi",true)
-  PrefSwitch(prefs,"lyricGlow","Efek cahaya",false)
+  
   }
 }
 }
@@ -5505,7 +5505,7 @@ var fontOpen by remember{mutableStateOf(false)};Box{
       PrefSwitch(prefs,"lirikMini","Mini di pemutar",true)
       ValueChips(prefs,"lirikRata",listOf("Kiri","Tengah","Kanan"),"Tengah",label="Perataan")
       PrefSwitch(prefs,"lirikSinkron","Sinkronisasi",true)
-      PrefSwitch(prefs,"lyricGlow","Efek cahaya",false)
+      
       }
      SetSection("Mengambang");GroupCard{
       SettingSwitch("Desktop",settings.lyricDesktop){
