@@ -12,7 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.m.player.data.AppData
-import com.m.player.player.PlayerHolder
+import androidx.media3.exoplayer.ExoPlayer
 
 /**
  * @Preview layar utama untuk Roborazzi auto-generate
@@ -34,7 +34,7 @@ private fun PreviewHost(content: @Composable (Context) -> Unit) {
 @Composable
 private fun SettingsPreview(section: String) = PreviewHost { ctx ->
     val prefs = remember { ctx.getSharedPreferences("mplayer", Context.MODE_PRIVATE) }
-    val player = remember { PlayerHolder.get(ctx) }
+    val player = remember { ExoPlayer.Builder(ctx).build() }
     SettingsScreen(
         ctx, prefs, Settings(), {}, player, accent, null, emptyList(), -1,
         0L, false, section, {}, {},
@@ -61,6 +61,6 @@ fun SumberMediaPreview() = PreviewHost { ctx ->
 @Composable
 fun EnginePreview() = PreviewHost { ctx ->
     val prefs = remember { ctx.getSharedPreferences("mplayer", Context.MODE_PRIVATE) }
-    val player = remember { PlayerHolder.get(ctx) }
+    val player = remember { ExoPlayer.Builder(ctx).build() }
     Aurora(ctx, prefs, Settings(), {}, player, accent, null, emptyList(), -1)
 }
