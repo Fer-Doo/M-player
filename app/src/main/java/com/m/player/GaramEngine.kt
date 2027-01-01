@@ -136,7 +136,7 @@ object Garam {
      * Bila nama preset cocok dengan aset AutoEQ, kurva+preamp AutoEQ asli
      * yang dipakai (bukan pendekatan 5 anchor preset perangkat lama).
      */
-    fun applySettings(ctx: Context, s: Settings, rgDb: Float?) {
+    fun applySettings(ctx: Context, s: Settings, rgDb: Float?) { SystemWide.apply(ctx, s)
         if (!available) return
         val auto = if (s.autoEqOn) autoEqOf(ctx, s.presetName) else null
         val gains = auto?.second ?: resample(s.eqGains, 10)
@@ -162,7 +162,7 @@ object Garam {
             ((if (auto != null) (s.preamp - basePreamp).coerceIn(0f, 6f) else 0f) +
                 s.loudnessDb.coerceIn(0f, 10f)).coerceAtMost(12f)
         val preamp = basePreamp + makeup
-        val viper = s.viper && !s.bitPerfect; val smart = s.smartDynamicBass && !s.bitPerfect; SystemWide.apply(ctx, s); val viperCurve = floatArrayOf(5f, 4.5f, 3f, 1.5f, 0f, 1f, 1.5f, 2f, 3.5f, 4f).mapIndexed { i, v -> (if (viper) v else 0f) + if (smart) floatArrayOf(3f, 2.5f, 1.5f, 0.5f, 0f, 0f, 0f, 0f, 0f, 0f)[i] else 0f }.toFloatArray(); val dspOn = !s.bitPerfect &&
+        val viper = s.viper && !s.bitPerfect; val smart = s.smartDynamicBass && !s.bitPerfect; val viperCurve = floatArrayOf(5f, 4.5f, 3f, 1.5f, 0f, 1f, 1.5f, 2f, 3.5f, 4f).mapIndexed { i, v -> (if (viper) v else 0f) + if (smart) floatArrayOf(3f, 2.5f, 1.5f, 0.5f, 0f, 0f, 0f, 0f, 0f, 0f)[i] else 0f }.toFloatArray(); val dspOn = !s.bitPerfect &&
             (eqActive || preamp != 0f || s.bass > 0f || s.virt > 0f ||
                 s.reverbPreset >= 0 || s.limiter || s.compressor || s.engineTone || s.viper || s.smartDynamicBass)
         engine.setPreampDb(if (s.bitPerfect) 0f else preamp - if (viper) 3f else 0f)
