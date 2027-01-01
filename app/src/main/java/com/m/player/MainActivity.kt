@@ -1722,7 +1722,7 @@ override fun onIsPlayingChanged(v:Boolean){
  // Manual: skema Material You (HCT) dihasilkan MaterialKolor dari seed pilihan.
  val manualScheme=rememberDynamicColorScheme(seedColor=Color(settings.accentSeed),isDark=dark)
  val accentTarget=when(settings.accentSource){
-  "manual"->manualScheme.primary
+  "manual"->Color(settings.accentSeed)
   "system"->systemAccent
   else->coverAccent?:Color(0xFFE08A5A)
  }
@@ -1813,7 +1813,7 @@ override fun onIsPlayingChanged(v:Boolean){
  val customScheme=remember(dark,accent,onAccent,cBg,cOnBg,cSurf,cOnBg,cSurfVar,cOnSurfVar,cSurfCont,cOutline){(if(dark)darkColorScheme() else lightColorScheme()).copy(primary=accent,onPrimary=onAccent,secondary=accent,tertiary=accent,primaryContainer=accent.copy(alpha=.22f),onPrimaryContainer=accent,background=cBg,onBackground=cOnBg,surface=cSurf,onSurface=cOnBg,surfaceVariant=cSurfVar,onSurfaceVariant=cOnSurfVar,surfaceContainer=cSurfCont,surfaceContainerHigh=cSurfCont,surfaceContainerHighest=cSurfCont,surfaceContainerLow=cSurf,surfaceContainerLowest=cBg,outline=cOutline,inverseSurface=cSurfCont,inverseOnSurface=cOnBg)}
  // Manual: skema Material You dari seed dipertahankan utuh, tidak
  // ditimpa campuran cBg/cSurf. Glass-nya Haze di atas skema ini.
- val scheme=if(settings.accentSource=="manual")manualScheme else customScheme
+ val scheme=if(settings.accentSource=="manual")manualScheme.copy(primary=Color(settings.accentSeed),onPrimary=onAccent,primaryContainer=Color(settings.accentSeed),onPrimaryContainer=onAccent,secondary=Color(settings.accentSeed),onSecondary=onAccent,tertiary=Color(settings.accentSeed),onTertiary=onAccent) else customScheme
  MaterialTheme(typography=remember{jakartaTypography()},colorScheme=scheme,
   shapes=remember{Shapes(extraSmall=ShapeSmall,small=ShapeControl,medium=ShapeCard,large=ShapeLarge,extraLarge=ShapeSheet)}){
   val density=androidx.compose.ui.platform.LocalDensity.current
@@ -1991,7 +1991,7 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
     Spacer(Modifier.width(10.dp))
     Text("Pilih warna",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Bold)
     Text("›",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-  if(showPicker)FloatSheet("",{showPicker=false},compact=true,showClose=false,center=true){
+  if(showPicker)FloatSheet("",{showPicker=false},compact=true,showClose=false,center=true,shape=ShapeLarge,solid=true){
     Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,
       verticalArrangement=Arrangement.spacedBy(8.dp)){
       presets.chunked(12).forEach{row->
@@ -2012,18 +2012,15 @@ fun prefIcon(label:String):androidx.compose.ui.graphics.vector.ImageVector{
       listOf("R" to 16,"G" to 8,"B" to 0).forEach{(label,shift)->
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
           Text(label,Modifier.width(16.dp),fontWeight=FontWeight.Bold)
-          Slider(value=((draft shr shift) and 0xFF).toFloat(),
-            onValueChange={v->setDraft((draft and (0xFF shl shift).inv()) or (v.toInt() shl shift))},
-            valueRange=0f..255f,modifier=Modifier.weight(1f).height(28.dp),
-            colors=SliderDefaults.colors(thumbColor=Color(draft),activeTrackColor=Color(draft)))}}
+          ThinSlider(((draft shr shift) and 0xFF).toFloat(),{v->setDraft((draft and (0xFF shl shift).inv()) or (v.toInt() shl shift))},Color(draft),Modifier.weight(1f),min=0f,max=255f)}}
       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Text("#",fontWeight=FontWeight.Bold)
         SimTextField(draftHex,{v->val clean=v.filter{it.isLetterOrDigit()}.uppercase().take(6)
           draftHex=clean
           if(clean.length==6)clean.toLongOrNull(16)?.let{draft=(0xFF000000L or it).toInt()}},
-          Modifier.width(104.dp).height(48.dp),singleLine=true)
-        Spacer(Modifier.weight(1f));Button(onClick={onSeed(draft);showPicker=false},shape=ShapePill){Text("Simpan",fontWeight=FontWeight.Bold)}}}}
+          Modifier.width(120.dp).height(56.dp),singleLine=true,center=true)
+        Spacer(Modifier.weight(1f));Button(onClick={onSeed(draft);showPicker=false},modifier=Modifier.height(56.dp),shape=ShapePill){Text("Simpan",fontWeight=FontWeight.Bold)}}}}
   }}
 val LocalMaterialBlur=androidx.compose.runtime.compositionLocalOf{true}
 val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
@@ -2157,13 +2154,14 @@ fun Modifier.yumaFadingEdge(bottom:Dp=12.dp,scrolled:Boolean=true):Modifier=
 @Composable fun SimTextField(value:String,onValueChange:(String)->Unit,
  modifier:Modifier=Modifier,label:(@Composable ()->Unit)?=null,
  singleLine:Boolean=false,minLines:Int=1,maxLines:Int=if(singleLine)1 else Int.MAX_VALUE,
- enabled:Boolean=true){
+enabled:Boolean=true,center:Boolean=false){
  // YumaTextField: radius 16, wadah kartu opak, border fokus primary,
  // label/placeholder sekunder, disabled alpha .38.
  OutlinedTextField(value,onValueChange,modifier.graphicsLayer{
    alpha=if(enabled)1f else .38f},label=label,singleLine=singleLine,
   minLines=minLines,maxLines=maxLines,enabled=enabled,
-  shape=ShapePill,
+textStyle=MaterialTheme.typography.bodyLarge.copy(textAlign=if(center)androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start),
+shape=ShapePill,
   // Wadah kolom teks ikut tombol Material Pemburaman: blur nyala = tembus
   // samar seperti kaca lain, blur mati = pekat seperti permukaan polos.
   colors=OutlinedTextFieldDefaults.colors(
@@ -2221,7 +2219,7 @@ val DiscHoleShape=GenericShape{size,_->
  addOval(androidx.compose.ui.geometry.Rect((size.width-d)/2f,(size.height-d)/2f,(size.width+d)/2f,(size.height+d)/2f))
  fillType=PathFillType.EvenOdd}
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun FloatSheet(title:String,onClose:()->Unit,full:Boolean=false,heightFraction:Float=0.72f,maxH:Int=PanelMaxH,compact:Boolean=false,showClose:Boolean=true,center:Boolean=false,trailing:(@Composable ()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
+@Composable fun FloatSheet(title:String,onClose:()->Unit,full:Boolean=false,heightFraction:Float=0.72f,maxH:Int=PanelMaxH,compact:Boolean=false,showClose:Boolean=true,center:Boolean=false,shape:RoundedCornerShape=ShapePanel,solid:Boolean=false,trailing:(@Composable ()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
  // Panel: margin 12 di atas navigation bar, radius 36, handle 40x4,
  // padding isi 12, tint pekat .94 lewat token glass tanpa scrim,
  // spring .92/340, tutup kalau ditarik lewat 35% tinggi panel.
@@ -2250,7 +2248,7 @@ val DiscHoleShape=GenericShape{size,_->
   {change,d->change.consume();sheetOff=(sheetOff+d).coerceAtLeast(0f)}}
  // Area luar panel transparan: konten belakang tetap terang, tapi tetap
  // bisa diketuk buat menutup.
- Box(Modifier.fillMaxSize().noRippleClick{sheetDismiss()}){
+ Box(Modifier.fillMaxSize().then(if(solid)Modifier.background(Color.Black.copy(alpha=.38f)) else Modifier).noRippleClick{sheetDismiss()}){
   Column(Modifier.align(if(center)Alignment.Center else Alignment.BottomCenter)
    .graphicsLayer{alpha=sheetAlpha;val s=0.94f+0.06f*sheetAlpha;scaleX=s;scaleY=s}.offset{IntOffset(0,sheetOff.roundToInt())}
    // Kapsul glass presisi seperti miniplayer: margin 12 di atas navigation
@@ -2260,9 +2258,9 @@ val DiscHoleShape=GenericShape{size,_->
    .widthIn(max=if(center)360.dp else PanelMaxW).fillMaxWidth()
    .then(if(full)Modifier.fillMaxHeight(heightFraction) else Modifier.heightIn(max=maxH.dp))
    .onSizeChanged{sheetH=it.height.toFloat()}
-   .shadow(12.dp,ShapePanel)
-   .clip(ShapePanel)
-   .panelBg(ShapePanel)
+   .shadow(12.dp,shape)
+.clip(shape)
+.then(if(solid)Modifier.background(MaterialTheme.colorScheme.surface,shape).border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f),shape) else Modifier.panelBg(shape))
    .noRippleClick(enabled=false){}){
    Box(Modifier.align(Alignment.CenterHorizontally).then(sheetDrag)
     .padding(top=12.dp,bottom=10.dp)
