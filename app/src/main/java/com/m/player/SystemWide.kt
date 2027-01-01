@@ -185,9 +185,9 @@ object SystemWide {
         }
         pending = Pending(
             gains = gains,
-            enabled = s.systemWide && !s.bitPerfect && !bypass,
+            enabled = s.systemWide && !s.bitPerfect && !bypass && (eqActive || smartScale > 0f || s.bass > 0f), // v47: preset/EQ off semua = MEQ tidak masuk DSP
             bass = (s.bass.coerceIn(0f, 100f) * 10f).toInt(),
-            preampMb = (s.preamp.coerceIn(-12f, 12f) * 100f).toInt()
+            preampMb = if (eqActive) (s.preamp.coerceIn(-12f, 12f) * 100f).toInt() else 0
         )
         if (pending?.enabled == true) ensureBound()
         else if (!s.systemWide) {
