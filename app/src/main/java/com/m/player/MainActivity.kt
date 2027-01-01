@@ -1726,7 +1726,7 @@ override fun onIsPlayingChanged(v:Boolean){
   "system"->systemAccent
   else->coverAccent?:Color(0xFFE08A5A)
  }
- val accent by animateColorAsState(accentTarget,tween(450),label="dynamicAccent")
+ val accent by animateColorAsState(accentTarget,tween(1200,easing=androidx.compose.animation.core.CubicBezierEasing(0.42f,0f,0.58f,1f)),label="dynamicAccent")//v33:aksen/ambient pindah halus
  val onAccent=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White
  val actions=remember{Actions(
   play={list,i->playList(list,i)},
@@ -2072,14 +2072,14 @@ val LocalHazeState=androidx.compose.runtime.compositionLocalOf<HazeState?>{null}
  val dark=MaterialTheme.colorScheme.background.luminance()<.5f
  val scheme=MaterialTheme.colorScheme
  val surface=scheme.surfaceContainerLow
- val fillA=when{solid->.92f;subtle->.50f;else->.68f}
+ val fillA=when{solid->1f;subtle->.50f;else->.68f}//v33:panel/drawer background full
  val hazeState=LocalHazeState.current
  val blurOn=useHaze&&LocalMaterialBlur.current&&hazeState!=null
  // Blur nyala: alpha isi diturunkan karena Haze sudah memberi tint sendiri.
- val eff=if(blurOn)fillA*.55f else fillA
+ val eff=if(solid)1f else if(blurOn)fillA*.55f else fillA//v33:solid tidak diturunkan blur
  val fill=Brush.verticalGradient(listOf(
   surface.copy(alpha=(eff*1.28f).coerceAtMost(1f)),
-  surface.copy(alpha=eff*.82f)))
+  surface.copy(alpha=if(solid)1f else eff*.82f)))
  // Rim hairline: putih terang di tepi atas turun ke samar di bawah.
  // Tema terang tidak bisa pakai putih (putih di atas putih hilang), jadi
  // di sana rim pakai outlineVariant yang lebih gelap dari isinya.
@@ -2705,7 +2705,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
     // Panel drawer glass custom, juga di mode Manual.
     Column(Modifier.fillMaxWidth()
      .clip(RoundedCornerShape(28.dp))
-     .glassBg(RoundedCornerShape(28.dp),useHaze=false)
+     .glassBg(RoundedCornerShape(28.dp),useHaze=false,solid=true)//v33:drawer background full
      .padding(horizontal=4.dp,vertical=8.dp),
      verticalArrangement=Arrangement.spacedBy(3.dp)){
 
@@ -4264,7 +4264,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   .apply{colorFilter=crushFilter}
  private val prevPaint=android.graphics.Paint().apply{alpha=64}
  private val matrix=android.graphics.Matrix()
- private val fadeInterp=android.view.animation.PathInterpolator(0f,0f,0.3f,1f)
+ private val fadeInterp=android.view.animation.PathInterpolator(0.42f,0f,0.58f,1f)//v33:ease-in-out, awal fade tidak nyentak
  private fun rotAnim(to:Float,dur:Long)=android.animation.ValueAnimator.ofFloat(0f,to).apply{
   duration=dur;interpolator=android.view.animation.LinearInterpolator()
   repeatCount=android.animation.ValueAnimator.INFINITE}
@@ -4291,7 +4291,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
    0.7152f*android.graphics.Color.green(baseColor)+
    0.0722f*android.graphics.Color.blue(baseColor))/255f
   val t=((lum-0.18f)/0.30f).coerceIn(0f,1f)
-  val diag=1f+0.3f*t;val off=-72f*t
+  val diag=1f+0.15f*t;val off=-84f*t//v33:sampul terang di-crush lebih halus
   val cf=android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(
    floatArrayOf(diag,0f,0f,0f,off,0f,diag,0f,0f,off,0f,0f,diag,0f,off,0f,0f,0f,1f,0f)))
   finalPaint.colorFilter=cf;fadePaint.colorFilter=cf
@@ -4301,7 +4301,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
    val jx=if(col in 1..4)(rnd.nextFloat()-0.5f)*0.16f else 0f
    val jy=if(row in 1..4)(rnd.nextFloat()-0.5f)*0.16f else 0f
    mesh[i]=col/5f+jx;mesh[i+1]=row/5f+jy}
-  listOf(anim1,anim2,anim3).forEach{it.cancel();if(isAttachedToWindow&&!paused)it.start()}
+  listOf(anim1,anim2,anim3).forEach{if(!it.isStarted&&isAttachedToWindow&&!paused)it.start()}//v33:fase cahaya lanjut, tidak lompat saat ganti lagu
   invalidate()}
  fun setPaused(p:Boolean){
   if(paused==p)return;paused=p
@@ -4371,15 +4371,15 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
   val msrc=meshSrc!!;meshCanvas.setBitmap(msrc)
   meshCanvas.drawBitmap(buf,0f,0f,null);bufferCanvas.drawColor(baseColor)
   bufferCanvas.drawBitmapMesh(msrc,5,5,mverts,0,null,0,meshPaint)
-  overlayPaint.color=0x52000000;bufferCanvas.drawRect(0f,0f,bw.toFloat(),bh.toFloat(),overlayPaint)
-  overlayPaint.color=0x1A000000;bufferCanvas.drawRect(0f,0f,bw.toFloat(),bh.toFloat(),overlayPaint)
+  overlayPaint.color=0x66000000;bufferCanvas.drawRect(0f,0f,bw.toFloat(),bh.toFloat(),overlayPaint)
+  overlayPaint.color=0x26000000;bufferCanvas.drawRect(0f,0f,bw.toFloat(),bh.toFloat(),overlayPaint)
   blurBuffer(buf)
   if(prevValid)bufferCanvas.drawBitmap(prevFrame!!,0f,0f,prevPaint)
   prevCanvas.setBitmap(prevFrame);prevCanvas.drawBitmap(buf,0f,0f,null);prevValid=true
   val dst=android.graphics.RectF(0f,0f,width.toFloat(),height.toFloat())
   val snap=snapshot
   val fadeP=if(snap!=null&&snap.width==bw&&snap.height==bh)
-   fadeInterp.getInterpolation(((System.currentTimeMillis()-fadeStart)/500f).coerceIn(0f,1f)) else 1f
+   fadeInterp.getInterpolation(((System.currentTimeMillis()-fadeStart)/1400f).coerceIn(0f,1f)) else 1f
   if(fadeP<1f&&snap!=null){
    fadePaint.alpha=(255*(1f-fadeP)).roundToInt()
    canvas.drawBitmap(snap,null,dst,fadePaint)
@@ -4405,7 +4405,7 @@ class FlowingLightView(ctx:Context):android.view.View(ctx){
 // Blur background dari satu warna (seed Manual / warna Sistem): gradien
 // berlapis terang-gelap dari warna itu sendiri, bukan cover lagu.
 @Composable fun SeedBlurBg(color:Color){
- val c by animateColorAsState(color,tween(350),label="seedBlur")
+ val c by animateColorAsState(color,tween(1200,easing=androidx.compose.animation.core.CubicBezierEasing(0.42f,0f,0.58f,1f)),label="seedBlur")//v33:seed pindah halus
  Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
   lerp(c,Color.Black,.25f),lerp(c,Color.Black,.55f)))))
  Box(Modifier.fillMaxSize().background(Brush.radialGradient(
