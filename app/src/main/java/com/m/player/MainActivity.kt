@@ -2698,7 +2698,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
     listOf("songs" to Icons.Outlined.DiscFull,"albums" to Icons.Outlined.Album,
      "artists" to Icons.Outlined.Person,"folders" to Icons.Outlined.Folder,
      "playlists" to Icons.Outlined.QueueMusic),
-    listOf("scan" to Icons.Outlined.Radar,"aurora" to Icons.Outlined.AutoAwesome,
+    listOf("scan" to Icons.Outlined.Radar,"aurora" to Icons.Outlined.Tune,
      "settings" to Icons.Outlined.Settings))
    groups.forEachIndexed{gi,items->
     if(gi>0)Spacer(Modifier.height(14.dp))
@@ -2722,14 +2722,14 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
         drawerOpen=false}
        .padding(horizontal=6.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
        Box(Modifier.width(36.dp).height(36.dp),contentAlignment=Alignment.Center){
-        val yumaRes=when(id){"songs"->if(active)R.drawable.yuma_ic_home else R.drawable.yuma_ic_home_outline
-         "albums"->R.drawable.yuma_album;"artists"->R.drawable.yuma_person
-         "playlists"->if(active)R.drawable.yuma_ic_library else R.drawable.yuma_ic_library_outline
-         "aurora"->R.drawable.yuma_graphic_eq else->0}
+         
+          
+          
+          
         // Aktif: cuma ikon dan teks yang ikut aksen, bentuk drawer tetap.
         val iconTint=if(active)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-        if(yumaRes!=0)YumaIcon(yumaRes,iconTint,21.dp)
-        else Icon(ic,null,tint=iconTint,modifier=Modifier.size(21.dp))}
+         
+        Icon(ic,null,tint=iconTint,modifier=Modifier.size(21.dp))}
        Spacer(Modifier.width(6.dp))
        Text(tr(settings.lang,if(id=="scan")"scanDrawer" else id),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium.copy(fontSize=13.sp),
         color=if(active)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha=.85f),
