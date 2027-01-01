@@ -50,7 +50,7 @@ class SystemEqService : ISystemEq.Stub() {
                 b.enabled = bassStrength > 0
             } catch (t: Throwable) { Log.w(TAG, "BassBoost gagal", t) }
             try {
-                val l = loud ?: LoudnessEnhancer(1000, 0).also { loud = it }
+                val l = loud ?: LoudnessEnhancer(0).also { loud = it }
                 l.setTargetGain(preampMb.coerceIn(-1200, 1200))
                 l.enabled = preampMb != 0
             } catch (t: Throwable) { Log.w(TAG, "LoudnessEnhancer gagal", t) }
