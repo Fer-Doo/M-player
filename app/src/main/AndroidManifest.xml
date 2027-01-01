@@ -10,7 +10,7 @@
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
 <uses-permission android:name="android.permission.WAKE_LOCK"/>
-<uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
+<uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><uses-permission android:name="moe.shizuku.manager.permission.API_V23"/><uses-permission android:name="com.hamondev.shevery.permission.PRIVILEGED_API"/><queries><package android:name="com.hamondev.shevery"/><package android:name="moe.shizuku.privileged.api"/></queries>
 <application android:label="Mplayer" android:enableOnBackInvokedCallback="true" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@style/Theme.MPlayer" android:allowBackup="true" android:dataExtractionRules="@xml/data_extraction_rules" android:fullBackupContent="@xml/backup_rules" android:largeHeap="true">
 <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
 <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden|uiMode|screenLayout|fontScale">
@@ -68,4 +68,4 @@
 <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
 <meta-data android:name="android.appwidget.provider" android:resource="@xml/player_widget_info"/>
 </receiver>
-<provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="${applicationId}.shizuku" android:enabled="true" android:exported="true" android:multiprocess="false" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/></application></manifest>
+<provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="${applicationId}.shizuku" android:enabled="true" android:exported="true" android:multiprocess="false" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/><provider android:name=".SheveryProvider" android:authorities="${applicationId}.shevery" android:enabled="true" android:exported="true" android:multiprocess="false" android:permission="com.hamondev.shevery.permission.PRIVILEGED_API"/><meta-data android:name="com.hamondev.shevery.client.PRIVILEGED_API_SUPPORT" android:value="true"/></application></manifest>
