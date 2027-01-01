@@ -5426,7 +5426,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
      var sensH by remember{mutableIntStateOf(48)}
      val galeriScope=rememberCoroutineScope();val galeriPicker=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->if(uri!=null)galeriScope.launch(Dispatchers.IO){runCatching{val dest=java.io.File(ctx.filesDir,"galeri_bg_"+System.currentTimeMillis()+".jpg");ctx.contentResolver.openInputStream(uri)?.use{input->dest.outputStream().use{out->input.copyTo(out)}}?:error("stream kosong");val old=settings.galeriPath;withContext(Dispatchers.Main){onSettings(settings.copy(bgUtama="Galeri",galeriPath=dest.absolutePath))};if(old.isNotBlank()&&old!=dest.absolutePath)runCatching{java.io.File(old).delete()}}}};SetSection("Tampilan",top=0.dp)
      GroupCard(padV=12.dp){
-      LabelRow("Tema")
+      
       SegmentedRow(listOf("Sistem","Terang","Gelap"),
        when(settings.themeMode){"light"->"Terang";"system"->"Sistem";else->"Gelap"}){
        val id=when(it){"Terang"->"light";"Sistem"->"system";else->"dark"}
