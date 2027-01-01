@@ -5392,8 +5392,8 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
      val titles=mapOf(
       "display" to "Tampilan & Pemutar","lirik" to "Lirik",
       "playback" to "Pemutaran","shizuku" to "Shizuku","backup" to "Backup & Pulihkan")
-     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){rows.forEach{t->
-       Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).glassBg(RoundedCornerShape(28.dp),useHaze=false,subtle=true).border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(28.dp)).heightIn(min=48.dp).noRippleClick{onSection(t.first)}.padding(horizontal=16.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically){
+     GroupCard(padV=12.dp){Column(verticalArrangement=Arrangement.spacedBy(8.dp)){rows.forEach{t->
+       Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).glassBg(RoundedCornerShape(18.dp),useHaze=false,subtle=true).border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(18.dp)).heightIn(min=48.dp).noRippleClick{onSection(t.first)}.padding(start=14.dp,end=12.dp,top=12.dp,bottom=12.dp),verticalAlignment=Alignment.CenterVertically){
         PrefIconBox(t.second);Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)){
          Text(titles[t.first]?:t.first,style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
@@ -5406,9 +5406,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
            color=MaterialTheme.colorScheme.onSurfaceVariant)}}
         Icon(Icons.Outlined.ChevronRight,null,
          tint=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f),
-         modifier=Modifier.size(20.dp))}}}
-    }
-    section=="shizuku"->{ var shizukuTick by remember{mutableStateOf(0)};LaunchedEffect(Unit){while(true){kotlinx.coroutines.delay(1000);shizukuTick++}};GroupCard{ SettingSwitch("MEQ",settings.systemWide,true){onSettings(settings.copy(systemWide=it));if(it)SystemWide.connect(ctx)};Row(verticalAlignment=Alignment.CenterVertically){val szStatus=remember(shizukuTick){SystemWide.status(ctx)};Text(szStatus,Modifier.weight(1f),color=if(szStatus.contains("terhubung")||szStatus=="Shizuku siap")Color(0xFFFF9800) else Color.Red);TextButton(onClick={onSettings(settings.copy(systemWide=true));SystemWide.connect(ctx);shizukuTick++}){Text("Hubungkan / izin")}} }};section=="display"->{
+         modifier=Modifier.size(20.dp))}}}}} section=="shizuku"->{ var shizukuTick by remember{mutableStateOf(0)};LaunchedEffect(Unit){while(true){kotlinx.coroutines.delay(1000);shizukuTick++}};GroupCard{ SettingSwitch("MEQ",settings.systemWide,true){onSettings(settings.copy(systemWide=it));if(it)SystemWide.connect(ctx)};Row(verticalAlignment=Alignment.CenterVertically){val szStatus=remember(shizukuTick){SystemWide.status(ctx)};Text(szStatus,Modifier.weight(1f),color=if(szStatus.contains("terhubung")||szStatus=="Shizuku siap")Color(0xFFFF9800) else Color.Red);TextButton(onClick={onSettings(settings.copy(systemWide=true));SystemWide.connect(ctx);shizukuTick++}){Text("Hubungkan / izin")}} }};section=="display"->{
      // Dua card saja: TAMPILAN dan PEMUTAR. Label kategori di luar card,
      // baris di dalam card tanpa kotak kaca sendiri supaya tidak terbaca
      // sebagai card bertumpuk.
