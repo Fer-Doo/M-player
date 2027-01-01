@@ -1,6 +1,6 @@
 plugins{id("com.android.application");id("org.jetbrains.kotlin.android");id("org.jetbrains.kotlin.plugin.compose");id("com.google.devtools.ksp");id("org.jetbrains.kotlin.plugin.serialization");id("androidx.baselineprofile")}
 android{namespace="com.m.player";compileSdk=35
-defaultConfig{applicationId="com.m.player";minSdk=26;targetSdk=34;versionCode=306;versionName="v46"}
+defaultConfig{applicationId="com.m.player";minSdk=26;targetSdk=34;versionCode=307;versionName="v47"}
 buildTypes{release{isMinifyEnabled=true;isShrinkResources=true;proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"),"proguard-rules.pro")}
  // Varian untuk macrobenchmark: sama seperti release (R8 aktif) tapi
  // ditandatangani debug supaya bisa dipasang di perangkat uji.
@@ -115,3 +115,23 @@ val buildTagsLibrary by tasks.registering {
     }
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(buildTagsLibrary) }
+
+// Screenshot preview headless (v47): Roborazzi + Robolectric hanya untuk unit test,
+// tidak masuk APK (testImplementation). Paparazzi butuh library module, proyek ini
+// hanya punya modul aplikasi :app, jadi Roborazzi yang cocok.
+android {
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+}
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.32.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.32.0")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.compose.ui:ui-tooling-preview")
+    testImplementation("androidx.test.ext:junit:1.2.1")
+}
