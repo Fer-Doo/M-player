@@ -2459,7 +2459,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
        color=when{t.first=="Putar"->if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White
         t.first=="Hapus"->Color(0xFFFF8A80);else->MaterialTheme.colorScheme.onSurface})}}}}
 }
-@Composable fun BassPreKeras(settings:Settings,accent:Color,onSettings:(Settings)->Unit){Column(verticalArrangement=Arrangement.spacedBy(2.dp)){Row{Text("Bass Boost",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("%d%%".format(settings.bass.toInt()))};ThinSlider(settings.bass,{onSettings(settings.copy(bass=it))},accent,Modifier.fillMaxWidth(),0f,100f);Row{Text("Pre-Amp",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("%+.1f dB".format(settings.preamp))};ThinSlider(settings.preamp,{onSettings(settings.copy(preamp=it))},accent,Modifier.fillMaxWidth(),-12f,12f);Row{Text("Keras suara",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("%+.1f dB".format(settings.loudnessDb))};ThinSlider(settings.loudnessDb,{onSettings(settings.copy(loudnessDb=kotlin.math.round(it*2f)/2f))},accent,Modifier.fillMaxWidth(),0f,10f)}} @Composable fun AllEqPanel(ctx:Context,prefs:SharedPreferences,settings:Settings,accent:Color,onSettings:(Settings)->Unit){ val presets=listOf("FLAT" to listOf(0f,0f,0f,0f,0f,0f,0f,0f,0f,0f),"BASS" to listOf(6f,5f,3f,1f,0f,0f,0f,0f,1f,2f),"VOCAL" to listOf(-2f,-1f,0f,2f,4f,4f,3f,2f,1f,0f),"CLUB" to listOf(5f,4f,2f,0f,-1f,0f,1f,2f,3f,4f),"ROCK" to listOf(4f,3f,1f,-1f,-1f,1f,2f,3f,4f,4f)); var holding by remember{mutableStateOf(false)}; var presetName by remember{mutableStateOf("")}; var savedTick by remember{mutableStateOf(0)}; var shizukuTick by remember{mutableStateOf(0)};LaunchedEffect(Unit){while(true){delay(1000);shizukuTick++}}; Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp).glassBg(RoundedCornerShape(24.dp),useHaze=false,subtle=true).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){ SegmentedRow(presets.map{it.first},presets.firstOrNull{it.second==settings.eqGains}?.first?:""){name->presets.firstOrNull{it.first==name}?.let{onSettings(settings.copy(eqOn=true,autoEqOn=false,eqBands=10,eqGains=it.second))}}; androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(110.dp)){ val pts=(0 until 10).map{i->androidx.compose.ui.geometry.Offset(size.width*i/9f,size.height/2f-(settings.eqGains.getOrElse(i){0f}.coerceIn(-12f,12f)/12f)*(size.height/2f-8f))}; drawLine(Color.Gray.copy(alpha=0.4f),androidx.compose.ui.geometry.Offset(0f,size.height/2f),androidx.compose.ui.geometry.Offset(size.width,size.height/2f),strokeWidth=2f); for(i in 0 until pts.lastIndex)drawLine(accent,pts[i],pts[i+1],strokeWidth=4f); pts.forEach{drawCircle(accent,radius=7f,center=it)} }; Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){listOf("31","62","125","250","500","1k","2k","4k","8k","16k").forEach{Text(it,fontSize=9.sp,color=Color.Gray)}}; BassPreKeras(settings,accent,onSettings); Row{Text("Smart Dynamic Bass",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("${(if(settings.smartDynamicBass)settings.smartBassLevel else 0f).toInt()}%")}; ThinSlider(if(settings.smartDynamicBass)settings.smartBassLevel else 0f,{onSettings(settings.copy(smartBassLevel=it,smartDynamicBass=it>0f))},accent,Modifier.fillMaxWidth(),0f,100f); if(settings.viper){var firMenu by remember{mutableStateOf(false)};val firPresets=listOf("studio" to "Studio","hall" to "Hall","club" to "Club","vocal" to "Vocal");Box{OutlinedButton(onClick={firMenu=true},shape=ShapePill){Text("Preset FIR: "+(firPresets.firstOrNull{it.first==settings.viperFir}?.second?:"Studio")+" \u25BE",fontWeight=FontWeight.Bold)};DropdownMenu(expanded=firMenu,onDismissRequest={firMenu=false}){firPresets.forEach{(id,label)->DropdownMenuItem(text={Text(label)},onClick={firMenu=false;onSettings(settings.copy(viperFir=id))})}}};Text("Bass \u2022 Clarity \u2022 Surround \u2022 Dynamic System \u2014 diolah di DSP Rust, tanpa Shizuku/root.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};Row(verticalAlignment=Alignment.CenterVertically){Text("Virtualizer",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("${settings.virt.toInt()}",fontWeight=FontWeight.Bold,color=accent)};ThinSlider(settings.virt,{onSettings(settings.copy(virt=it))},accent,Modifier.fillMaxWidth(),0f,100f); Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).glassBg(RoundedCornerShape(18.dp),useHaze=false,subtle=true).then(if(holding)Modifier.background(accent.copy(alpha=0.25f))else Modifier).pointerInput(Unit){detectTapGestures(onPress={holding=true;SystemWide.setBypass(true);try{tryAwaitRelease()}finally{holding=false;SystemWide.setBypass(false)}})}.padding(vertical=14.dp),contentAlignment=Alignment.Center){Text(if(holding)"A: tanpa MEQ (lepas untuk B)"else "Tahan untuk A/B: dengar tanpa MEQ",fontWeight=FontWeight.SemiBold)}; Text("Preset Manager",fontWeight=FontWeight.SemiBold); Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){ OutlinedTextField(presetName,{presetName=it},Modifier.weight(1f),label={Text("Nama preset")},singleLine=true); Button(onClick={val n=presetName.trim().replace("|","").replace(";","");if(n.isNotEmpty()){val entry=n+"|"+settings.eqGains.joinToString(",")+"|"+settings.bass+"|"+settings.preamp+"|"+settings.smartBassLevel;val old=prefs.getString("allEqPresets","")?:"";val kept=old.split(";").filter{it.isNotBlank()&&!it.startsWith(n+"|")};prefs.edit().putString("allEqPresets",(kept+entry).joinToString(";")).apply();presetName="";savedTick++}}){Text("Simpan")} }; val saved=remember(savedTick){(prefs.getString("allEqPresets","")?:"").split(";").filter{it.isNotBlank()}}; saved.forEach{entry->val parts=entry.split("|");if(parts.size>=5){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(parts[0],Modifier.weight(1f));TextButton(onClick={onSettings(settings.copy(eqOn=true,autoEqOn=false,eqBands=10,eqGains=parts[1].split(",").map{it.toFloatOrNull()?:0f},bass=parts[2].toFloatOrNull()?:settings.bass,preamp=parts[3].toFloatOrNull()?:settings.preamp,smartBassLevel=parts[4].toFloatOrNull()?:50f,smartDynamicBass=(parts[4].toFloatOrNull()?:0f)>0f))}){Text("Pakai")};TextButton(onClick={prefs.edit().putString("allEqPresets",saved.filter{it!=entry}.joinToString(";")).apply();savedTick++}){Text("Hapus")}}}} } } @Composable fun SettingSwitch(label:String,value:Boolean,enabled:Boolean=true,onChange:(Boolean)->Unit){
+@Composable fun BassPreKeras(settings:Settings,accent:Color,onSettings:(Settings)->Unit){Column(verticalArrangement=Arrangement.spacedBy(2.dp)){Row{Text("Bass Boost",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("%d%%".format(settings.bass.toInt()))};ThinSlider(settings.bass,{onSettings(settings.copy(bass=it))},accent,Modifier.fillMaxWidth(),0f,100f);Row{Text("Pre-Amp",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("%+.1f dB".format(settings.preamp))};ThinSlider(settings.preamp,{onSettings(settings.copy(preamp=it))},accent,Modifier.fillMaxWidth(),-12f,12f);Row{Text("Keras suara",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("%+.1f dB".format(settings.loudnessDb))};ThinSlider(settings.loudnessDb,{onSettings(settings.copy(loudnessDb=kotlin.math.round(it*2f)/2f))},accent,Modifier.fillMaxWidth(),0f,10f)}} @Composable fun AllEqPanel(ctx:Context,prefs:SharedPreferences,settings:Settings,accent:Color,onSettings:(Settings)->Unit){ val presets=listOf("FLAT" to listOf(0f,0f,0f,0f,0f,0f,0f,0f,0f,0f),"BASS" to listOf(6f,5f,3f,1f,0f,0f,0f,0f,1f,2f),"VOCAL" to listOf(-2f,-1f,0f,2f,4f,4f,3f,2f,1f,0f),"CLUB" to listOf(5f,4f,2f,0f,-1f,0f,1f,2f,3f,4f),"ROCK" to listOf(4f,3f,1f,-1f,-1f,1f,2f,3f,4f,4f)); var holding by remember{mutableStateOf(false)}; var presetName by remember{mutableStateOf("")}; var savedTick by remember{mutableStateOf(0)}; var shizukuTick by remember{mutableStateOf(0)};LaunchedEffect(Unit){while(true){delay(1000);shizukuTick++}}; Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp).glassBg(RoundedCornerShape(24.dp),useHaze=false,subtle=true).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){ SegmentedRow(presets.map{it.first},presets.firstOrNull{it.second==settings.eqGains}?.first?:""){name->presets.firstOrNull{it.first==name}?.let{onSettings(settings.copy(eqOn=true,autoEqOn=false,eqBands=10,eqGains=it.second))}}; androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(110.dp)){ val pts=(0 until 10).map{i->androidx.compose.ui.geometry.Offset(size.width*i/9f,size.height/2f-(settings.eqGains.getOrElse(i){0f}.coerceIn(-12f,12f)/12f)*(size.height/2f-8f))}; drawLine(Color.Gray.copy(alpha=0.4f),androidx.compose.ui.geometry.Offset(0f,size.height/2f),androidx.compose.ui.geometry.Offset(size.width,size.height/2f),strokeWidth=2f); for(i in 0 until pts.lastIndex)drawLine(accent,pts[i],pts[i+1],strokeWidth=4f); pts.forEach{drawCircle(accent,radius=7f,center=it)} }; Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){listOf("31","62","125","250","500","1k","2k","4k","8k","16k").forEach{Text(it,fontSize=9.sp,color=Color.Gray)}}; BassPreKeras(settings,accent,onSettings); Row{Text("Smart Dynamic Bass",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("${(if(settings.smartDynamicBass)settings.smartBassLevel else 0f).toInt()}%")}; ThinSlider(if(settings.smartDynamicBass)settings.smartBassLevel else 0f,{onSettings(settings.copy(smartBassLevel=it,smartDynamicBass=it>0f))},accent,Modifier.fillMaxWidth(),0f,100f); if(settings.viper){var firMenu by remember{mutableStateOf(false)};val firPresets=listOf("studio" to "Studio","hall" to "Hall","club" to "Club","vocal" to "Vocal");Box{OutlinedButton(onClick={firMenu=true},shape=ShapePill){Text("Preset FIR: "+(firPresets.firstOrNull{it.first==settings.viperFir}?.second?:"Studio")+" \u25BE",fontWeight=FontWeight.Bold)};DropdownMenu(expanded=firMenu,onDismissRequest={firMenu=false}){firPresets.forEach{(id,label)->DropdownMenuItem(text={Text(label)},onClick={firMenu=false;onSettings(settings.copy(viperFir=id))})}}};Text("Bass \u2022 Clarity \u2022 Surround \u2022 Dynamic System \u2014 diolah di DSP Rust, tanpa Shizuku/root.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};Row(verticalAlignment=Alignment.CenterVertically){Text("Virtualizer",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("${settings.virt.toInt()}",fontWeight=FontWeight.Bold,color=accent)};ThinSlider(settings.virt,{onSettings(settings.copy(virt=it))},accent,Modifier.fillMaxWidth(),0f,100f); Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).glassBg(RoundedCornerShape(18.dp),useHaze=false,subtle=true).then(if(holding)Modifier.background(accent.copy(alpha=0.25f))else Modifier).pointerInput(Unit){detectTapGestures(onPress={holding=true;SystemWide.setBypass(true);try{tryAwaitRelease()}finally{holding=false;SystemWide.setBypass(false)}})}.padding(vertical=14.dp),contentAlignment=Alignment.Center){Text(if(holding)"A: tanpa MEQ"else "Tahan untuk A/B: dengar tanpa MEQ",fontWeight=FontWeight.SemiBold)}; Text("Preset Manager",fontWeight=FontWeight.SemiBold); Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){ OutlinedTextField(presetName,{presetName=it},Modifier.weight(1f),label={Text("Nama preset")},singleLine=true); Button(onClick={val n=presetName.trim().replace("|","").replace(";","");if(n.isNotEmpty()){val entry=n+"|"+settings.eqGains.joinToString(",")+"|"+settings.bass+"|"+settings.preamp+"|"+settings.smartBassLevel;val old=prefs.getString("allEqPresets","")?:"";val kept=old.split(";").filter{it.isNotBlank()&&!it.startsWith(n+"|")};prefs.edit().putString("allEqPresets",(kept+entry).joinToString(";")).apply();presetName="";savedTick++}}){Text("Simpan")} }; val saved=remember(savedTick){(prefs.getString("allEqPresets","")?:"").split(";").filter{it.isNotBlank()}}; saved.forEach{entry->val parts=entry.split("|");if(parts.size>=5){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(parts[0],Modifier.weight(1f));TextButton(onClick={onSettings(settings.copy(eqOn=true,autoEqOn=false,eqBands=10,eqGains=parts[1].split(",").map{it.toFloatOrNull()?:0f},bass=parts[2].toFloatOrNull()?:settings.bass,preamp=parts[3].toFloatOrNull()?:settings.preamp,smartBassLevel=parts[4].toFloatOrNull()?:50f,smartDynamicBass=(parts[4].toFloatOrNull()?:0f)>0f))}){Text("Pakai")};TextButton(onClick={prefs.edit().putString("allEqPresets",saved.filter{it!=entry}.joinToString(";")).apply();savedTick++}){Text("Hapus")}}}} } } @Composable fun SettingSwitch(label:String,value:Boolean,enabled:Boolean=true,onChange:(Boolean)->Unit){
  // Pola screenshot Tampilan Yuma: ikon kotak peach, kartu segmented
  // radius 20 cokelat gelap, switch pil thumb aksen. Tanpa fitur baru.
  Row(Modifier.fillMaxWidth().padding(bottom=8.dp).heightIn(min=60.dp)
@@ -3096,7 +3096,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
  LaunchedEffect(song.id){withContext(Dispatchers.IO){
   val rows=mutableListOf<Pair<String,String>>()
   try{val r=MediaMetadataRetriever();r.setDataSource(song.path)
-   r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.let{rows+="Bitrate (tag)" to "${(it.toLongOrNull()?:0)/1000} kbps"}
+   r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.let{rows+="Bitrate" to "${(it.toLongOrNull()?:0)/1000} kbps"}
    if(Build.VERSION.SDK_INT>=31){
     r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.let{
      val hz=it.toIntOrNull()?:0;if(hz>0)rows+="Sample rate" to "${hz/1000f} kHz"}
@@ -3122,7 +3122,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
    File(File(song.path).parent,File(song.path).nameWithoutExtension+".$ext").exists()}
   rows+="Sumber lirik" to when{
    sidecar!=null->"Sidecar .${sidecar.uppercase()}"
-   !embeddedLyrics(ctx,song).isNullOrBlank()->"Embedded (EM)"
+   !embeddedLyrics(ctx,song).isNullOrBlank()->"Embedded"
    else->LyricsMulti.cached(song)?.source?.takeIf{it.isNotBlank()}?:"Tidak ada"}
   withContext(Dispatchers.Main){extra=rows}
  }}
@@ -3363,7 +3363,7 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
     label={Text("Nomor Track")},singleLine=true)}
   Spacer(Modifier.height(10.dp))
   SimTextField(lyrics,{lyrics=it},Modifier.fillMaxWidth(),
-   label={Text(if(lyricsLoaded)"Lirik (embedded)" else "Lirik, lagi dimuat...")},
+   label={Text(if(lyricsLoaded)"Lirik" else "Lirik, lagi dimuat...")},
    minLines=6,maxLines=10)
   Spacer(Modifier.height(12.dp))
   OutlinedButton(onClick={
@@ -3781,7 +3781,7 @@ fun storageRoots(sorted:List<Song>):List<String>{
     verticalAlignment=Alignment.CenterVertically){
     Icon(Icons.Outlined.FileDownload,null,Modifier.size(19.dp))
     Spacer(Modifier.width(7.dp))
-    Text("Impor (.txt)",fontSize=14.5.sp,fontWeight=FontWeight.ExtraBold)}}
+    Text("Impor",fontSize=14.5.sp,fontWeight=FontWeight.ExtraBold)}}
  if(playlists.isEmpty()){
   Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.Center,
    horizontalAlignment=Alignment.CenterHorizontally){
@@ -4709,7 +4709,7 @@ Box(Modifier.fillMaxSize()
      InfoCard{
       Text("Informasi Audio",fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium,color=Color.White,
        modifier=Modifier.padding(top=10.dp))
-      Text("Direct Output Mode (beta)",style=MaterialTheme.typography.bodySmall,
+      Text("Direct Output Mode",style=MaterialTheme.typography.bodySmall,
        color=Color.White.copy(alpha=.55f))
       listOf("Format" to "${extOf(s).uppercase()} · ${qualityOf(s)}",
        "Bitrate ±" to "${bitrateKbps(s)} kbps","Ukuran" to fmtSize(s.size),
@@ -5411,7 +5411,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
          tint=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f),
          modifier=Modifier.size(20.dp))}}}
     }
-    section=="shizuku"->{ var shizukuTick by remember{mutableStateOf(0)};LaunchedEffect(Unit){while(true){kotlinx.coroutines.delay(1000);shizukuTick++}};GroupCard{ SettingSwitch("MEQ (system-wide)",settings.systemWide,true){onSettings(settings.copy(systemWide=it));if(it)SystemWide.connect(ctx)};Row(verticalAlignment=Alignment.CenterVertically){val szStatus=remember(shizukuTick){SystemWide.status(ctx)};Text(szStatus,Modifier.weight(1f),color=if(szStatus.contains("terhubung")||szStatus=="Shizuku siap")Color(0xFFFF9800) else Color.Red);TextButton(onClick={onSettings(settings.copy(systemWide=true));SystemWide.connect(ctx);shizukuTick++}){Text("Hubungkan / izin")}} }};section=="display"->{
+    section=="shizuku"->{ var shizukuTick by remember{mutableStateOf(0)};LaunchedEffect(Unit){while(true){kotlinx.coroutines.delay(1000);shizukuTick++}};GroupCard{ SettingSwitch("MEQ",settings.systemWide,true){onSettings(settings.copy(systemWide=it));if(it)SystemWide.connect(ctx)};Row(verticalAlignment=Alignment.CenterVertically){val szStatus=remember(shizukuTick){SystemWide.status(ctx)};Text(szStatus,Modifier.weight(1f),color=if(szStatus.contains("terhubung")||szStatus=="Shizuku siap")Color(0xFFFF9800) else Color.Red);TextButton(onClick={onSettings(settings.copy(systemWide=true));SystemWide.connect(ctx);shizukuTick++}){Text("Hubungkan / izin")}} }};section=="display"->{
      // Dua card saja: TAMPILAN dan PEMUTAR. Label kategori di luar card,
      // baris di dalam card tanpa kotak kaca sendiri supaya tidak terbaca
      // sebagai card bertumpuk.
@@ -5558,7 +5558,7 @@ var fontOpen by remember{mutableStateOf(false)};Box{
         .padding(horizontal=16.dp,vertical=9.dp),fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.bodyMedium,
         color=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)}}
      PrefSwitch(prefs,"notifLyricBtn","Tombol lirik di notifikasi",true)
-     PrefSwitch(prefs,"notifCloseBtn","Tombol tutup (X) di notifikasi",true)}}
+     PrefSwitch(prefs,"notifCloseBtn","Tombol tutup di notifikasi",true)}}
     section=="backup"->{
      Spacer(Modifier.height(4.dp))
      BackupSection(ctx,prefs,settings,onSettings,onImported,snackbar)
@@ -5908,7 +5908,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
   if(settings.autoEqOn)"Preset ${settings.presetName}" else if(settings.eqOn)"EQ manual" else null,
   if(settings.bass>0f)"Bass trim" else null,
   if(settings.virt>0f)"Stereo width" else null,
-  if(settings.loudnessDb>0f)"Keras suara (makeup)" else null,
+  if(settings.loudnessDb>0f)"Keras suara" else null,
   if(settings.reverbPreset>=0)"Hall convolver IR" else null,
   if(settings.compressor)"Compressor" else null,
   if(settings.limiter)"Limiter" else null)
@@ -5940,7 +5940,7 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
      settings.garamEngine&&Garam.unsupportedFormat->
       "DSP+: tidak mendukung format ini, memakai jalur biasa."
      settings.garamEngine&&Garam.lastError.isNotBlank()->"Gagal: ${Garam.lastError}."
-     else->"Decode + DSP Rust mandiri (AAudio)."},
+     else->"Decode + DSP Rust mandiri."},
     style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
    if(Garam.active&&Garam.gainInfo.isNotBlank())Text("Gain: ${Garam.gainInfo}",
     style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -6020,17 +6020,17 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
     "Bitrate" to brText,
     "Decoder" to if(Garam.active)"DSP+" else "Mplay",
     "ReplayGain" to when{
-     locked->"dilewati (bit-perfect)"
+     locked->"dilewati"
      !settings.replayGain->"mati"
      rgDb==null->"tag tidak ada di lagu ini, gain 0,0 dB"
      else->"${if(settings.rgMode=="album")"Album" else "Track"} ${signedDb(rgDb)} dB dari tag"+
-      if(rgDb>0)" (dibatasi volume maks)" else ""},
+      if(rgDb>0)"" else ""},
     "DSP aktif" to if(locked)"tidak ada, semua dilewati"
      else if(dspAktif.isEmpty())"tidak ada" else dspAktif.joinToString(", "),
     "Volume player" to if(Garam.active)"Mplay 100% · cermin Mplay 0%" else "${(player.volume*100).roundToInt()}%",
     "Keluaran" to outputDeviceName(ctx),
     "Sample rate keluaran" to if(Garam.active)Garam.streamInfo.substringAfter("stream ","AAudio") else outputSampleRate(ctx),
-    "Bit-perfect" to if(locked)"aktif, DSP dilewati"+if(Garam.active)" (AAudio shared, bisa resample mixer)" else " (bukan USB exclusive)"
+    "Bit-perfect" to if(locked)"aktif, DSP dilewati"+if(Garam.active)"" else ""
      else "mati"
    ).forEach{(label,value)->
     Row(Modifier.fillMaxWidth().padding(vertical=5.dp),
@@ -6134,7 +6134,7 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
     Text("Model diambil dari database AutoEq saat dicari, tidak disimpan di aplikasi.",
      Modifier.padding(top=8.dp),style=MaterialTheme.typography.labelMedium,
      color=MaterialTheme.colorScheme.onSurfaceVariant)
-   Text("Sumber preset: AutoEq oleh jaakkopasanen (MIT). Atribusi pengukuran " +
+   Text("Sumber preset: jaakkopasanen (MIT). Atribusi pengukuran " +
     "mengikuti folder hasil AutoEq; kurva diterapkan ke EQ parametrik yang sudah ada.",
     Modifier.padding(top=10.dp),style=MaterialTheme.typography.labelSmall,
     color=MaterialTheme.colorScheme.onSurfaceVariant)}
