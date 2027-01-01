@@ -5454,7 +5454,7 @@ var fontOpen by remember{mutableStateOf(false)};Box{
       if(fontOpen)SmallChoicePopup(listOf("kecil" to "Kecil","sedang" to "Sedang","besar" to "Besar"),when{settings.fontScale<0.95f->"kecil";settings.fontScale<1.1f->"sedang";else->"besar"},48.dp,above=true,onPick={id->onSettings(settings.copy(fontScale=when(id){"kecil"->0.9f;"besar"->1.2f;else->1f}));fontOpen=false},onDismiss={fontOpen=false})}
        
        
-      RowSwitch("Blur",settings.materialBlur){onSettings(settings.copy(materialBlur=it))}
+      RowSwitch("Kaca",settings.materialBlur){onSettings(settings.copy(materialBlur=it))}
       RowSwitch("Getar",settings.haptics){onSettings(settings.copy(haptics=it))}
      }
      SetSection("Pemutar")
