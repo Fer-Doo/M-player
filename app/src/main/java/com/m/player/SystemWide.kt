@@ -77,7 +77,7 @@ object SystemWide {
     private var listenersAdded = false
     private var pending: Pending? = null
     private var lastKey: String? = null
-    private var appCtx: Context? = null
+    private var appCtx: Context? = null; private var bypass = false; private var lastSettings: Settings? = null
     private val handler = Handler(Looper.getMainLooper())
     private val sendRunnable = Runnable { sendNow() }
 
@@ -98,7 +98,7 @@ object SystemWide {
         }
     } catch (_: Throwable) { "Shizuku tidak aktif" }
 
-    fun apply(ctx: Context, s: Settings) {
+    fun setBypass(b: Boolean) { if (bypass == b) return; bypass = b; val ctx = appCtx; val s = lastSettings; if (ctx != null && s != null) apply(ctx, s) } fun apply(ctx: Context, s: Settings) { lastSettings = s
         appCtx = ctx.applicationContext
         addListenersOnce()
         val smart = floatArrayOf(3f, 2.5f, 1.5f, 0.5f, 0f, 0f, 0f, 0f, 0f, 0f)
@@ -109,7 +109,7 @@ object SystemWide {
         }
         pending = Pending(
             gains = gains,
-            enabled = s.systemWide && !s.bitPerfect,
+            enabled = s.systemWide && !s.bitPerfect && !bypass,
             bass = (s.bass.coerceIn(0f, 100f) * 10f).toInt(),
             preampMb = (s.preamp.coerceIn(-12f, 12f) * 100f).toInt()
         )
