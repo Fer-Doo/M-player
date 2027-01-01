@@ -53,9 +53,9 @@ fun PopupWarnaPreview() {
 class PopupWarnaScreenshotTest {
     @get:Rule val rule = createComposeRule()
 
-    @Test fun popupWarna() {
+    @Test(timeout=180000) fun popupWarna() {
         rule.setContent { PopupWarnaPreview() }
-        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(500)
         rule.onRoot().captureRoboImage(File(outDir, "04-popup-warna.png"))
     }
 }
@@ -73,12 +73,12 @@ class ScreenshotTest {
             Manifest.permission.READ_EXTERNAL_STORAGE,
             Manifest.permission.POST_NOTIFICATIONS,
         )
-        runCatching { rule.activityRule.scenario.recreate() }
+        rule.mainClock.autoAdvance=false; runCatching { rule.activityRule.scenario.recreate() }
     }
 
     private fun settle() {
         runCatching { rule.mainClock.advanceTimeBy(800) }
-        runCatching { rule.waitForIdle() }
+        runCatching { rule.mainClock.advanceTimeBy(500) }
     }
 
     private fun capture(name: String) {
@@ -144,7 +144,7 @@ class ScreenshotTest {
         }
     }
 
-    @Test fun layarUtama() {
+    @Test(timeout=180000) fun layarUtama() {
         settle()
         capture("00-beranda.png")
 
