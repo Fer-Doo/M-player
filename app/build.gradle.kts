@@ -42,11 +42,8 @@ roborazzi {
         enable = true
         packages = listOf("com.m.player")
         includePrivatePreviews = true
-        robolectricConfig = com.github.takahirom.roborazzi.RobolectricConfig(
-            sdk = 34,
-            qualifiers = "id-w411dp-h891dp-xhdpi",
-        )
     }
+    
 }
 dependencies {
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose-preview-scanner-support:1.32.0")
