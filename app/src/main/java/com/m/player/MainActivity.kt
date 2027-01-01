@@ -5178,7 +5178,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
    val dragged by state.interactionSource.collectIsDraggedAsState()
    var manualUntil by remember(s.id){mutableLongStateOf(0L)}
    LaunchedEffect(dragged){if(dragged)manualUntil=System.currentTimeMillis()+4000}
-   val center=prefs.getBoolean("lirikTengah",true)
+   val center=true
    val base=prefs.getFloat("lirikUkuranPx",
     when(prefs.getString("lirikUkuran","Sedang")){"Kecil"->14f;"Besar"->19f;else->17f}).sp
    val density=androidx.compose.ui.platform.LocalDensity.current
@@ -5288,7 +5288,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
   Column(Modifier.padding(horizontal=8.dp)){
   PrefSlider(prefs,"lirikUkuranPx","Ukuran teks",17f,13f..26f,accent){
    "${it.toInt()} sp"}
-  PrefSwitch(prefs,"lirikTengah","Baris aktif di tengah",true)
+  
   ValueChips(prefs,"lirikKetebalan",listOf("Biasa","Tebal","Sangat Tebal"),"Tebal",
    label="Ketebalan font",rowMinHeight=58.dp)
   PrefSwitch(prefs,"lirikBlur","Efek kabur",true)
@@ -5497,7 +5497,7 @@ var fontOpen by remember{mutableStateOf(false)};Box{
       SettingSwitch("Aktif",settings.lyricsOn){onSettings(settings.copy(lyricsOn=it))}
       PrefSlider(prefs,"lirikUkuranPx","Ukuran teks",17f,13f..26f,accent){
        "${it.toInt()} sp"}
-      PrefSwitch(prefs,"lirikTengah","Baris aktif di tengah",true)
+      
       ValueChips(prefs,"lirikKetebalan",listOf("Biasa","Tebal","Sangat Tebal"),"Tebal",
        label="Ketebalan font")
       PrefSwitch(prefs,"lirikBlur","Efek kabur",true)
