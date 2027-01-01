@@ -5927,20 +5927,12 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
     
    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("Equalizer manual",settings.eqOn,dspOn&&!settings.engineTone){
     onSettings(settings.copy(eqOn=it,autoEqOn=if(it)false else settings.autoEqOn,engineTone=if(it)false else settings.engineTone))}
-   };Box(Modifier.weight(1f)){SettingSwitch("AutoEQ (preset perangkat)",settings.autoEqOn,dspOn){
+   };Box(Modifier.weight(1f)){SettingSwitch("AutoEQ",settings.autoEqOn,dspOn){
     onSettings(settings.copy(autoEqOn=it,eqOn=if(it)false else settings.eqOn))}}}
 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("EngineTone",settings.engineTone,dspOn&&!settings.eqOn){onSettings(settings.copy(engineTone=it,eqOn=if(it)false else settings.eqOn))}
  
-}};Text("Auto balance bass-treble bening; AutoEQ perangkat tetap jalan.",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=11.sp)
- 
-   Text(when{
-     locked->"Bit-perfect: EQ dilewati."
-     settings.autoEqOn->"AutoEQ hidup: ${settings.presetName}."
-     settings.eqOn->"EQ manual hidup."
-     else->"Saling eksklusif otomatis."},
-    style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-       SettingSwitch("DSP+",settings.garamEngine,Garam.available){
-    onSettings(settings.copy(garamEngine=it ))};Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("Viper",settings.viper,Garam.available){onSettings(settings.copy(viper=it,garamEngine=if(it)true else settings.garamEngine))}};Box(Modifier.weight(1f)){SettingSwitch("allEQ",settings.systemWide,true){onSettings(settings.copy(systemWide=it))}}};if(settings.systemWide){AllEqPanel(ctx,prefs,settings,accent,onSettings)};if(settings.viper){var firMenu by remember{mutableStateOf(false)};val firPresets=listOf("studio" to "Studio","hall" to "Hall","club" to "Club","vocal" to "Vocal");Box{OutlinedButton(onClick={firMenu=true},shape=ShapePill){Text("Preset FIR: "+(firPresets.firstOrNull{it.first==settings.viperFir}?.second?:"Studio")+" \u25BE",fontWeight=FontWeight.Bold)};DropdownMenu(expanded=firMenu,onDismissRequest={firMenu=false}){firPresets.forEach{(id,label)->DropdownMenuItem(text={Text(label)},onClick={firMenu=false;onSettings(settings.copy(viperFir=id))})}}};Text("Bass \u2022 Clarity \u2022 Surround \u2022 Dynamic System \u2014 diolah di DSP Rust, tanpa Shizuku/root.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+};Box(Modifier.weight(1f)){SettingSwitch("DSP+",settings.garamEngine,Garam.available){onSettings(settings.copy(garamEngine=it))}}};Text(when{locked->"Bit-perfect: EQ dilewati";settings.autoEqOn->"AutoEQ hidup · auto balance bening";settings.eqOn->"EQ manual · auto balance bening";else->"Auto balance bening · AutoEQ tetap jalan"},color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp,maxLines=1)
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("Viper",settings.viper,Garam.available){onSettings(settings.copy(viper=it,garamEngine=if(it)true else settings.garamEngine))}};Box(Modifier.weight(1f)){SettingSwitch("allEQ",settings.systemWide,true){onSettings(settings.copy(systemWide=it))}}};if(settings.systemWide){AllEqPanel(ctx,prefs,settings,accent,onSettings)};if(settings.viper){var firMenu by remember{mutableStateOf(false)};val firPresets=listOf("studio" to "Studio","hall" to "Hall","club" to "Club","vocal" to "Vocal");Box{OutlinedButton(onClick={firMenu=true},shape=ShapePill){Text("Preset FIR: "+(firPresets.firstOrNull{it.first==settings.viperFir}?.second?:"Studio")+" \u25BE",fontWeight=FontWeight.Bold)};DropdownMenu(expanded=firMenu,onDismissRequest={firMenu=false}){firPresets.forEach{(id,label)->DropdownMenuItem(text={Text(label)},onClick={firMenu=false;onSettings(settings.copy(viperFir=id))})}}};Text("Bass \u2022 Clarity \u2022 Surround \u2022 Dynamic System \u2014 diolah di DSP Rust, tanpa Shizuku/root.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
    Text(when{
      !Garam.available->"Tidak tersedia di perangkat ini."
      Garam.active&&locked->"Aktif bit-perfect: ${Garam.streamInfo}."
