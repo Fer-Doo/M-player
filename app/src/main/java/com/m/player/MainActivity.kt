@@ -2727,7 +2727,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
           
           
         // Aktif: cuma ikon dan teks yang ikut aksen, bentuk drawer tetap.
-        val iconTint=if(active)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        val iconTint=if(active)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant;val yumaRes=when(id){"songs"->if(active)R.drawable.yuma_ic_home else R.drawable.yuma_ic_home_outline;"albums"->R.drawable.yuma_album;"artists"->R.drawable.yuma_person;"playlists"->if(active)R.drawable.yuma_ic_library else R.drawable.yuma_ic_library_outline;"aurora"->R.drawable.yuma_graphic_eq else->0}
          
         if(yumaRes!=0)YumaIcon(yumaRes,iconTint,21.dp) else Icon(ic,null,tint=iconTint,modifier=Modifier.size(21.dp))}
        Spacer(Modifier.width(6.dp))
