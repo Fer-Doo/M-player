@@ -4091,27 +4091,15 @@ Row(Modifier.fillMaxWidth().noRippleClick(enabled=!scanning){
      if(scanning)YumaShimmerLines(Modifier.fillMaxSize(),1)}
     if(status.isNotBlank())Text(status,Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.bodyMedium,
      color=MaterialTheme.colorScheme.onSurfaceVariant)}
-}
-  SetSection("Folder Kustom",top=8.dp)
-  GroupCard(padV=12.dp){
-   MenuRow(Icons.Outlined.CreateNewFolder,"Tambahkan Folder Kustom"){showCustom=true}
-   custom.sorted().forEach{path->
-    Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-     Icon(Icons.Outlined.Folder,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
-     Spacer(Modifier.width(14.dp))
-     Column(Modifier.weight(1f)){
-      Text(File(path).name,fontWeight=FontWeight.SemiBold)
-      Text(path,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
-       maxLines=1,overflow=TextOverflow.Ellipsis)}
-     IconButton(onClick={saveCustom(custom-path)}){
-      Icon(Icons.Outlined.Close,null,modifier=Modifier.size(20.dp))}}}}
-  SetSection("Pengaturan",top=8.dp)
-  GroupCard(padV=12.dp){
+
    var extGranted by remember{mutableStateOf(
-    if(Build.VERSION.SDK_INT>=30)Environment.isExternalStorageManager() else granted)}
-   LaunchedEffect(Unit){while(true){delay(1000)
-    extGranted=if(Build.VERSION.SDK_INT>=30)Environment.isExternalStorageManager() else granted}}
-   MenuRow(Icons.Outlined.OpenInNew,"Kelola izin penyimpanan eksternal",
+if(Build.VERSION.SDK_INT>=30)Environment.isExternalStorageManager() else granted)}
+LaunchedEffect(Unit){while(true){delay(1000)
+extGranted=if(Build.VERSION.SDK_INT>=30)Environment.isExternalStorageManager() else granted}}
+Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+Box(Modifier.weight(1f)){MenuRow(Icons.Outlined.CreateNewFolder,"Folder Kustom"){showCustom=true}}
+   Box(Modifier.weight(1f)){
+   MenuRow(Icons.Outlined.OpenInNew,"Izin Eksternal",
     trailing={Text(if(extGranted)"Aktif" else "Belum aktif",style=MaterialTheme.typography.bodyMedium,
      color=if(extGranted)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)}){
     try{
@@ -4122,7 +4110,16 @@ Row(Modifier.fillMaxWidth().noRippleClick(enabled=!scanning){
       Uri.parse("package:"+ctx.packageName)))
     }catch(e:Exception){
      try{ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-      Uri.parse("package:"+ctx.packageName)))}catch(e2:Exception){}}}
+      Uri.parse("package:"+ctx.packageName)))}catch(e2:Exception){}}}}}
+custom.sorted().forEach{path->
+Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+Icon(Icons.Outlined.Folder,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
+Spacer(Modifier.width(14.dp))
+Column(Modifier.weight(1f)){
+Text(File(path).name,fontWeight=FontWeight.SemiBold)
+Text(path,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)}
+IconButton(onClick={saveCustom(custom-path)}){
+Icon(Icons.Outlined.Close,null,modifier=Modifier.size(20.dp))}}}
    SettingSwitch("Jangan Pindai Audio Kurang dari 60 Detik",settings.minDurSec>=60){
     onSettings(settings.copy(minDurSec=if(it)60 else 0))}
    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).noRippleClick{showBlocked=true}
