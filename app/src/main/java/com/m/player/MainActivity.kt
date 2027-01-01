@@ -1029,7 +1029,7 @@ class PlaybackService:MediaLibraryService(){
   try{
    val prefs=getSharedPreferences("mplayer",0);val player=PlayerHolder.get(this)
    val wantDesktop=prefs.getBoolean("lyricDesktop",false)
-   val wantStatus=prefs.getBoolean("lyricStatus",false)
+   val wantStatus=false
    val wantNotif=prefs.getBoolean("lyricNotif",true)
    if(!wantDesktop)removeOverlay(false);if(!wantStatus)removeOverlay(true)
    if(wantNotif!=lyricNotifOn){lyricNotifOn=wantNotif
@@ -5516,7 +5516,7 @@ var fontOpen by remember{mutableStateOf(false)};Box{
         try{ctx.startService(Intent(ctx,PlaybackService::class.java))}catch(e:Exception){}}}
       PrefSwitch(prefs,"lyricNotif","Panel notifikasi",true)
       var statusOn by remember{mutableStateOf(prefs.getBoolean("lyricStatus",false))}
-      SettingSwitch("Status bar",statusOn){
+      if(false)SettingSwitch("Status bar",statusOn){
        statusOn=it;prefs.edit().putBoolean("lyricStatus",it).apply()
        if(it){if(Build.VERSION.SDK_INT>=23&&!android.provider.Settings.canDrawOverlays(ctx))
          try{ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
