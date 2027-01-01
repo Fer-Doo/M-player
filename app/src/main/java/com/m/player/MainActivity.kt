@@ -5411,7 +5411,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
          tint=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f),
          modifier=Modifier.size(20.dp))}}}
     }
-    section=="shizuku"->{ var shizukuTick by remember{mutableStateOf(0)} LaunchedEffect(Unit){while(true){kotlinx.coroutines.delay(1000);shizukuTick++}} GroupCard{ SettingSwitch("allEQ (system-wide)",settings.systemWide,true){onSettings(settings.copy(systemWide=it))} Row(verticalAlignment=Alignment.CenterVertically){val szStatus=remember(shizukuTick){SystemWide.status(ctx)};Text(szStatus,Modifier.weight(1f),color=if(szStatus.contains("terhubung"))Color(0xFFFF9800) else Color.Red);TextButton(onClick={onSettings(settings.copy(systemWide=true));shizukuTick++}){Text("Hubungkan / izin")}} } } section=="display"->{
+    section=="shizuku"->{ var shizukuTick by remember{mutableStateOf(0)};LaunchedEffect(Unit){while(true){kotlinx.coroutines.delay(1000);shizukuTick++}};GroupCard{ SettingSwitch("allEQ (system-wide)",settings.systemWide,true){onSettings(settings.copy(systemWide=it))};Row(verticalAlignment=Alignment.CenterVertically){val szStatus=remember(shizukuTick){SystemWide.status(ctx)};Text(szStatus,Modifier.weight(1f),color=if(szStatus.contains("terhubung"))Color(0xFFFF9800) else Color.Red);TextButton(onClick={onSettings(settings.copy(systemWide=true));shizukuTick++}){Text("Hubungkan / izin")}} }};section=="display"->{
      // Dua card saja: TAMPILAN dan PEMUTAR. Label kategori di luar card,
      // baris di dalam card tanpa kotak kaca sendiri supaya tidak terbaca
      // sebagai card bertumpuk.
