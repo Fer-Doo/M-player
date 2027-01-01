@@ -139,12 +139,12 @@ object SystemWide {
 
     /** Daftarkan listener sticky sedini mungkin; aman dipanggil berulang. */
     fun init(ctx: Context) {
-        appCtx = ctx.applicationContext
+        appCtx = ctx.applicationContext; SheveryNative.tryConnectAsync(ctx)
         addListenersOnce()
     }
 
     private fun allowed(ctx: Context?): Boolean =
-        try { ctx?.checkSelfPermission("moe.shizuku.manager.permission.API_V23") == PackageManager.PERMISSION_GRANTED }
+        try { ctx?.checkSelfPermission("moe.shizuku.manager.permission.API_V23") == PackageManager.PERMISSION_GRANTED || SheveryNative.permissionGranted(ctx) }
         catch (_: Throwable) { false }
 
     fun status(ctx: Context? = appCtx): String {
