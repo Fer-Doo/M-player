@@ -4118,8 +4118,8 @@ Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(ShapePill)
 if(scanning)YumaShimmerLines(Modifier.fillMaxSize(),1)}
 if(status.isNotBlank())Text(status,Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.bodyMedium,
 color=MaterialTheme.colorScheme.onSurfaceVariant)}
-  Spacer(Modifier.height(178.dp))
- }
+  }}
+Spacer(Modifier.height(178.dp))
  if(showCustom)FloatSheet("Tambahkan Folder Kustom",{showCustom=false}){
   val candidates=(songs.mapNotNull{File(it.path).parent}.distinct()+
    listOf("/storage/emulated/0/Music","/storage/emulated/0/Telegram","/storage/emulated/0/Download"))
