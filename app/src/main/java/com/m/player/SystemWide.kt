@@ -79,9 +79,9 @@ object SystemWide {
     private var lastKey: String? = null
     private var appCtx: Context? = null; private var bypass = false; private var lastSettings: Settings? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val sendRunnable = Runnable { sendNow() }; private val bindTimeout = Runnable { if (binding && service == null) { binding = false; try { lastArgs?.let { Shizuku.unbindUserService(it, connection, true) } } catch (_: Throwable) {}; if (pending?.enabled == true && bindAttempts < 5) handler.postDelayed({ ensureBound() }, 1000L) } }
+    private val sendRunnable = Runnable { sendNow() }; private val bindTimeout: Runnable = Runnable { if (binding && service == null) { binding = false; try { lastArgs?.let { Shizuku.unbindUserService(it, connection, true) } } catch (_: Throwable) {}; if (pending?.enabled == true && bindAttempts < 5) handler.postDelayed({ ensureBound() }, 1000L) } }
 
-    private val connection = object : ServiceConnection {
+    private val connection: ServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             service = ISystemEq.Stub.asInterface(binder); binding = false; bindAttempts = 0; handler.removeCallbacks(bindTimeout); lastKey = null; sendNow()
         }
