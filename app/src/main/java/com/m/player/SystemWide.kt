@@ -6,91 +6,164 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
-import android.media.audiofx.Virtualizer
+import android.media.audiofx.LoudnessEnhancer
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import rikka.shizuku.Shizuku
+import kotlin.math.ln
 
-/** Layanan Shizuku: jalan di proses shell, memasang efek ke sesi audio global 0 (system-wide, pola allEQ). */
+/** Layanan Shizuku allEQ: jalan di proses shell, memasang efek ke sesi audio global 0. */
 class SystemEqService : ISystemEq.Stub() {
     private var eq: Equalizer? = null
     private var bass: BassBoost? = null
-    private var virt: Virtualizer? = null
+    private var loud: LoudnessEnhancer? = null
     private val freqs = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
 
-    override fun apply(gainsDb: FloatArray, enabled: Boolean, viper: Boolean) {
+    // Interpolasi log-frekuensi: band perangkat (sering 5) mengikuti kurva 10 band panel.
+    private fun gainAt(gainsDb: FloatArray, hz: Float): Float {
+        if (hz <= freqs.first()) return gainsDb.getOrElse(0) { 0f }
+        if (hz >= freqs.last()) return gainsDb.getOrElse(freqs.lastIndex) { 0f }
+        val i = freqs.indexOfLast { it <= hz }.coerceIn(0, freqs.lastIndex - 1)
+        val t = (ln(hz / freqs[i]) / ln(freqs[i + 1] / freqs[i])).coerceIn(0f, 1f)
+        val a = gainsDb.getOrElse(i) { 0f }
+        val b = gainsDb.getOrElse(i + 1) { a }
+        return a + (b - a) * t
+    }
+
+    @Synchronized
+    override fun apply(gainsDb: FloatArray, enabled: Boolean, bassStrength: Int, preampMb: Int) {
         try {
-            if (!enabled) { eq?.enabled = false; bass?.enabled = false; virt?.enabled = false; return }
+            if (!enabled) { eq?.enabled = false; bass?.enabled = false; loud?.enabled = false; return }
             val e = eq ?: Equalizer(1000, 0).also { eq = it }
             val range = e.bandLevelRange
             for (band in 0 until e.numberOfBands.toInt()) {
                 val hz = e.getCenterFreq(band.toShort()) / 1000f
-                var best = 0; var bestDist = Float.MAX_VALUE
-                for (i in freqs.indices) { val d = kotlin.math.abs(kotlin.math.ln(hz / freqs[i])); if (d < bestDist) { bestDist = d; best = i } }
-                val mb = ((gainsDb.getOrElse(best) { 0f }) * 100f).toInt().coerceIn(range[0].toInt(), range[1].toInt())
+                val mb = (gainAt(gainsDb, hz) * 100f).toInt().coerceIn(range[0].toInt(), range[1].toInt())
                 e.setBandLevel(band.toShort(), mb.toShort())
             }
             e.enabled = true
-            val b = bass ?: BassBoost(1000, 0).also { bass = it }
-            if (b.strengthSupported) b.setStrength(if (viper) 600 else 0)
-            b.enabled = viper
-            val v = virt ?: Virtualizer(1000, 0).also { virt = it }
-            if (v.strengthSupported) v.setStrength(if (viper) 500 else 0)
-            v.enabled = viper
-        } catch (t: Throwable) { Log.w("MplayerSystemEq", "apply gagal", t) }
+            try {
+                val b = bass ?: BassBoost(1000, 0).also { bass = it }
+                if (b.strengthSupported) b.setStrength(bassStrength.coerceIn(0, 1000).toShort())
+                b.enabled = bassStrength > 0
+            } catch (t: Throwable) { Log.w(TAG, "BassBoost gagal", t) }
+            try {
+                val l = loud ?: LoudnessEnhancer(1000, 0).also { loud = it }
+                l.setTargetGain(preampMb.coerceIn(-1200, 1200))
+                l.enabled = preampMb != 0
+            } catch (t: Throwable) { Log.w(TAG, "LoudnessEnhancer gagal", t) }
+        } catch (t: Throwable) { Log.w(TAG, "apply gagal", t) }
     }
 
     override fun destroy() {
-        try { eq?.release(); bass?.release(); virt?.release() } catch (_: Throwable) {}
-        eq = null; bass = null; virt = null
+        try { eq?.release(); bass?.release(); loud?.release() } catch (_: Throwable) {}
+        eq = null; bass = null; loud = null
         System.exit(0)
     }
+
+    companion object { private const val TAG = "MplayerSystemEq" }
 }
 
-/** Klien system-wide: toggle sederhana, izin + bind Shizuku, kirim kurva EQ + Viper. */
+/** Klien allEQ via API Shizuku: listener sekali daftar, debounce slider, dedupe kiriman. */
 object SystemWide {
+    private data class Pending(val gains: FloatArray, val enabled: Boolean, val bass: Int, val preampMb: Int) {
+        fun key() = gains.joinToString(",") { "%.2f".format(it) } + "|$enabled|$bass|$preampMb"
+    }
+
     private var service: ISystemEq? = null
     private var binding = false
-    private var pending: Triple<FloatArray, Boolean, Boolean>? = null
-    private var listenerAdded = false
+    private var listenersAdded = false
+    private var pending: Pending? = null
+    private var lastKey: String? = null
     private var appCtx: Context? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val sendRunnable = Runnable { sendNow() }
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-            service = ISystemEq.Stub.asInterface(binder); binding = false
-            pending?.let { service?.apply(it.first, it.second, it.third) }
+            service = ISystemEq.Stub.asInterface(binder); binding = false; lastKey = null; sendNow()
         }
         override fun onServiceDisconnected(name: ComponentName?) { service = null; binding = false }
     }
 
+    fun status(): String = try {
+        when {
+            !Shizuku.pingBinder() -> "Shizuku tidak aktif"
+            Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED -> "Izin Shizuku belum diberikan"
+            service != null -> "Shizuku terhubung"
+            binding -> "Menghubungkan Shizuku..."
+            else -> "Shizuku siap"
+        }
+    } catch (_: Throwable) { "Shizuku tidak aktif" }
+
     fun apply(ctx: Context, s: Settings) {
         appCtx = ctx.applicationContext
-        val viperCurve = floatArrayOf(5f, 4.5f, 3f, 1.5f, 0f, 1f, 1.5f, 2f, 3.5f, 4f)
+        addListenersOnce()
+        val smart = floatArrayOf(3f, 2.5f, 1.5f, 0.5f, 0f, 0f, 0f, 0f, 0f, 0f)
+        val smartScale = if (s.smartDynamicBass) s.smartBassLevel.coerceIn(0f, 100f) / 100f else 0f
+        val eqActive = s.eqOn || s.autoEqOn
         val gains = FloatArray(10) { i ->
-            val src = if (s.eqGains.isEmpty()) 0f else s.eqGains[(i * s.eqGains.size / 10).coerceAtMost(s.eqGains.size - 1)]
-            ((if (s.eqOn) src else 0f) + (if (s.viper) viperCurve[i] else 0f) + (if (s.smartDynamicBass) floatArrayOf(3f, 2.5f, 1.5f, 0.5f, 0f, 0f, 0f, 0f, 0f, 0f)[i] else 0f) + s.bass.coerceIn(0f, 100f) / 100f * floatArrayOf(6f, 5f, 3.5f, 2f, 0.5f, 0f, 0f, 0f, 0f, 0f)[i]).coerceIn(-15f, 15f)
+            (if (eqActive) s.eqGains.getOrElse(i) { 0f } else 0f) + smart[i] * smartScale
         }
-        pending = Triple(gains, s.systemWide, s.viper || s.smartDynamicBass)
-        if (!s.systemWide) { try { service?.apply(gains, false, s.viper) } catch (_: Throwable) {}; return }
-        ensureBound(ctx)
-        try { service?.apply(gains, true, s.viper || s.smartDynamicBass) } catch (_: Throwable) { service = null; ensureBound(ctx) }
+        pending = Pending(
+            gains = gains,
+            enabled = s.systemWide && !s.bitPerfect,
+            bass = (s.bass.coerceIn(0f, 100f) * 10f).toInt(),
+            preampMb = (s.preamp.coerceIn(-12f, 12f) * 100f).toInt()
+        )
+        if (pending?.enabled == true) ensureBound()
+        handler.removeCallbacks(sendRunnable)
+        // Matikan langsung; geser slider dikoalesi 60 ms agar binder tidak dibanjiri.
+        if (pending?.enabled != true) sendNow() else handler.postDelayed(sendRunnable, 60L)
     }
 
-    private fun ensureBound(ctx: Context) {
+    private fun sendNow() {
+        val p = pending ?: return
+        val svc = service ?: return
+        val key = p.key()
+        if (key == lastKey) return
+        try {
+            svc.apply(p.gains, p.enabled, p.bass, p.preampMb)
+            lastKey = key
+        } catch (t: Throwable) {
+            Log.w("MplayerSystemEq", "kirim ke layanan gagal", t)
+            service = null; binding = false; lastKey = null
+            if (p.enabled) ensureBound()
+        }
+    }
+
+    private fun addListenersOnce() {
+        if (listenersAdded) return
+        listenersAdded = true
+        try {
+            Shizuku.addBinderReceivedListenerSticky {
+                if (pending?.enabled == true) ensureBound()
+            }
+            Shizuku.addBinderDeadListener { service = null; binding = false; lastKey = null }
+            Shizuku.addRequestPermissionResultListener { _, grantResult ->
+                if (grantResult == PackageManager.PERMISSION_GRANTED && pending?.enabled == true) ensureBound()
+            }
+        } catch (t: Throwable) { Log.w("MplayerSystemEq", "daftar listener gagal", t) }
+    }
+
+    private fun ensureBound() {
+        val ctx = appCtx ?: return
         if (service != null || binding) return
         try {
             if (!Shizuku.pingBinder()) return
-            if (!listenerAdded) {
-                listenerAdded = true
-                Shizuku.addRequestPermissionResultListener { _, result ->
-                    if (result == PackageManager.PERMISSION_GRANTED) appCtx?.let { ensureBound(it) }
-                }
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                Shizuku.requestPermission(284)
+                return
             }
-            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) { Shizuku.requestPermission(283); return }
             binding = true
             val args = Shizuku.UserServiceArgs(ComponentName(ctx.packageName, SystemEqService::class.java.name))
-                .daemon(false).processNameSuffix("systemeq").debuggable(false).version(1)
+                .daemon(true).debuggable(false).processNameSuffix("alleq").version(284)
             Shizuku.bindUserService(args, connection)
-        } catch (t: Throwable) { binding = false; Log.w("MplayerSystemEq", "bind Shizuku gagal", t) }
+        } catch (t: Throwable) {
+            binding = false
+            Log.w("MplayerSystemEq", "bind Shizuku gagal", t)
+        }
     }
 }
