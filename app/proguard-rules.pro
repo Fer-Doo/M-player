@@ -21,3 +21,11 @@
 -keepclasseswithmembers class com.m.player.data.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# UserService Shizuku allEQ: kelas diinstansiasi server Shizuku lewat nama
+# komponen, jadi namanya harus stabil antar-build (tanpa ini R8 mengobfuscate
+# dan kunci record daemon di server berubah tiap rilis).
+-keep class com.m.player.SystemEqService { <init>(); *; }
+-keep interface com.m.player.ISystemEq { *; }
+-keep class com.m.player.ISystemEq$Stub { *; }
+-keep class com.m.player.ISystemEq$Stub$Proxy { *; }
