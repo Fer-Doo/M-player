@@ -39,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 private val outDir = File("build/screenshots").apply { mkdirs() }
 
-@Preview(name = "Popup warna", widthDp = 411, heightDp = 700, showBackground = true)
+@Preview(name = "04-popup-warna", widthDp = 411, heightDp = 700, showBackground = true)
 @Composable
 fun PopupWarnaPreview() {
     MaterialTheme {
@@ -50,6 +50,7 @@ fun PopupWarnaPreview() {
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "id-w411dp-h891dp-xhdpi")
+@org.junit.Ignore("Digantikan auto-generate dari @Preview")
 class PopupWarnaScreenshotTest {
     @get:Rule val rule = createComposeRule()
 
@@ -164,7 +165,7 @@ class ScreenshotTest {
         expect("Tampilan & Pemutar", "Tampilan", "Display", "Pemutar", "Player")
         capture("03-tampilan-pemutar.png")
 
-        // Popup warna dibuka dari baris warna/aksen di layar ini bila ada;
+        // 04-popup-warna dibuka dari baris warna/aksen di layar ini bila ada;
         // tangkapan mandiri MaterialYouPicker ada di PopupWarnaScreenshotTest.
         if (click("Warna aksen", "Accent color", "Warna", "Color",
                 "Material You", "Aksen", "Accent", "Manual")) {
