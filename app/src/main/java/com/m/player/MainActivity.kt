@@ -5451,22 +5451,7 @@ var fontOpen by remember{mutableStateOf(false)};Box{
       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){PrefSwitch(prefs,"spin","Sampul berputar",true)};Box(Modifier.weight(1f)){SettingSwitch("Layar tetap aktif",settings.keepScreen){onSettings(settings.copy(keepScreen=it))}}}
 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("Mode Imersi",settings.immersion){onSettings(settings.copy(immersion=it))}};Box(Modifier.weight(1f)){SettingSwitch("Gestur",settings.gestures){onSettings(settings.copy(gestures=it))}}}
 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){PrefSwitch(prefs,"gesturGeserHalaman","Geser samping",true)};Box(Modifier.weight(1f)){PrefSwitch(prefs,"gesturNaikAntrean","Geser naik",true)}}
-Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){PrefSwitch(prefs,"gesturKetukDua","Ketuk dua kali",true)};Spacer(Modifier.weight(1f))}
-      Box{
-       Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
-        .onSizeChanged{sensH=it.height}
-        .noRippleClick(haptic=YumaHaptic.Segment){sensOpen=true},
-        verticalAlignment=Alignment.CenterVertically){
-        Text("Sensitivitas gestur",Modifier.weight(1f),
-         style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold)
-        Text(sens,style=MaterialTheme.typography.bodyMedium,
-         color=MaterialTheme.colorScheme.onSurfaceVariant)
-        Icon(Icons.Outlined.ChevronRight,null,Modifier.size(20.dp),
-         tint=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f))}
-       if(sensOpen)SmallChoicePopup(listOf("Rendah" to "Rendah","Sedang" to "Sedang","Tinggi" to "Tinggi"),
-        sens,with(dn){sensH.toDp()},false,
-        {v->sens=v;prefs.edit().putString("gesturSensitivitas",v).apply();sensOpen=false},
-        {sensOpen=false})}
+var sens by remember{mutableStateOf(prefs.getString("gesturSensitivitas","Sedang")?:"Sedang")};var sensOpen by remember{mutableStateOf(false)};var sensH by remember{mutableStateOf(0)};val dn=LocalDensity.current;Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){PrefSwitch(prefs,"gesturKetukDua","Ketuk dua kali",true)};Box(Modifier.weight(1f)){Row(Modifier.fillMaxWidth().padding(bottom=8.dp).heightIn(min=60.dp).clip(ShapePill).glassBg(ShapePill,useHaze=false,subtle=true).onSizeChanged{sensH=it.height}.noRippleClick(haptic=YumaHaptic.Segment){sensOpen=true}.padding(horizontal=14.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Sensitivitas gestur",style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis);Text(sens,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)};Icon(Icons.Outlined.ExpandMore,null,Modifier.size(20.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)};if(sensOpen)SmallChoicePopup(listOf("Rendah" to "Rendah","Sedang" to "Sedang","Tinggi" to "Tinggi"),sens,with(dn){sensH.toDp()},false,{v->sens=v;prefs.edit().putString("gesturSensitivitas",v).apply();sensOpen=false},{sensOpen=false})}}
      }
     }
     section=="lirik"->{
