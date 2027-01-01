@@ -5390,13 +5390,10 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
       Triple("playback",Icons.Outlined.PlayCircle,""),
       Triple("shizuku",Icons.Outlined.Sync,if(settings.systemWide)"Aktif" else "Mati"),Triple("backup",Icons.Outlined.Backup,""))
      val titles=mapOf(
-      "display" to "Tampilan","lirik" to "Lirik",
+      "display" to "Tampilan & Pemutar","lirik" to "Lirik",
       "playback" to "Pemutaran","shizuku" to "Shizuku","backup" to "Backup & Pulihkan")
-     GroupCard(padV=12.dp){
-      rows.forEach{t->
-       Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
-        .noRippleClick{onSection(t.first)}
-        .padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){rows.forEach{t->
+       Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).glassBg(RoundedCornerShape(28.dp),useHaze=false,subtle=true).border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(28.dp)).heightIn(min=48.dp).noRippleClick{onSection(t.first)}.padding(horizontal=16.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically){
         PrefIconBox(t.second);Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)){
          Text(titles[t.first]?:t.first,style=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp),
