@@ -5924,8 +5924,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
   if(settings.limiter)"Pembatas puncak" else null,
   if(settings.automix)"Automix" else null)
  GroupCard{
-   Text("Efek",Modifier.padding(top=10.dp,bottom=2.dp),style=MaterialTheme.typography.titleSmall,
-    fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    
    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("Equalizer manual",settings.eqOn,dspOn&&!settings.engineTone){
     onSettings(settings.copy(eqOn=it,autoEqOn=if(it)false else settings.autoEqOn,engineTone=if(it)false else settings.engineTone))}
    };Box(Modifier.weight(1f)){SettingSwitch("AutoEQ (preset perangkat)",settings.autoEqOn,dspOn){
