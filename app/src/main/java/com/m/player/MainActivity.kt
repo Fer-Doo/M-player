@@ -5944,7 +5944,7 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
     style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
    if(Garam.active&&Garam.gainInfo.isNotBlank())Text("Gain: ${Garam.gainInfo}",
     style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-   if(!settings.systemWide)BassPreKeras(settings,accent,onSettings)
+   
     
    Row(verticalAlignment=Alignment.CenterVertically){Text("Virtualizer",Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("${settings.virt.toInt()}",fontWeight=FontWeight.Bold,color=accent)}
    ThinSlider(settings.virt,{onSettings(settings.copy(virt=it))},accent,Modifier.fillMaxWidth(),0f,100f)
