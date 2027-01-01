@@ -73,19 +73,19 @@ object SystemWide {
     }
 
     private var service: ISystemEq? = null
-    private var binding = false
+    private var binding = false; private var bindAttempts = 0; private var lastArgs: Shizuku.UserServiceArgs? = null
     private var listenersAdded = false
     private var pending: Pending? = null
     private var lastKey: String? = null
     private var appCtx: Context? = null; private var bypass = false; private var lastSettings: Settings? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val sendRunnable = Runnable { sendNow() }
+    private val sendRunnable = Runnable { sendNow() }; private val bindTimeout = Runnable { if (binding && service == null) { binding = false; try { lastArgs?.let { Shizuku.unbindUserService(it, connection, true) } } catch (_: Throwable) {}; if (pending?.enabled == true && bindAttempts < 5) handler.postDelayed({ ensureBound() }, 1000L) } }
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-            service = ISystemEq.Stub.asInterface(binder); binding = false; lastKey = null; sendNow()
+            service = ISystemEq.Stub.asInterface(binder); binding = false; bindAttempts = 0; handler.removeCallbacks(bindTimeout); lastKey = null; sendNow()
         }
-        override fun onServiceDisconnected(name: ComponentName?) { service = null; binding = false }
+        override fun onServiceDisconnected(name: ComponentName?) { service = null; binding = false; handler.removeCallbacks(bindTimeout); if (pending?.enabled == true) handler.postDelayed({ ensureBound() }, 1000L) } override fun onBindingDied(name: ComponentName?) { service = null; binding = false; handler.removeCallbacks(bindTimeout); if (pending?.enabled == true) handler.postDelayed({ ensureBound() }, 1000L) }
     }
 
     private fun allowed(ctx: Context?): Boolean = try { ctx?.checkSelfPermission("moe.shizuku.manager.permission.API_V23") == PackageManager.PERMISSION_GRANTED } catch (_: Throwable) { false } fun status(ctx: Context? = appCtx): String { if (ctx != null) { appCtx = ctx.applicationContext; addListenersOnce() }; return try {
@@ -148,7 +148,7 @@ object SystemWide {
         } catch (t: Throwable) { Log.w("MplayerSystemEq", "daftar listener gagal", t) }
     }
 
-    private fun ensureBound() {
+    fun connect(ctx: Context) { appCtx = ctx.applicationContext; addListenersOnce(); bindAttempts = 0; if (service == null && binding) { binding = false; handler.removeCallbacks(bindTimeout); try { lastArgs?.let { Shizuku.unbindUserService(it, connection, true) } } catch (_: Throwable) {} }; ensureBound() } private fun ensureBound() {
         val ctx = appCtx ?: return
         if (service != null || binding) return
         try {
@@ -157,9 +157,9 @@ object SystemWide {
                 Shizuku.requestPermission(284)
                 return
             }
-            binding = true
+            binding = true; bindAttempts++; handler.removeCallbacks(bindTimeout); handler.postDelayed(bindTimeout, 8000L)
             val args = Shizuku.UserServiceArgs(ComponentName(ctx.packageName, SystemEqService::class.java.name))
-                .daemon(true).debuggable(false).processNameSuffix("alleq").version(285)
+                .daemon(true).debuggable(false).processNameSuffix("alleq").version(286); lastArgs = args
             Shizuku.bindUserService(args, connection)
         } catch (t: Throwable) {
             binding = false
