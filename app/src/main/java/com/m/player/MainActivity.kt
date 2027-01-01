@@ -6255,7 +6255,7 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
     valueRange=0.5f..5f,steps=44,enabled=dspOn,
     colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))}
   // Automix Sora (terlipat)
-  FoldCard("Automix Ferrdo-id","${settings.crossfadeSec.toInt()} detik",openMix,dspOn,{openMix=!openMix}){
+  FoldCard("M Mix Ferrdo-id","${settings.crossfadeSec.toInt()} detik",openMix,dspOn,{openMix=!openMix}){
    val next=queue.getOrNull(currentIndex+1)
    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
     listOf("Sedang diputar" to current,"Berikutnya" to next).forEach{(label,song)->
