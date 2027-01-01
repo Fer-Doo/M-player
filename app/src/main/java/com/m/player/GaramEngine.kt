@@ -148,7 +148,7 @@ object Garam {
         val s = if (bypass) s0.copy(eqOn=false, autoEqOn=false, smartDynamicBass=false, viper=false, engineTone=false, reverbPreset=-1, compressor=false, limiter=false, bass=0f, virt=0f, preamp=0f) else s0; SystemWide.apply(ctx, s)
         if (!available) return
         val auto = if (s.autoEqOn) autoEqOf(ctx, s.presetName) else null
-        val gains = auto?.second ?: if (s.eqOn) resample(s.eqGains, 10) else FloatArray(10) // preset off = gains preset tidak masuk DSP
+        val gains = auto?.second ?: if (s.eqOn) resample(s.eqGains, 10) else List(10) { 0f } // preset off = gains preset tidak masuk DSP
         val eqActive = (s.eqOn || auto != null) && !s.bitPerfect
         // 11.17 akar "Garam pelan" setting Surat (EQ manual OFF, AutoEQ
         // OFF, Bass/Virt/Keras 0): preamp setting -3 dB (sisa preset
