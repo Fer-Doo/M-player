@@ -162,9 +162,9 @@ object Garam {
             ((if (auto != null) (s.preamp - basePreamp).coerceIn(0f, 6f) else 0f) +
                 s.loudnessDb.coerceIn(0f, 10f)).coerceAtMost(12f)
         val preamp = basePreamp + makeup
-        val viper = s.viper && !s.bitPerfect; val smart = s.smartDynamicBass && !s.bitPerfect; val viperCurve = floatArrayOf(5f, 4.5f, 3f, 1.5f, 0f, 1f, 1.5f, 2f, 3.5f, 4f).mapIndexed { i, v -> (if (viper) v else 0f) + if (smart) floatArrayOf(3f, 2.5f, 1.5f, 0.5f, 0f, 0f, 0f, 0f, 0f, 0f)[i] else 0f }.toFloatArray(); val dspOn = !s.bitPerfect &&
+        val viper = s.viper && s.garamEngine && !s.bitPerfect; /* Viper terpisah dari DSP+ */ val smart = s.smartDynamicBass && !s.bitPerfect; val viperCurve = floatArrayOf(5f, 4.5f, 3f, 1.5f, 0f, 1f, 1.5f, 2f, 3.5f, 4f).mapIndexed { i, v -> (if (viper) v else 0f) + if (smart) floatArrayOf(3f, 2.5f, 1.5f, 0.5f, 0f, 0f, 0f, 0f, 0f, 0f)[i] else 0f }.toFloatArray(); val dspOn = !s.bitPerfect &&
             (eqActive || preamp != 0f || s.bass > 0f || s.virt > 0f ||
-                s.reverbPreset >= 0 || s.limiter || s.compressor || s.engineTone || s.viper || s.smartDynamicBass)
+                s.reverbPreset >= 0 || s.limiter || s.compressor || s.engineTone || viper || s.smartDynamicBass)
         engine.setPreampDb(if (s.bitPerfect) 0f else preamp - if (viper) 3f else 0f)
         // Slider Bass = trim anti-tumpuk di Garam: 0..100 -> 0..+6 dB,
         // dikurangi separuh boost bass kurva aktif (AutoEQ HD 600 +6,9 dB
@@ -203,7 +203,7 @@ object Garam {
         // Suasana Hall / Preset Ruang -> convolver IR Garam (IR sintetis).
         val hallOn = !s.bitPerfect && (s.reverbPreset >= 0 || viper); val firPreset = if (s.reverbPreset >= 0) s.reverbPreset else when (s.viperFir) { "hall" -> PresetReverb.PRESET_MEDIUMHALL.toInt(); "club" -> PresetReverb.PRESET_MEDIUMROOM.toInt(); else -> PresetReverb.PRESET_SMALLROOM.toInt() }
         if (hallOn) {
-            val key = "fir-$firPreset-${s.viperFir}"
+            val key = "fir-$firPreset-${if (viper) s.viperFir else ""}"
             if (key != irKey) {
                 val path = hallIr(ctx, firPreset)
                 val rc = if (path != null) engine.loadIr(path) else -1
@@ -212,7 +212,7 @@ object Garam {
             }
             engine.setConvolver(irKey.isNotEmpty(),
                 (if (s.convName.isNotBlank()) s.convMix / 100f else if (viper) when (s.viperFir) { "hall" -> 0.30f; "club" -> 0.25f; "vocal" -> 0.12f; else -> 0.18f } else 0.35f).coerceIn(0f, 1f))
-        } else engine.setConvolver(false, 1f)
+        } else { irKey = ""; engine.setConvolver(false, 0f) } // Viper/hall off = mati total, mix 0
         val rgOn = s.replayGain && !s.bitPerfect && rgDb != null
         // Prefs RG eksplisit seperti Garam asli (preamp 0, anti-clip):
         // sebelumnya tidak pernah diset, default native tidak diketahui.
