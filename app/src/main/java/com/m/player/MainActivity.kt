@@ -2704,13 +2704,13 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
     // Panel drawer glass custom, juga di mode Manual.
     Column(Modifier.fillMaxWidth()
      .clip(RoundedCornerShape(28.dp))
-     .glassBg(RoundedCornerShape(28.dp),useHaze=false,solid=true)//v33:drawer background full
+     .glassBg(RoundedCornerShape(28.dp),useHaze=false,subtle=true)//v33:drawer background full
      .padding(horizontal=4.dp,vertical=8.dp),
      verticalArrangement=Arrangement.spacedBy(3.dp)){
 
      items.forEach{(id,ic)->
       val active=detail==null&&cat==id
-      Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(ShapePill)
+      Row(Modifier.fillMaxWidth().heightIn(min=48.dp).then(if(active)Modifier.clip(RoundedCornerShape(18.dp)).glassBg(RoundedCornerShape(18.dp),useHaze=false,subtle=true) else Modifier.clip(ShapePill)))
        .noRippleClick{
         if(id=="aurora"&&cat!="aurora")
          auroraReturn=Triple(cat,settingsSection,detailStack)
