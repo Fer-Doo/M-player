@@ -88,15 +88,15 @@ object SystemWide {
         override fun onServiceDisconnected(name: ComponentName?) { service = null; binding = false }
     }
 
-    fun status(): String = try {
+    private fun allowed(ctx: Context?): Boolean = try { ctx?.checkSelfPermission("moe.shizuku.manager.permission.API_V23") == PackageManager.PERMISSION_GRANTED } catch (_: Throwable) { false } fun status(ctx: Context? = appCtx): String { if (ctx != null) { appCtx = ctx.applicationContext; addListenersOnce() }; return try {
         when {
-            !Shizuku.pingBinder() -> "Shizuku tidak aktif"
-            Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED -> "Izin Shizuku belum diberikan"
+            !Shizuku.pingBinder() -> if (allowed(ctx)) "Shizuku diizinkan — menunggu koneksi" else "Shizuku tidak aktif"
+            Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED && !allowed(ctx) -> "Izin Shizuku belum diberikan"
             service != null -> "Shizuku terhubung"
             binding -> "Menghubungkan Shizuku..."
             else -> "Shizuku siap"
         }
-    } catch (_: Throwable) { "Shizuku tidak aktif" }
+    } catch (_: Throwable) { if (allowed(ctx)) "Shizuku diizinkan — menunggu koneksi" else "Shizuku tidak aktif" } }
 
     fun setBypass(b: Boolean) { if (bypass == b) return; bypass = b; val ctx = appCtx; val s = lastSettings; if (ctx != null && s != null) apply(ctx, s) } fun apply(ctx: Context, s: Settings) { lastSettings = s
         appCtx = ctx.applicationContext
@@ -153,13 +153,13 @@ object SystemWide {
         if (service != null || binding) return
         try {
             if (!Shizuku.pingBinder()) return
-            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED && !allowed(ctx)) {
                 Shizuku.requestPermission(284)
                 return
             }
             binding = true
             val args = Shizuku.UserServiceArgs(ComponentName(ctx.packageName, SystemEqService::class.java.name))
-                .daemon(true).debuggable(false).processNameSuffix("alleq").version(284)
+                .daemon(true).debuggable(false).processNameSuffix("alleq").version(285)
             Shizuku.bindUserService(args, connection)
         } catch (t: Throwable) {
             binding = false
