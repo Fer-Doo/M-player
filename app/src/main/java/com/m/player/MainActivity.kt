@@ -2710,7 +2710,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
 
      items.forEach{(id,ic)->
       val active=detail==null&&cat==id
-      Row(Modifier.fillMaxWidth().heightIn(min=48.dp).then(if(active)Modifier.clip(RoundedCornerShape(18.dp)).glassBg(RoundedCornerShape(18.dp),useHaze=false,subtle=true) else Modifier.clip(ShapePill)))
+      Row(Modifier.fillMaxWidth().heightIn(min=48.dp).then(if(active)Modifier.clip(RoundedCornerShape(18.dp)).glassBg(RoundedCornerShape(18.dp),useHaze=false,subtle=true) else Modifier.clip(ShapePill))
        .noRippleClick{
         if(id=="aurora"&&cat!="aurora")
          auroraReturn=Triple(cat,settingsSection,detailStack)
@@ -5448,13 +5448,10 @@ var fontOpen by remember{mutableStateOf(false)};Box{
       LabelRow("Gaya Pemutar")
       SegmentedRow(listOf("Kotak","Lingkaran"),gaya){
        gaya=it;prefs.edit().putString("gayaPemutar",it).apply()}
-      PrefRowSwitch(prefs,"spin","Sampul berputar saat memutar",true)
-      RowSwitch("Pertahankan Layar Tetap Aktif",settings.keepScreen){onSettings(settings.copy(keepScreen=it))}
-      RowSwitch("Mode Imersi",settings.immersion){onSettings(settings.copy(immersion=it))}
-      RowSwitch("Gestur",settings.gestures){onSettings(settings.copy(gestures=it))}
-      PrefRowSwitch(prefs,"gesturGeserHalaman","Geser samping",true)
-      PrefRowSwitch(prefs,"gesturNaikAntrean","Geser naik: antrean",true)
-      PrefRowSwitch(prefs,"gesturKetukDua","Ketuk dua kali: putar/jeda",true)
+      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){PrefSwitch(prefs,"spin","Sampul berputar",true)};Box(Modifier.weight(1f)){SettingSwitch("Layar tetap aktif",settings.keepScreen){onSettings(settings.copy(keepScreen=it))}}}
+Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("Mode Imersi",settings.immersion){onSettings(settings.copy(immersion=it))}};Box(Modifier.weight(1f)){SettingSwitch("Gestur",settings.gestures){onSettings(settings.copy(gestures=it))}}}
+Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){PrefSwitch(prefs,"gesturGeserHalaman","Geser samping",true)};Box(Modifier.weight(1f)){PrefSwitch(prefs,"gesturNaikAntrean","Geser naik",true)}}
+Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){PrefSwitch(prefs,"gesturKetukDua","Ketuk dua kali",true)};Spacer(Modifier.weight(1f))}
       Box{
        Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
         .onSizeChanged{sensH=it.height}
