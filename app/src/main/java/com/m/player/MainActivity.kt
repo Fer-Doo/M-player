@@ -521,16 +521,16 @@ fun loadSettings(p:SharedPreferences):Settings = SettingsStore.load(p)
 fun saveSettings(p:SharedPreferences,s:Settings){SettingsStore.save(p,s)}
 fun loadSettingsLegacy(p:SharedPreferences):Settings{
  val bands=p.getInt("eqBands",10).let{if(it in listOf(10,15,31))it else 10}
- // Migrasi 11.16: EQ manual dan AutoEQ saling eksklusif otomatis.
- // Setting lama dengan preset perangkat terpilih = AutoEQ hidup,
+ // Migrasi 11.16: EQ manual dan Preset saling eksklusif otomatis.
+ // Setting lama dengan preset perangkat terpilih = Preset hidup,
  // EQ manual mati (kasus Surat: HD 600 terpilih tapi Equalizer OFF
- // membuat AutoEQ tidak pernah jalan di Garam).
+ // membuat Preset tidak pernah jalan di Garam).
  val presetSaved=p.getString("preset","Rata")!!
  var autoEqSaved=if(p.contains("autoEq"))p.getBoolean("autoEq",false)
   else presetSaved in devicePresetNames
  // Migrasi sekali 11.17: keadaan screenshot Surat (preset perangkat
- // terpilih tapi EQ manual + AutoEQ dua-duanya mati, migrasi 11.16
- // tidak terlihat bekerja) -> AutoEQ dihidupkan sekali. Flag mencegah
+ // terpilih tapi EQ manual + Preset dua-duanya mati, migrasi 11.16
+ // tidak terlihat bekerja) -> Preset dihidupkan sekali. Flag mencegah
  // penghidupan ulang bila pengguna memang mematikannya sesudah ini.
  if(!p.contains("autoEqMig1117")){
   if(presetSaved in devicePresetNames&&!autoEqSaved&&!p.getBoolean("eq",true))autoEqSaved=true
@@ -655,14 +655,14 @@ object AudioFx{
      devicePresets=(0 until e.numberOfPresets.toInt()).map{e.getPresetName(it.toShort())}}
    }
    // Satu rantai DSP berkuasa: Garam aktif = semua efek Android dan
-   // DSP Rust sisipan di cermin Exo dimatikan (tidak terdengar,
+   // DSP Rust sisipan di cermin Mplay dimatikan (tidak terdengar,
    // hanya boros CPU + risiko efek aux global + lompatan failover).
    if(garamActive){
     listOf(eq,bb,vt,rev,loud).forEach{try{it?.enabled=false}catch(e:Exception){}}
     try{player.setAuxEffectInfo(AuxEffectInfo(0,0f))}catch(e:Exception){}
      return}
    val dsp=!s.bitPerfect
-   // Kurva efektif: AutoEQ hidup = kurva AutoEQ asli dari aset,
+   // Kurva efektif: Preset hidup = kurva Preset asli dari aset,
    // EQ manual hidup = eqGains. Keduanya tidak pernah bersamaan.
    val autoCurve=if(s.autoEqOn&&ctx!=null)Garam.autoEqCurve(ctx,s.presetName) else null
    val effGains=autoCurve?.second?:s.eqGains
@@ -1562,7 +1562,7 @@ playing=Garam.playing}}
 override fun onIsPlayingChanged(v:Boolean){
     if(Garam.active){
      // Pause/play dari notifikasi/headset masuk lewat ExoPlayer cermin.
-     // Buffering cermin Exo (FLAC) bukan niat pause: sinkron Garam dari playWhenReady, bukan isPlaying.
+     // Buffering cermin Mplay (FLAC) bukan niat pause: sinkron Garam dari playWhenReady, bukan isPlaying.
      playing=Garam.playing
     }else playing=v
     Log.w("MplayerDsp","isPlaying=$v pos=${player.currentPosition} state=${player.playbackState} vol=${player.volume}")}
@@ -5625,7 +5625,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
  val gains=if(gainsArr!=null)(0 until gainsArr.length()).map{gainsArr.optDouble(it,0.0).toFloat()}
   else base.eqGains
  fun d(k:String,v:Float)=so.optDouble(k,v.toDouble()).toFloat()
- // Backup lama tanpa autoEqOn: preset perangkat = AutoEQ hidup.
+ // Backup lama tanpa autoEqOn: preset perangkat = Preset hidup.
  val autoImported=if(so.has("autoEqOn"))so.optBoolean("autoEqOn",base.autoEqOn)
   else so.optString("presetName",base.presetName) in devicePresetNames
  return base.copy(
@@ -5740,7 +5740,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
      queue=LibraryStore.queueSnapshot()?.let{q->
       QueueDoc(q.ids.mapNotNull{byId[it.toString()]}.map(::ref),q.index,q.positionMs,settings.shuffle)},
      eqPresets=listOf(EqPresetDoc(settings.presetName,settings.eqBands,settings.eqGains,
-      settings.preamp,settings.autoEqOn,if(settings.autoEqOn)"AutoEQ" else "manual")),
+      settings.preamp,settings.autoEqOn,if(settings.autoEqOn)"Preset" else "manual")),
      hiddenSongs=LibraryStore.hidden().mapNotNull{byId[it]}.map(::ref),
      customFolders=prefs.getStringSet("customFolders",emptySet())!!.toList(),
      blockedFolders=prefs.getStringSet("blockedFolders",emptySet())!!.toList(),
@@ -5905,7 +5905,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
  val rgFactor=ReplayGainState.factor(settings.replayGain,locked,settings.rgMode)
  val dspAktif=if(Garam.active)listOfNotNull(
   if(settings.replayGain&&rgDb!=null)"ReplayGain" else null,
-  if(settings.autoEqOn)"AutoEQ ${settings.presetName}" else if(settings.eqOn)"EQ manual" else null,
+  if(settings.autoEqOn)"Preset ${settings.presetName}" else if(settings.eqOn)"EQ manual" else null,
   if(settings.bass>0f)"Bass trim" else null,
   if(settings.virt>0f)"Stereo width" else null,
   if(settings.loudnessDb>0f)"Keras suara (makeup)" else null,
@@ -5914,7 +5914,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
   if(settings.limiter)"Limiter" else null)
  else listOfNotNull(
   if(settings.replayGain&&rgDb!=null)"ReplayGain" else null,
-  if(settings.autoEqOn)"AutoEQ ${settings.presetName}" else if(settings.eqOn)"EQ manual" else null,
+  if(settings.autoEqOn)"Preset ${settings.presetName}" else if(settings.eqOn)"EQ manual" else null,
    
   if(settings.bass>0f)"Bass" else null,
   if(settings.virt>0f)"Virtualizer" else null,
@@ -5927,11 +5927,11 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
     
    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("Equalizer manual",settings.eqOn,dspOn&&!settings.engineTone){
     onSettings(settings.copy(eqOn=it,autoEqOn=if(it)false else settings.autoEqOn,engineTone=if(it)false else settings.engineTone))}
-   };Box(Modifier.weight(1f)){SettingSwitch("AutoEQ",settings.autoEqOn,dspOn){
+   };Box(Modifier.weight(1f)){SettingSwitch("Preset",settings.autoEqOn,dspOn){
     onSettings(settings.copy(autoEqOn=it,eqOn=if(it)false else settings.eqOn))}}}
 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("EngineTone",settings.engineTone,dspOn&&!settings.eqOn){onSettings(settings.copy(engineTone=it,eqOn=if(it)false else settings.eqOn))}
  
-};Box(Modifier.weight(1f)){SettingSwitch("DSP+",settings.garamEngine,Garam.available){onSettings(settings.copy(garamEngine=it))}}};Text(when{locked->"Bit-perfect: EQ dilewati";settings.autoEqOn->"AutoEQ hidup · auto balance bening";settings.eqOn->"EQ manual · auto balance bening";else->"Auto balance bening · AutoEQ tetap jalan"},color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp,maxLines=1)
+};Box(Modifier.weight(1f)){SettingSwitch("DSP+",settings.garamEngine,Garam.available){onSettings(settings.copy(garamEngine=it))}}};Text(when{locked->"Bit-perfect: EQ dilewati";settings.autoEqOn->"Preset hidup · auto balance bening";settings.eqOn->"EQ manual · auto balance bening";else->"Auto balance bening · Preset tetap jalan"},color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=10.sp,maxLines=1)
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("MEQ",settings.systemWide,true){onSettings(settings.copy(systemWide=it))}};Box(Modifier.weight(1f)){SettingSwitch("M Efek",settings.viper,Garam.available){onSettings(settings.copy(viper=it))}}};if(settings.systemWide){AllEqPanel(ctx,prefs,settings,accent,onSettings)}
    Text(when{
      !Garam.available->"Tidak tersedia di perangkat ini."
@@ -6018,7 +6018,7 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
     "Sample rate sumber" to srcRateText,
     "Kanal" to chanText,
     "Bitrate" to brText,
-    "Decoder" to if(Garam.active)"DSP+" else "Media3 ExoPlayer",
+    "Decoder" to if(Garam.active)"DSP+" else "Mplay",
     "ReplayGain" to when{
      locked->"dilewati (bit-perfect)"
      !settings.replayGain->"mati"
@@ -6027,7 +6027,7 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
       if(rgDb>0)" (dibatasi volume maks)" else ""},
     "DSP aktif" to if(locked)"tidak ada, semua dilewati"
      else if(dspAktif.isEmpty())"tidak ada" else dspAktif.joinToString(", "),
-    "Volume player" to if(Garam.active)"Garam 100% · cermin Exo 0%" else "${(player.volume*100).roundToInt()}%",
+    "Volume player" to if(Garam.active)"Mplay 100% · cermin Mplay 0%" else "${(player.volume*100).roundToInt()}%",
     "Keluaran" to outputDeviceName(ctx),
     "Sample rate keluaran" to if(Garam.active)Garam.streamInfo.substringAfter("stream ","AAudio") else outputSampleRate(ctx),
     "Bit-perfect" to if(locked)"aktif, DSP dilewati"+if(Garam.active)" (AAudio shared, bisa resample mixer)" else " (bukan USB exclusive)"
@@ -6040,8 +6040,8 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
      Text(value,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,
       maxLines=2,overflow=TextOverflow.Ellipsis)}}
    Spacer(Modifier.height(6.dp))}
-  // EQ dan efek Aurora (terlipat)
-  FoldCard("EQ dan efek Aurora",when{settings.autoEqOn->"AutoEQ: ${settings.presetName}";settings.eqOn->"Manual: ${settings.presetName}";else->"EQ mati"},openEq,dspOn,{openEq=!openEq}){
+  // EQ dan efek Mplay (terlipat)
+  FoldCard("EQ dan efek Mplay",when{settings.autoEqOn->"Preset: ${settings.presetName}";settings.eqOn->"Manual: ${settings.presetName}";else->"EQ mati"},openEq,dspOn,{openEq=!openEq}){
    FlowRow(Modifier.clip(RoundedCornerShape(24.dp))
     .glassBg(RoundedCornerShape(24.dp),useHaze=false,subtle=true)
     .padding(8.dp),
@@ -6083,8 +6083,8 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
       valueRange=-12f..12f,steps=47,enabled=dspOn,modifier=Modifier.weight(1f),
       colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
      Text("${signedDb(gain)} dB",Modifier.width(62.dp),style=MaterialTheme.typography.labelMedium)}}}
-  FoldCard("Preset perangkat (AutoEQ)",
-   if(settings.autoEqOn)settings.presetName else "AutoEQ mati",
+  FoldCard("Preset perangkat",
+   if(settings.autoEqOn)settings.presetName else "Preset mati",
    openDevice,dspOn,{openDevice=!openDevice}){
    SimTextField(devQuery,{devQuery=it},Modifier.fillMaxWidth(),
     label={Text("Cari perangkat…")},singleLine=true,enabled=dspOn)
@@ -6092,10 +6092,10 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
     color=MaterialTheme.colorScheme.onSurfaceVariant)
    devicePresets.filter{(it.first+" "+it.second).contains(devQuery,true)}
     .forEach{(name,type,preamp,anchors)->
-     RadioRow(name,settings.autoEqOn&&settings.presetName==name,"$type · AutoEQ · preamp ${signedDb(preamp)} dB"){
+     RadioRow(name,settings.autoEqOn&&settings.presetName==name,"$type · Preset · preamp ${signedDb(preamp)} dB"){
       if(dspOn)onSettings(settings.copy(presetName=name,preamp=preamp,
        eqGains=resample(anchors,settings.eqBands),eqOn=false,autoEqOn=true))}}}
-  FoldCard("AutoEq online (jaakkopasanen)",
+  FoldCard("Preset online",
    when{onlineBusy->"mencari…";settings.autoEqOn&&onlineRig.isNotBlank()->settings.presetName
     else->"database AutoEq"},openOnline,dspOn,{openOnline=!openOnline}){
    SimTextField(onlineQuery,{onlineQuery=it},Modifier.fillMaxWidth(),
@@ -6143,7 +6143,7 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
     color=MaterialTheme.colorScheme.onSurfaceVariant)
    val rows=listOf(
     Triple("ReplayGain","samakan keras antarlagu",settings.replayGain),
-    Triple("EQ / AutoEQ",if(settings.autoEqOn)"AutoEQ ${settings.presetName}" else "kurva manual dan preamp",settings.eqOn||settings.autoEqOn),
+    Triple("EQ / Preset",if(settings.autoEqOn)"Preset ${settings.presetName}" else "kurva manual dan preamp",settings.eqOn||settings.autoEqOn),
     Triple("Preset Ruang","preset reverb bawaan Android",settings.convName.isNotBlank()),
     Triple("Reverb","gema ruang buatan",settings.reverbPreset>=0),
     Triple("Pembatas Puncak","gain diturunkan otomatis",settings.limiter))
