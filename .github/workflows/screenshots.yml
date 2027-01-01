@@ -41,10 +41,10 @@ jobs:
       - name: Jalankan snapshot test
         run: |
           set -o pipefail
-          gradle :app:testDebugUnitTest --tests 'com.m.player.ScreenshotTest' --tests 'com.m.player.PopupWarnaScreenshotTest' --no-daemon 2>&1 | tee /tmp/screenshots.log
+          gradle :app:recordRoborazziDebug --no-daemon 2>&1 | tee /tmp/screenshots.log
       - name: Daftar gambar
         if: always()
-        run: ls -la app/build/screenshots/ || true
+        run: mkdir -p app/build/screenshots && find app/build/outputs/roborazzi -name '*.png' -exec cp {} app/build/screenshots/ \; 2>/dev/null; ls -la app/build/screenshots/
       - name: Unggah artifact screenshots
         if: always()
         uses: actions/upload-artifact@v4
