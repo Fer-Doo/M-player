@@ -5601,7 +5601,7 @@ fun settingsToJson(s:Settings):JSONObject{
   .put("eqOn",s.eqOn).put("autoEqOn",s.autoEqOn).put("eqBands",s.eqBands).put("eqGains",JSONArray(s.eqGains.map{it.toDouble()}))
   .put("presetName",s.presetName).put("preamp",s.preamp.toDouble()).put("bass",s.bass.toDouble())
   .put("virt",s.virt.toDouble()).put("reverbPreset",s.reverbPreset)
-  .put("loudnessDb",s.loudnessDb.toDouble()).put("limiter",s.limiter).put("bitPerfect",s.bitPerfect)
+  .put("loudnessDb",s.loudnessDb.toDouble()).put("limiter",s.limiter).put("bitPerfect",s.bitPerfect).put("systemWide",s.systemWide)
   .put("automix",s.automix).put("crossfadeSec",s.crossfadeSec.toDouble()).put("gapless",s.gapless)
   .put("fade",s.fade).put("autoplay",s.autoplay).put("repeat",s.repeat).put("shuffle",s.shuffle)
   .put("fontScale",s.fontScale.toDouble()).put("lyricsOn",s.lyricsOn).put("keepScreen",s.keepScreen)
@@ -5641,7 +5641,7 @@ fun settingsFromJson(so:JSONObject,base:Settings):Settings{
   eqGains=resample(gains,bands),presetName=so.optString("presetName",base.presetName),
   preamp=d("preamp",base.preamp),bass=d("bass",base.bass),virt=d("virt",base.virt),
   reverbPreset=so.optInt("reverbPreset",base.reverbPreset),loudnessDb=d("loudnessDb",base.loudnessDb),
-  limiter=so.optBoolean("limiter",base.limiter),bitPerfect=so.optBoolean("bitPerfect",base.bitPerfect),
+  limiter=so.optBoolean("limiter",base.limiter),bitPerfect=so.optBoolean("bitPerfect",base.bitPerfect),systemWide=so.optBoolean("systemWide",base.systemWide),
   automix=so.optBoolean("automix",base.automix),
   crossfadeSec=d("crossfadeSec",base.crossfadeSec).coerceIn(2f,12f),
   gapless=so.optBoolean("gapless",base.gapless),fade=so.optBoolean("fade",base.fade),
