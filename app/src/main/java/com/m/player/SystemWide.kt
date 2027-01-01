@@ -10,6 +10,7 @@ import android.media.audiofx.LoudnessEnhancer
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import rikka.shizuku.Shizuku
 import kotlin.math.ln
@@ -66,41 +67,116 @@ class SystemEqService : ISystemEq.Stub() {
     companion object { private const val TAG = "MplayerSystemEq" }
 }
 
-/** Klien allEQ via API Shizuku: listener sekali daftar, debounce slider, dedupe kiriman. */
+/**
+ * Klien allEQ via API Shizuku: listener sekali daftar, debounce slider, dedupe kiriman.
+ *
+ * Binder Shizuku dikirim asinkron lewat ShizukuProvider dan bindUserService kadang
+ * tidak pernah memanggil onServiceConnected (RikkaApps/Shizuku #475). Karena itu
+ * SETIAP fase connecting (menunggu binder, menunggu izin, bind, jeda retry) punya
+ * watchdog: timeout -> retry/rebind terbatas (MAX_ATTEMPTS per ronde, MAX_ROUNDS
+ * ronde, jeda COOLDOWN_MS) -> connecting dimatikan, tidak pernah nyangkut permanen.
+ * Saat binder+izin siap (listener sticky, hasil izin, connect(), atau polling
+ * status()) MEQ langsung jalan sesuai pending terakhir.
+ */
 object SystemWide {
     private data class Pending(val gains: FloatArray, val enabled: Boolean, val bass: Int, val preampMb: Int) {
         fun key() = gains.joinToString(",") { "%.2f".format(it) } + "|$enabled|$bass|$preampMb"
     }
 
+    private const val TAG = "MplayerSystemEq"
+    private const val BINDER_TIMEOUT_MS = 6_000L
+    private const val BIND_TIMEOUT_MS = 8_000L
+    private const val PERMISSION_TIMEOUT_MS = 15_000L
+    private const val COOLDOWN_MS = 15_000L
+    private const val MAX_ATTEMPTS = 3
+    private const val MAX_ROUNDS = 2
+
     private var service: ISystemEq? = null
-    private var binding = false; private var bindAttempts = 0; private var lastArgs: Shizuku.UserServiceArgs? = null
-    private var listenersAdded = false
+    private var binding = false
+    private var connecting = false
+    private var connectRequested = false
+    private var permissionRequested = false
+    private var bindAttempts = 0
+    private var rounds = 0
+    private var nextRetryAt = 0L
+    private var lastArgs: Shizuku.UserServiceArgs? = null
+    // Flag per-listener, hanya true SETELAH registrasi sukses; kegagalan dicoba
+    // lagi pada init berikutnya (dulu satu flag diset sebelum try).
+    private var binderReceivedAdded = false
+    private var binderDeadAdded = false
+    private var permissionAdded = false
     private var pending: Pending? = null
     private var lastKey: String? = null
-    private var appCtx: Context? = null; private var bypass = false; private var lastSettings: Settings? = null
+    private var appCtx: Context? = null
+    private var bypass = false
+    private var lastSettings: Settings? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val sendRunnable = Runnable { sendNow() }; private val bindTimeout: Runnable = Runnable { if (binding && service == null) { binding = false; try { lastArgs?.let { Shizuku.unbindUserService(it, connection, true) } } catch (_: Throwable) {}; if (pending?.enabled == true && bindAttempts < 5) handler.postDelayed({ ensureBound() }, 1000L) } }
+    private val sendRunnable = Runnable { sendNow() }
+    private val retryRunnable = Runnable { ensureBound() }
+    private val watchdogRunnable = Runnable { onWatchdog() }
+    private var watchdogPhase = ""
+
+    private fun desired() = pending?.enabled == true || connectRequested
 
     private val connection: ServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-            service = ISystemEq.Stub.asInterface(binder); binding = false; bindAttempts = 0; handler.removeCallbacks(bindTimeout); lastKey = null; sendNow()
+            service = ISystemEq.Stub.asInterface(binder)
+            binding = false; connecting = false; connectRequested = false
+            bindAttempts = 0; rounds = 0; nextRetryAt = 0L; permissionRequested = false
+            handler.removeCallbacks(watchdogRunnable); handler.removeCallbacks(retryRunnable)
+            lastKey = null; sendNow()
         }
-        override fun onServiceDisconnected(name: ComponentName?) { service = null; binding = false; handler.removeCallbacks(bindTimeout); if (pending?.enabled == true) handler.postDelayed({ ensureBound() }, 1000L) } override fun onBindingDied(name: ComponentName?) { service = null; binding = false; handler.removeCallbacks(bindTimeout); if (pending?.enabled == true) handler.postDelayed({ ensureBound() }, 1000L) }
+        override fun onServiceDisconnected(name: ComponentName?) = onConnectionLost()
+        override fun onBindingDied(name: ComponentName?) = onConnectionLost()
     }
 
-    private fun allowed(ctx: Context?): Boolean = try { ctx?.checkSelfPermission("moe.shizuku.manager.permission.API_V23") == PackageManager.PERMISSION_GRANTED } catch (_: Throwable) { false } fun status(ctx: Context? = appCtx): String { if (ctx != null) { appCtx = ctx.applicationContext; addListenersOnce() }; return try {
-        when {
-            !Shizuku.pingBinder() -> if (allowed(ctx)) "Shizuku diizinkan — menunggu koneksi" else "Shizuku tidak aktif"
-            Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED && !allowed(ctx) -> "Izin Shizuku belum diberikan"
-            service != null -> "Shizuku terhubung"
-            binding -> "Menghubungkan Shizuku..."
-            else -> "Shizuku siap"
-        }
-    } catch (_: Throwable) { if (allowed(ctx)) "Shizuku diizinkan — menunggu koneksi" else "Shizuku tidak aktif" } }
+    private fun onConnectionLost() {
+        if (service == null && !binding && !connecting) return
+        service = null; binding = false; lastKey = null
+        handler.removeCallbacks(watchdogRunnable)
+        if (desired()) retryOrExhaust("koneksi terputus") else connecting = false
+    }
 
-    fun setBypass(b: Boolean) { if (bypass == b) return; bypass = b; val ctx = appCtx; val s = lastSettings; if (ctx != null && s != null) apply(ctx, s) } fun apply(ctx: Context, s: Settings) { lastSettings = s
+    /** Daftarkan listener sticky sedini mungkin; aman dipanggil berulang. */
+    fun init(ctx: Context) {
         appCtx = ctx.applicationContext
         addListenersOnce()
+    }
+
+    private fun allowed(ctx: Context?): Boolean =
+        try { ctx?.checkSelfPermission("moe.shizuku.manager.permission.API_V23") == PackageManager.PERMISSION_GRANTED }
+        catch (_: Throwable) { false }
+
+    fun status(ctx: Context? = appCtx): String {
+        if (ctx != null) init(ctx)
+        // Polling status ikut menyembuhkan: MEQ diinginkan tapi belum terhubung
+        // dan jatah retry/cooldown memungkinkan -> coba lagi dari sini.
+        if (desired() && service == null && !binding && !connecting) ensureBound()
+        return try {
+            when {
+                service != null -> "Shizuku terhubung"
+                binding || connecting -> "Menghubungkan Shizuku..."
+                !Shizuku.pingBinder() ->
+                    if (allowed(ctx)) "Shizuku diizinkan — menunggu koneksi" else "Shizuku tidak aktif"
+                Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED && !allowed(ctx) ->
+                    "Izin Shizuku belum diberikan"
+                else -> "Shizuku siap"
+            }
+        } catch (_: Throwable) {
+            if (allowed(ctx)) "Shizuku diizinkan — menunggu koneksi" else "Shizuku tidak aktif"
+        }
+    }
+
+    fun setBypass(b: Boolean) {
+        if (bypass == b) return
+        bypass = b
+        val ctx = appCtx; val s = lastSettings
+        if (ctx != null && s != null) apply(ctx, s)
+    }
+
+    fun apply(ctx: Context, s: Settings) {
+        lastSettings = s
+        init(ctx)
         val smart = floatArrayOf(3f, 2.5f, 1.5f, 0.5f, 0f, 0f, 0f, 0f, 0f, 0f)
         val smartScale = if (s.smartDynamicBass) s.smartBassLevel.coerceIn(0f, 100f) / 100f else 0f
         val eqActive = s.eqOn || s.autoEqOn
@@ -114,6 +190,11 @@ object SystemWide {
             preampMb = (s.preamp.coerceIn(-12f, 12f) * 100f).toInt()
         )
         if (pending?.enabled == true) ensureBound()
+        else if (!s.systemWide) {
+            connectRequested = false
+            handler.removeCallbacks(retryRunnable)
+            if (!binding) { connecting = false; handler.removeCallbacks(watchdogRunnable) }
+        }
         handler.removeCallbacks(sendRunnable)
         // Matikan langsung; geser slider dikoalesi 60 ms agar binder tidak dibanjiri.
         if (pending?.enabled != true) sendNow() else handler.postDelayed(sendRunnable, 60L)
@@ -128,42 +209,141 @@ object SystemWide {
             svc.apply(p.gains, p.enabled, p.bass, p.preampMb)
             lastKey = key
         } catch (t: Throwable) {
-            Log.w("MplayerSystemEq", "kirim ke layanan gagal", t)
+            Log.w(TAG, "kirim ke layanan gagal", t)
             service = null; binding = false; lastKey = null
-            if (p.enabled) ensureBound()
+            if (desired()) retryOrExhaust("kirim gagal")
         }
     }
 
     private fun addListenersOnce() {
-        if (listenersAdded) return
-        listenersAdded = true
-        try {
+        if (!binderReceivedAdded) try {
+            // sticky: binder yang sudah dikirim ShizukuProvider sebelum listener
+            // terdaftar tetap memanggil callback ini seketika.
             Shizuku.addBinderReceivedListenerSticky {
-                if (pending?.enabled == true) ensureBound()
+                bindAttempts = 0; rounds = 0; nextRetryAt = 0L; permissionRequested = false
+                if (watchdogPhase == "binder") handler.removeCallbacks(watchdogRunnable)
+                // Termasuk connect() dari halaman Shizuku saat MEQ masih mati:
+                // dulu jalur ini berhenti karena pending belum enabled.
+                if (desired()) ensureBound()
             }
-            Shizuku.addBinderDeadListener { service = null; binding = false; lastKey = null }
+            binderReceivedAdded = true
+        } catch (t: Throwable) { Log.w(TAG, "daftar binderReceived gagal", t) }
+        if (!binderDeadAdded) try {
+            Shizuku.addBinderDeadListener {
+                service = null; binding = false; connecting = false; lastKey = null
+                permissionRequested = false; bindAttempts = 0; rounds = 0; nextRetryAt = 0L
+                handler.removeCallbacks(watchdogRunnable); handler.removeCallbacks(retryRunnable)
+            }
+            binderDeadAdded = true
+        } catch (t: Throwable) { Log.w(TAG, "daftar binderDead gagal", t) }
+        if (!permissionAdded) try {
             Shizuku.addRequestPermissionResultListener { _, grantResult ->
-                if (grantResult == PackageManager.PERMISSION_GRANTED && pending?.enabled == true) ensureBound()
+                permissionRequested = false
+                if (watchdogPhase == "permission") handler.removeCallbacks(watchdogRunnable)
+                if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                    bindAttempts = 0; rounds = 0; nextRetryAt = 0L
+                    if (desired()) ensureBound()
+                } else connecting = false
             }
-        } catch (t: Throwable) { Log.w("MplayerSystemEq", "daftar listener gagal", t) }
+            permissionAdded = true
+        } catch (t: Throwable) { Log.w(TAG, "daftar permission gagal", t) }
     }
 
-    fun connect(ctx: Context) { appCtx = ctx.applicationContext; addListenersOnce(); bindAttempts = 0; if (service == null && binding) { binding = false; handler.removeCallbacks(bindTimeout); try { lastArgs?.let { Shizuku.unbindUserService(it, connection, true) } } catch (_: Throwable) {} }; ensureBound() } private fun ensureBound() {
+    fun connect(ctx: Context) {
+        init(ctx)
+        connectRequested = true; permissionRequested = false
+        bindAttempts = 0; rounds = 0; nextRetryAt = 0L
+        handler.removeCallbacks(retryRunnable)
+        if (service == null && binding) {
+            binding = false
+            handler.removeCallbacks(watchdogRunnable)
+            try { lastArgs?.let { Shizuku.unbindUserService(it, connection, true) } } catch (_: Throwable) {}
+        }
+        ensureBound()
+    }
+
+    private fun scheduleWatchdog(phase: String, timeoutMs: Long) {
+        if (watchdogPhase == phase && connecting) return
+        handler.removeCallbacks(watchdogRunnable)
+        watchdogPhase = phase
+        handler.postDelayed(watchdogRunnable, timeoutMs)
+    }
+
+    private fun onWatchdog() {
+        val phase = watchdogPhase; watchdogPhase = ""
+        if (service != null || !connecting) return
+        when (phase) {
+            "permission" -> {
+                permissionRequested = false; connecting = false
+                if (desired()) ensureBound()
+            }
+            "bind" -> {
+                binding = false
+                try { lastArgs?.let { Shizuku.unbindUserService(it, connection, true) } } catch (_: Throwable) {}
+                if (desired()) retryOrExhaust("bind timeout") else connecting = false
+            }
+            else -> if (desired()) retryOrExhaust("timeout fase $phase") else connecting = false
+        }
+    }
+
+    /** Retry terbatas; bila jatah habis connecting dimatikan (tidak permanen). */
+    private fun retryOrExhaust(reason: String) {
+        bindAttempts++
+        handler.removeCallbacks(retryRunnable)
+        if (bindAttempts > MAX_ATTEMPTS) {
+            binding = false; connecting = false; watchdogPhase = ""
+            handler.removeCallbacks(watchdogRunnable)
+            rounds++
+            nextRetryAt = SystemClock.elapsedRealtime() + COOLDOWN_MS
+            Log.w(TAG, "connecting menyerah ($reason), ronde $rounds/$MAX_ROUNDS")
+            if (rounds < MAX_ROUNDS) handler.postDelayed(retryRunnable, COOLDOWN_MS)
+            return
+        }
+        val backoff = 1_000L * bindAttempts
+        connecting = true
+        Log.w(TAG, "retry connecting ($reason) $bindAttempts/$MAX_ATTEMPTS dalam ${backoff}ms")
+        handler.postDelayed(retryRunnable, backoff)
+        watchdogPhase = ""
+        scheduleWatchdog("retry", backoff + BINDER_TIMEOUT_MS)
+    }
+
+    private fun ensureBound() {
         val ctx = appCtx ?: return
-        if (service != null || binding) return
+        if (service != null || binding || !desired()) return
+        val now = SystemClock.elapsedRealtime()
+        if (bindAttempts > MAX_ATTEMPTS) {
+            if (rounds < MAX_ROUNDS && now >= nextRetryAt) { bindAttempts = 0; nextRetryAt = 0L }
+            else { connecting = false; return }
+        }
+        if (now < nextRetryAt) { connecting = false; return }
         try {
-            if (!Shizuku.pingBinder()) return
-            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED && !allowed(ctx)) {
-                Shizuku.requestPermission(284)
+            if (!Shizuku.pingBinder()) {
+                // Dulu return diam-diam: status menunggu koneksi selamanya.
+                connecting = true
+                scheduleWatchdog("binder", BINDER_TIMEOUT_MS)
                 return
             }
-            binding = true; bindAttempts++; handler.removeCallbacks(bindTimeout); handler.postDelayed(bindTimeout, 8000L)
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED && !allowed(ctx)) {
+                if (!permissionRequested) {
+                    permissionRequested = true
+                    connecting = true
+                    scheduleWatchdog("permission", PERMISSION_TIMEOUT_MS)
+                    Shizuku.requestPermission(284)
+                }
+                return
+            }
+            binding = true; connecting = true
+            watchdogPhase = ""
+            scheduleWatchdog("bind", BIND_TIMEOUT_MS)
             val args = Shizuku.UserServiceArgs(ComponentName(ctx.packageName, SystemEqService::class.java.name))
-                .daemon(true).debuggable(false).processNameSuffix("alleq").version(286); lastArgs = args
+                .daemon(true).debuggable(false).processNameSuffix("alleq").version(301)
+            lastArgs = args
             Shizuku.bindUserService(args, connection)
         } catch (t: Throwable) {
             binding = false
-            Log.w("MplayerSystemEq", "bind Shizuku gagal", t)
+            handler.removeCallbacks(watchdogRunnable); watchdogPhase = ""
+            Log.w(TAG, "bind Shizuku gagal", t)
+            if (desired()) retryOrExhaust("bind gagal") else connecting = false
         }
     }
 }
