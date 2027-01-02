@@ -5522,7 +5522,7 @@ var sens by remember{mutableStateOf(prefs.getString("gesturSensitivitas","Sedang
         .padding(horizontal=16.dp,vertical=9.dp),fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.bodyMedium,
         color=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)}}
      Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Box(Modifier.weight(1f)){PrefSwitch(prefs,"notifLyricBtn","Tombol lirik",true)}
-     Box(Modifier.weight(1f)){PrefSwitch(prefs,"notifCloseBtn","Tombol tutup",true)}}}}
+     Box(Modifier.weight(1f)){PrefSwitch(prefs,"notifCloseBtn","Tombol tutup",true)}}}}}
     section=="backup"->{
      Spacer(Modifier.height(4.dp))
      BackupSection(ctx,prefs,settings,onSettings,onImported,snackbar)
@@ -5804,9 +5804,9 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
    Text("Ukuran",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
    key(tick){Text("${CoverCache.map.size} sampul",
     color=MaterialTheme.colorScheme.onSurfaceVariant,fontWeight=FontWeight.SemiBold)}}
-  MenuRow(Icons.Outlined.DeleteSweep,"Bersihkan"){
+  Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Box(Modifier.weight(1f)){MenuRow(Icons.Outlined.DeleteSweep,"Bersihkan"){
    CoverCache.clear();tick++;scope.launch{snackbar.showSnackbar("Cache sampul dibersihkan")}}
-  MenuRow(Icons.Outlined.Refresh,"Bangun ulang"){
+  Box(Modifier.weight(1f)){MenuRow(Icons.Outlined.Refresh,"Bangun ulang"){
    CoverCache.clear();tick++;actions.rescan()}}}}
 }
 // ---------- Mesin Aurora: Transisi, Efek, engine, Paket Audiofil ----------
