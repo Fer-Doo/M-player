@@ -2164,7 +2164,7 @@ enabled:Boolean=true,center:Boolean=false){
    alpha=if(enabled)1f else .38f},label=label,singleLine=singleLine,
   minLines=minLines,maxLines=maxLines,enabled=enabled,
 textStyle=MaterialTheme.typography.bodyLarge.copy(textAlign=if(center)androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start),
-shape=ShapePill,
+shape=ShapeCard,
   // Wadah kolom teks ikut tombol Material Pemburaman: blur nyala = tembus
   // samar seperti kaca lain, blur mati = pekat seperti permukaan polos.
   colors=OutlinedTextFieldDefaults.colors(
@@ -3334,7 +3334,7 @@ fun writeMetadataToFile(ctx:Context,song:Song,title:String,artist:String,album:S
   ActivityResultContracts.StartIntentSenderForResult()){result->
   if(result.resultCode==Activity.RESULT_OK)pendingSave=true
   else status="Izin tulis file ditolak, file asli tidak disentuh."}
- FloatSheet("Edit Metadata",onClose,maxH=760){
+ FloatSheet("",onClose,maxH=760,showClose=false){
   Row(verticalAlignment=Alignment.CenterVertically){
    val bmp=remember(cover){cover?.let{decodeSampled(it,512)?.asImageBitmap()}}
    if(bmp!=null)Image(bmp,null,Modifier.size(84.dp).clip(ShapeControl),
