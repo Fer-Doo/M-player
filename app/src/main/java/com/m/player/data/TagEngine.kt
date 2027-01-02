@@ -148,7 +148,7 @@ object TagEngine {
     private fun <T> withFd(f: File, write: Boolean, block: (Int) -> T): T? {
         val mode = if (write) ParcelFileDescriptor.MODE_READ_WRITE else ParcelFileDescriptor.MODE_READ_ONLY
         return runCatching {
-            ParcelFileDescriptor.open(f, mode).use { pfd -> block(pfd.fd) }
+            ParcelFileDescriptor.open(f, mode).use { pfd -> block(pfd.dup().detachFd()) }
         }.getOrNull()
     }
 
