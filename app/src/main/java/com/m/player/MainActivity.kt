@@ -2283,9 +2283,9 @@ val DiscHoleShape=GenericShape{size,_->
 // kartu radius 18, celah 3, padding 18/14, ikon 24, jarak ikon-teks 16.
 @Composable fun MenuRow(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,
  color:Color=MaterialTheme.colorScheme.onSurfaceVariant,enabled:Boolean=true,
- compact:Boolean=false,
+ compact:Boolean=false,bottomPad:Dp=8.dp,
  trailing:(@Composable ()->Unit)?=null,onClick:()->Unit){
- Row(Modifier.fillMaxWidth().padding(bottom=8.dp)
+ Row(Modifier.fillMaxWidth().padding(bottom=bottomPad)
   .clip(RoundedCornerShape(18.dp))
   .glassBg(RoundedCornerShape(18.dp),useHaze=false,subtle=true)
   .graphicsLayer{alpha=if(enabled)1f else .55f}
@@ -4104,14 +4104,15 @@ Icon(Icons.Outlined.Close,null,modifier=Modifier.size(20.dp))}}}
    SettingSwitch("Jangan Pindai Audio Kurang dari 60 Detik",settings.minDurSec>=60){
     onSettings(settings.copy(minDurSec=if(it)60 else 0))}
    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-Box(Modifier.weight(1f)){MenuRow(Icons.Outlined.Refresh,if(scanning)"Memindai…" else "Mulai Pindai"){
+Box(Modifier.weight(1f)){MenuRow(Icons.Outlined.Refresh,if(scanning)"Memindai…" else "Mulai Pindai",bottomPad=0.dp){
 if(!scanning){
 if(!granted){onRequestPerm()}
 scanning=true;progress=0f;actions.rescan()
 scope.launch{while(progress<1f){delay(110);progress=(progress+0.07f).coerceAtMost(1f)
 status="Memeriksa berkas… ${(progress*100).toInt()}%"}
 scanning=false;status="Selesai: ${songs.size} lagu."}}}}
-Box(Modifier.weight(1f)){MenuRow(Icons.Outlined.Block,"Folder Diblokir",trailing={Text("${blocked.size} folder",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}){showBlocked=true}}}
+Box(Modifier.weight(1f)){MenuRow(Icons.Outlined.Block,"Folder Diblokir",bottomPad=0.dp,trailing={Text("${blocked.size} folder",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}){showBlocked=true}}}
+if(scanning||progress>0f||status.isNotBlank())Spacer(Modifier.height(8.dp))
 if(scanning||progress>0f){
 Box(Modifier.fillMaxWidth().height(8.dp).clip(ShapePill)
 .background(MaterialTheme.colorScheme.surfaceContainer)){
