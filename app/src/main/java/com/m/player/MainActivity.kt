@@ -6253,7 +6253,7 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
    SettingSwitch("Fade",settings.fade,dspOn){onSettings(settings.copy(fade=it))}
  }
 }
-}val devicePresets=listOf(
+val devicePresets=listOf(
  listOf("Sony WH-1000XM5","headphone nirkabel",-5f,listOf(3f,2f,0f,1f,2f)),
  listOf("Sennheiser HD 600","headphone terbuka",-3f,listOf(4f,1f,0f,2f,1f)),
  listOf("Beyerdynamic DT 770 Pro","headphone tertutup",-4f,listOf(2f,0f,-2f,1f,-3f)),
