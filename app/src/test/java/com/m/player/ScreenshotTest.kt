@@ -39,7 +39,8 @@ import org.robolectric.annotation.GraphicsMode
  */
 private val outDir = File("build/screenshots").apply { mkdirs() }
 
-// Bukan @Preview: popup MaterialYouPicker tertutup di awal (showPicker=false),
+// Bukan @Preview: popup MaterialYouPicker tertutup di awal (showPicker=false).
+// createComposeRule butuh ComponentActivity terdaftar: ada di src/debug/AndroidManifest.xml.
 // preview statis cuma menangkap baris "Pilih warna". Ditangkap test di bawah
 // yang benar-benar mengklik baris itu.
 @Composable

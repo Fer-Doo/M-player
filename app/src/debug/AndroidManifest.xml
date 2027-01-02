@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hanya build debug: createComposeRule() di tes Roborazzi meluncurkan
+     ComponentActivity, yang tidak terdaftar di manifest utama.
+     Tidak masuk APK release, UI/logika aplikasi tidak berubah. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="androidx.activity.ComponentActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+    </application>
+</manifest>
