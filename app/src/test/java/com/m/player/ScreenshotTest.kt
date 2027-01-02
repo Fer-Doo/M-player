@@ -39,7 +39,9 @@ import org.robolectric.annotation.GraphicsMode
  */
 private val outDir = File("build/screenshots").apply { mkdirs() }
 
-@Preview(name = "04-popup-warna", widthDp = 411, heightDp = 700, showBackground = true)
+// Bukan @Preview: popup MaterialYouPicker tertutup di awal (showPicker=false),
+// preview statis cuma menangkap baris "Pilih warna". Ditangkap test di bawah
+// yang benar-benar mengklik baris itu.
 @Composable
 fun PopupWarnaPreview() {
     MaterialTheme {
@@ -49,15 +51,20 @@ fun PopupWarnaPreview() {
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "id-w411dp-h891dp-xhdpi")
-@org.junit.Ignore("Digantikan auto-generate dari @Preview")
+@Config(sdk = [34], qualifiers = "id-w411dp-h700dp-xhdpi")
 class PopupWarnaScreenshotTest {
     @get:Rule val rule = createComposeRule()
 
     @Test(timeout=180000) fun popupWarna() {
         rule.setContent { PopupWarnaPreview() }
         rule.mainClock.advanceTimeBy(500)
-        rule.onRoot().captureRoboImage(File(outDir, "04-popup-warna.png"))
+        rule.onAllNodesWithText("Pilih warna")[0].performClick()
+        rule.mainClock.advanceTimeBy(800)
+        // Popup FloatSheet hidup di window dialog terpisah: tangkap root terakhir.
+        val roots = rule.onAllNodes(isRoot())
+        val last = roots.fetchSemanticsNodes().lastIndex.coerceAtLeast(0)
+        val dir = File("build/outputs/roborazzi").apply { mkdirs() }
+        roots[last].captureRoboImage(File(dir, "com.m.player.PopupWarna.04-popup-warna.png"))
     }
 }
 
