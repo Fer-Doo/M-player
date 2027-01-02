@@ -5507,7 +5507,6 @@ var sens by remember{mutableStateOf(prefs.getString("gesturSensitivitas","Sedang
      MenuRow(Icons.Outlined.PlayArrow,"Mulai sekarang",accent){
       val m=(prefs.getString("timerBawaan","Mati")!!).filter{it.isDigit()}.toIntOrNull()?:0
       actions.setSleep(if(m>0&&prefs.getBoolean("timerTungguLagu",false))-1 else m)}
-     }
      SetSection("Notifikasi")
      Row(Modifier.padding(vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
       Column(Modifier.weight(1f)){
@@ -5522,7 +5521,7 @@ var sens by remember{mutableStateOf(prefs.getString("gesturSensitivitas","Sedang
         .padding(horizontal=16.dp,vertical=9.dp),fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.bodyMedium,
         color=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)}}
      Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Box(Modifier.weight(1f)){PrefSwitch(prefs,"notifLyricBtn","Tombol lirik",true)}
-     Box(Modifier.weight(1f)){PrefSwitch(prefs,"notifCloseBtn","Tombol tutup",true)}}}}}
+     Box(Modifier.weight(1f)){PrefSwitch(prefs,"notifCloseBtn","Tombol tutup",true)}}}}
     section=="backup"->{
      Spacer(Modifier.height(4.dp))
      BackupSection(ctx,prefs,settings,onSettings,onImported,snackbar)
