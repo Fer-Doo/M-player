@@ -5500,7 +5500,7 @@ var sens by remember{mutableStateOf(prefs.getString("gesturSensitivitas","Sedang
         .padding(horizontal=12.dp,vertical=7.dp),style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold,
         color=if(settings.repeat==id)Color(0xFF171310) else MaterialTheme.colorScheme.onSurfaceVariant)
        Spacer(Modifier.width(6.dp))}}
-     Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Box(Modifier.weight(1f)){SettingSwitch("Acak",settings.shuffle){onSettings(settings.copy(shuffle=it))}}Box(Modifier.weight(1f)){PrefSwitch(prefs,"timerTungguLagu","Tunggu lagu selesai",false)}}
+     Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Box(Modifier.weight(1f)){SettingSwitch("Acak",settings.shuffle){onSettings(settings.copy(shuffle=it))}};Box(Modifier.weight(1f)){PrefSwitch(prefs,"timerTungguLagu","Tunggu lagu selesai",false)}}
      SetSection("Timer Tidur")
      ValueChips(prefs,"timerBawaan",
       listOf("Mati","15 menit","30 menit","45 menit","60 menit","90 menit"),"Mati",label="Bawaan")
@@ -5804,7 +5804,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
    key(tick){Text("${CoverCache.map.size} sampul",
     color=MaterialTheme.colorScheme.onSurfaceVariant,fontWeight=FontWeight.SemiBold)}}
   Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Box(Modifier.weight(1f)){MenuRow(Icons.Outlined.DeleteSweep,"Bersihkan"){
-   CoverCache.clear();tick++;scope.launch{snackbar.showSnackbar("Cache sampul dibersihkan")}}
+   CoverCache.clear();tick++;scope.launch{snackbar.showSnackbar("Cache sampul dibersihkan")}}}
   Box(Modifier.weight(1f)){MenuRow(Icons.Outlined.Refresh,"Bangun ulang"){
    CoverCache.clear();tick++;actions.rescan()}}}}
 }
