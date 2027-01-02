@@ -38,10 +38,17 @@ jobs:
         with:
           gradle-version: '8.10.2'
           cache-read-only: false
+      - name: Cache jar android-all Robolectric
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: robolectric-m2-${{ hashFiles('app/build.gradle.kts', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: |
+            robolectric-m2-
       - name: Jalankan snapshot test
         run: |
           set -o pipefail
-          GRADLE_OPTS="-Xmx4g" gradle :app:recordRoborazziDebug --no-daemon -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs=-Xmx4g 2>&1 | tee /tmp/screenshots.log
+          JAVA_TOOL_OPTIONS="-Drobolectric.dependency.repo.id=google-mirror -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2" GRADLE_OPTS="-Xmx4g" gradle :app:recordRoborazziDebug --no-daemon -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs=-Xmx4g 2>&1 | tee /tmp/screenshots.log
       - name: Daftar gambar
         if: always()
         run: mkdir -p app/build/screenshots && find app/build/outputs/roborazzi -name '*.png' -exec cp {} app/build/screenshots/ \; 2>/dev/null; ls -la app/build/screenshots/
