@@ -2283,16 +2283,16 @@ val DiscHoleShape=GenericShape{size,_->
 // kartu radius 18, celah 3, padding 18/14, ikon 24, jarak ikon-teks 16.
 @Composable fun MenuRow(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,
  color:Color=MaterialTheme.colorScheme.onSurfaceVariant,enabled:Boolean=true,
- compact:Boolean=false,bottomPad:Dp=8.dp,
+ compact:Boolean=false,bottomPad:Dp=8.dp,iconSpin:Boolean=false,
  trailing:(@Composable ()->Unit)?=null,onClick:()->Unit){
- Row(Modifier.fillMaxWidth().padding(bottom=bottomPad)
+ val iconAngle=if(iconSpin){val spinTransition=rememberInfiniteTransition(label="menuIconSpin");val a by spinTransition.animateFloat(0f,360f,infiniteRepeatable(tween(1200,easing=LinearEasing),RepeatMode.Restart),label="menuIconSpinAngle");a}else 0f;Row(Modifier.fillMaxWidth().padding(bottom=bottomPad)
   .clip(RoundedCornerShape(18.dp))
   .glassBg(RoundedCornerShape(18.dp),useHaze=false,subtle=true)
   .graphicsLayer{alpha=if(enabled)1f else .55f}
   .noRippleClick(enabled=enabled){onClick()}
   .padding(horizontal=if(compact)14.dp else 16.dp,vertical=if(compact)10.dp else 12.dp),
   verticalAlignment=Alignment.CenterVertically){
-  Icon(icon,null,tint=if(enabled)color else color.copy(alpha=.38f),modifier=Modifier.size(if(compact)22.dp else 24.dp))
+  Icon(icon,null,tint=if(enabled)color else color.copy(alpha=.38f),modifier=Modifier.size(if(compact)22.dp else 24.dp).rotate(iconAngle))
   Spacer(Modifier.width(if(compact)14.dp else 16.dp))
   Text(label,Modifier.weight(1f),style=if(compact)MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,
    color=if(enabled)MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.38f),
@@ -4071,8 +4071,8 @@ fun storageRoots(sorted:List<Song>):List<String>{
    .yumaFadingEdge(scrolled=rememberScrollScrolled(scrollState)),
   verticalArrangement=Arrangement.spacedBy(8.dp)){
   GroupCard(padV=12.dp){
-SettingSwitch("Gunakan Penyimpanan Media Android",settings.scanMedia){
-    onSettings(settings.copy(scanMedia=it))}
+Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Box(Modifier.weight(1f)){SettingSwitch("Penyimpanan Android",settings.scanMedia){
+    onSettings(settings.copy(scanMedia=it))}};Box(Modifier.weight(1f)){SettingSwitch("Di bawah 60 detik",settings.minDurSec>=60){onSettings(settings.copy(minDurSec=if(it)60 else 0))}}}
 var extGranted by remember{mutableStateOf(
 if(Build.VERSION.SDK_INT>=30)Environment.isExternalStorageManager() else granted)}
 LaunchedEffect(Unit){while(true){delay(1000)
@@ -4101,10 +4101,8 @@ Text(File(path).name,fontWeight=FontWeight.SemiBold)
 Text(path,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)}
 IconButton(onClick={saveCustom(custom-path)}){
 Icon(Icons.Outlined.Close,null,modifier=Modifier.size(20.dp))}}}
-   SettingSwitch("Jangan Pindai Audio Kurang dari 60 Detik",settings.minDurSec>=60){
-    onSettings(settings.copy(minDurSec=if(it)60 else 0))}
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-Box(Modifier.weight(1f)){MenuRow(Icons.Outlined.Refresh,if(scanning)"Memindai…" else "Mulai Pindai",bottomPad=0.dp){
+      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+Box(Modifier.weight(1f)){MenuRow(Icons.Outlined.Refresh,if(scanning)"Memindai…" else "Mulai Pindai",iconSpin=scanning,bottomPad=0.dp){
 if(!scanning){
 if(!granted){onRequestPerm()}
 scanning=true;progress=0f;actions.rescan()
@@ -4112,15 +4110,8 @@ scope.launch{while(progress<1f){delay(110);progress=(progress+0.07f).coerceAtMos
 status="Memeriksa berkas… ${(progress*100).toInt()}%"}
 scanning=false;status="Selesai: ${songs.size} lagu."}}}}
 Box(Modifier.weight(1f)){MenuRow(Icons.Outlined.Block,"Folder Diblokir",bottomPad=0.dp,trailing={Text("${blocked.size} folder",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}){showBlocked=true}}}
-if(scanning||progress>0f||status.isNotBlank())Spacer(Modifier.height(8.dp))
-if(scanning||progress>0f){
-Box(Modifier.fillMaxWidth().height(8.dp).clip(ShapePill)
-.background(MaterialTheme.colorScheme.surfaceContainer)){
-Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(ShapePill)
-.background(MaterialTheme.colorScheme.primary))
-if(scanning)YumaShimmerLines(Modifier.fillMaxSize(),1)}
-if(status.isNotBlank())Text(status,Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),style=MaterialTheme.typography.bodyMedium,
-color=MaterialTheme.colorScheme.onSurfaceVariant)}
+if(!scanning&&status.isNotBlank())Text(status,Modifier.fillMaxWidth().padding(top=8.dp),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+
   }}
 Spacer(Modifier.height(178.dp))
  if(showCustom)FloatSheet("Tambahkan Folder Kustom",{showCustom=false}){
