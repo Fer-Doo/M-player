@@ -2425,7 +2425,7 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
 @Composable fun BulkBar(count:Int,all:Boolean,accent:Color,onClose:()->Unit,onAll:()->Unit,
  onPlay:()->Unit,onNext:()->Unit,onDelete:()->Unit){
  Column(Modifier.fillMaxWidth().padding(horizontal=16.dp).shadow(10.dp,RoundedCornerShape(28.dp))
-  .clip(RoundedCornerShape(28.dp)).glassBg(RoundedCornerShape(28.dp),useHaze=false)
+  .clip(ShapeLarge).glassBg(ShapeLarge,useHaze=false)
   .border(0.5.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.22f),RoundedCornerShape(28.dp))
   .padding(horizontal=16.dp,vertical=12.dp)){
   Row(verticalAlignment=Alignment.CenterVertically){
@@ -2705,14 +2705,14 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
     if(gi>0)Spacer(Modifier.height(14.dp))
     // Panel drawer glass custom, juga di mode Manual.
     Column(Modifier.fillMaxWidth()
-     .clip(RoundedCornerShape(28.dp))
-     .glassBg(RoundedCornerShape(28.dp),useHaze=false,subtle=true)//v33:drawer background full
+     .clip(ShapeLarge)
+     .glassBg(ShapeLarge,useHaze=false,subtle=true)//v33:drawer background full
      .padding(horizontal=4.dp,vertical=8.dp),
      verticalArrangement=Arrangement.spacedBy(3.dp)){
 
      items.forEach{(id,ic)->
       val active=detail==null&&cat==id
-      Row(Modifier.fillMaxWidth().heightIn(min=48.dp).then(if(active)Modifier.clip(RoundedCornerShape(18.dp)).glassBg(RoundedCornerShape(18.dp),useHaze=false,subtle=true) else Modifier.clip(ShapePill))
+      Row(Modifier.fillMaxWidth().heightIn(min=48.dp).then(if(active)Modifier.clip(ShapeCard).glassBg(ShapeCard,useHaze=false,subtle=true) else Modifier.clip(ShapeCard))
        .noRippleClick{
         if(id=="aurora"&&cat!="aurora")
          auroraReturn=Triple(cat,settingsSection,detailStack)
@@ -2737,8 +2737,8 @@ fun letterOf(name:String):String{val c=name.trim().firstOrNull()?.uppercaseChar(
         fontWeight=if(active)FontWeight.Bold else FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)}}}}
   }}
   Box(Modifier.offset(x=drawerOff).width(screenW).fillMaxHeight()
-   .shadow(0.dp,RoundedCornerShape(topStart=28.dp,bottomStart=28.dp))
-   .clip(RoundedCornerShape(topStart=if(drawerOpen)28.dp else 0.dp,bottomStart=if(drawerOpen)28.dp else 0.dp))
+   .shadow(0.dp,RoundedCornerShape(topStart=24.dp,bottomStart=24.dp))
+   .clip(RoundedCornerShape(topStart=if(drawerOpen)24.dp else 0.dp,bottomStart=if(drawerOpen)24.dp else 0.dp))
    .background(if(settings.materialBlur)Color.Transparent else MaterialTheme.colorScheme.background)
    // Konten = sumber Haze: pemutar mini menyampel daftar lagu di
    // belakangnya, jadi barisnya tembus blur lewat kapsul.
@@ -4118,7 +4118,7 @@ Box(Modifier.fillMaxWidth().height(8.dp).clip(ShapePill)
 Box(Modifier.fillMaxWidth(progress).fillMaxHeight().clip(ShapePill)
 .background(MaterialTheme.colorScheme.primary))
 if(scanning)YumaShimmerLines(Modifier.fillMaxSize(),1)}
-if(status.isNotBlank())Text(status,Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.bodyMedium,
+if(status.isNotBlank())Text(status,Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),style=MaterialTheme.typography.bodyMedium,
 color=MaterialTheme.colorScheme.onSurfaceVariant)}
   }}
 Spacer(Modifier.height(178.dp))
@@ -5355,7 +5355,7 @@ fun loadLyricLines(ctx:Context,s:Song):List<Pair<Long,String>> =
   colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,
    inactiveTrackColor=MaterialTheme.colorScheme.surfaceContainerHighest))}}
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
-@Composable fun ThinSlider(value:Float,onValueChange:(Float)->Unit,accent:Color,modifier:Modifier=Modifier,min:Float=0f,max:Float=100f){Slider(value=value,onValueChange=onValueChange,valueRange=min..max,modifier=modifier.height(28.dp),thumb={Box(Modifier.size(14.dp).clip(CircleShape).background(accent))},track={st->val f=((st.value-st.valueRange.start)/(st.valueRange.endInclusive-st.valueRange.start)).coerceIn(0f,1f);Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(accent.copy(alpha=.22f))){Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(accent))}})} @Composable fun GaleriBg(path:String,blur:Int){val bmp=remember(path){runCatching{if(path.isBlank())null else{val f=java.io.File(path);if(!f.exists())null else{val o=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true};android.graphics.BitmapFactory.decodeFile(path,o);var s=1;while(o.outWidth/s>1440||o.outHeight/s>2560)s*=2;android.graphics.BitmapFactory.decodeFile(path,android.graphics.BitmapFactory.Options().apply{inSampleSize=s})}}}.getOrNull()};Box(Modifier.fillMaxSize().background(Color.Black)){if(bmp!=null){val r=(blur.coerceIn(0,100)/100f*40f).dp;Image(bitmap=bmp.asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize().graphicsLayer{scaleX=1.08f;scaleY=1.08f}.then(if(r>0.dp)Modifier.blur(r) else Modifier),contentScale=ContentScale.Crop)};Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.45f)))}} @OptIn(ExperimentalMaterial3Api::class) @Composable fun SettingsScreen(ctx:Context,prefs:SharedPreferences,settings:Settings,
+@Composable fun ThinSlider(value:Float,onValueChange:(Float)->Unit,accent:Color,modifier:Modifier=Modifier,min:Float=0f,max:Float=100f,enabled:Boolean=true){Slider(value=value,onValueChange=onValueChange,enabled=enabled,valueRange=min..max,modifier=modifier.height(28.dp),thumb={Box(Modifier.size(14.dp).clip(CircleShape).background(accent))},track={st->val f=((st.value-st.valueRange.start)/(st.valueRange.endInclusive-st.valueRange.start)).coerceIn(0f,1f);Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(accent.copy(alpha=.22f))){Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(accent))}})} @Composable fun GaleriBg(path:String,blur:Int){val bmp=remember(path){runCatching{if(path.isBlank())null else{val f=java.io.File(path);if(!f.exists())null else{val o=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true};android.graphics.BitmapFactory.decodeFile(path,o);var s=1;while(o.outWidth/s>1440||o.outHeight/s>2560)s*=2;android.graphics.BitmapFactory.decodeFile(path,android.graphics.BitmapFactory.Options().apply{inSampleSize=s})}}}.getOrNull()};Box(Modifier.fillMaxSize().background(Color.Black)){if(bmp!=null){val r=(blur.coerceIn(0,100)/100f*40f).dp;Image(bitmap=bmp.asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize().graphicsLayer{scaleX=1.08f;scaleY=1.08f}.then(if(r>0.dp)Modifier.blur(r) else Modifier),contentScale=ContentScale.Crop)};Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.45f)))}} @OptIn(ExperimentalMaterial3Api::class) @Composable fun SettingsScreen(ctx:Context,prefs:SharedPreferences,settings:Settings,
  onSettings:(Settings)->Unit,player:ExoPlayer,accent:Color,current:Song?,queue:List<Song>,
  currentIndex:Int,actions:Actions,sleepEnd:Long,sleepEndOfTrack:Boolean,
  section:String,onSection:(String)->Unit,onImported:()->Unit){
@@ -5488,8 +5488,8 @@ var sens by remember{mutableStateOf(prefs.getString("gesturSensitivitas","Sedang
         try{ctx.startService(Intent(ctx,PlaybackService::class.java))}catch(e:Exception){}}}}}
     section=="playback"->{
      Spacer(Modifier.height(4.dp));GroupCard{
-     SettingSwitch("Pemutaran Otomatis",settings.autoplay){onSettings(settings.copy(autoplay=it))}
-     PrefSwitch(prefs,"bukaPemutarMulai","Buka layar putar saat mulai",false)
+     Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Box(Modifier.weight(1f)){SettingSwitch("Pemutaran Otomatis",settings.autoplay){onSettings(settings.copy(autoplay=it))}}
+     Box(Modifier.weight(1f)){PrefSwitch(prefs,"bukaPemutarMulai","Buka layar putar",false)}}
      Row(Modifier.fillMaxWidth().padding(vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
       Text("Mode Ulang",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
       listOf(0 to "Mati",2 to "Semua",1 to "Satu").forEach{(id,label)->
@@ -5500,15 +5500,15 @@ var sens by remember{mutableStateOf(prefs.getString("gesturSensitivitas","Sedang
         .padding(horizontal=12.dp,vertical=7.dp),style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Bold,
         color=if(settings.repeat==id)Color(0xFF171310) else MaterialTheme.colorScheme.onSurfaceVariant)
        Spacer(Modifier.width(6.dp))}}
-     SettingSwitch("Acak",settings.shuffle){onSettings(settings.copy(shuffle=it))}}
-     SetSection("Timer Tidur");GroupCard{
+     Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Box(Modifier.weight(1f)){SettingSwitch("Acak",settings.shuffle){onSettings(settings.copy(shuffle=it))}}Box(Modifier.weight(1f)){PrefSwitch(prefs,"timerTungguLagu","Tunggu lagu selesai",false)}}
+     SetSection("Timer Tidur")
      ValueChips(prefs,"timerBawaan",
       listOf("Mati","15 menit","30 menit","45 menit","60 menit","90 menit"),"Mati",label="Bawaan")
      MenuRow(Icons.Outlined.PlayArrow,"Mulai sekarang",accent){
       val m=(prefs.getString("timerBawaan","Mati")!!).filter{it.isDigit()}.toIntOrNull()?:0
       actions.setSleep(if(m>0&&prefs.getBoolean("timerTungguLagu",false))-1 else m)}
-     PrefSwitch(prefs,"timerTungguLagu","Tunggu lagu selesai",false)}
-     SetSection("Notifikasi");GroupCard{
+     }
+     SetSection("Notifikasi")
      Row(Modifier.padding(vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
       Column(Modifier.weight(1f)){
        Text("Notifikasi pemutaran",style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold)
@@ -5521,8 +5521,8 @@ var sens by remember{mutableStateOf(prefs.getString("gesturSensitivitas","Sedang
         .background(accent).noRippleClick{notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)}
         .padding(horizontal=16.dp,vertical=9.dp),fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.bodyMedium,
         color=if(accent.luminance()>0.45f)Color(0xFF171310) else Color.White)}}
-     PrefSwitch(prefs,"notifLyricBtn","Tombol lirik di notifikasi",true)
-     PrefSwitch(prefs,"notifCloseBtn","Tombol tutup di notifikasi",true)}}
+     Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Box(Modifier.weight(1f)){PrefSwitch(prefs,"notifLyricBtn","Tombol lirik",true)}
+     Box(Modifier.weight(1f)){PrefSwitch(prefs,"notifCloseBtn","Tombol tutup",true)}}}}
     section=="backup"->{
      Spacer(Modifier.height(4.dp))
      BackupSection(ctx,prefs,settings,onSettings,onImported,snackbar)
@@ -5788,9 +5788,9 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
     snackbar.showSnackbar("Backup diimpor")}
    else snackbar.showSnackbar("Impor gagal: berkas bukan backup Mplayer")}}
  GroupCard{
-  MenuRow(Icons.Outlined.Backup,"Cadangkan"){exportLauncher.launch("mplayer-backup.json")}
-  MenuRow(Icons.Outlined.Restore,"Pulihkan"){
-   importLauncher.launch(arrayOf("application/json","*/*"))}
+  Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Box(Modifier.weight(1f)){MenuRow(Icons.Outlined.Backup,"Cadangkan"){exportLauncher.launch("mplayer-backup.json")}}
+  Box(Modifier.weight(1f)){MenuRow(Icons.Outlined.Restore,"Pulihkan"){
+   importLauncher.launch(arrayOf("application/json","*/*"))}}}
   Row(Modifier.padding(vertical=10.dp)){
    Text("Terakhir",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
    Text(last,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
@@ -5807,7 +5807,7 @@ fun applyBackupV3(ctx:Context,prefs:SharedPreferences,doc:BackupDoc,base:Setting
   MenuRow(Icons.Outlined.DeleteSweep,"Bersihkan"){
    CoverCache.clear();tick++;scope.launch{snackbar.showSnackbar("Cache sampul dibersihkan")}}
   MenuRow(Icons.Outlined.Refresh,"Bangun ulang"){
-   CoverCache.clear();tick++;actions.rescan()}}
+   CoverCache.clear();tick++;actions.rescan()}}}}
 }
 // ---------- Mesin Aurora: Transisi, Efek, engine, Paket Audiofil ----------
 @Composable fun FoldCard(title:String,summary:String,open:Boolean,enabled:Boolean=true,
@@ -5947,9 +5947,9 @@ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Bo
      label={Text("MEQ",style=MaterialTheme.typography.labelMedium,maxLines=1)})}
    Text("Kecepatan putar ${"%.2f".format(settings.dspSpeed).replace('.',',')}×",
     fontWeight=FontWeight.SemiBold)
-   Slider(settings.dspSpeed,{haptics.segmentTick();onSettings(settings.copy(dspSpeed=it))},
-    valueRange=0.25f..4f,steps=74,enabled=dspOn,
-    colors=SliderDefaults.colors(thumbColor=accent,activeTrackColor=accent,inactiveTrackColor=accent.copy(alpha=.22f)))
+   ThinSlider(settings.dspSpeed,{haptics.segmentTick();onSettings(settings.copy(dspSpeed=kotlin.math.round(it*20f)/20f))},accent,
+    min=0.25f,max=4f,enabled=dspOn)
+    //
   Spacer(Modifier.height(8.dp))
   // Alur sinyal (terlipat)
   FoldCard("Jalur Sinyal",if(abBypass)"Bypass A/B ditahan · MEQ dilewati"else if(locked)"DSP dilewati" else "$codecText · $srcRateText",openFlow,true,{openFlow=!openFlow}){
